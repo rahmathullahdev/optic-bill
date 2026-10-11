@@ -1,0 +1,40 @@
+import { createClient } from '@sanity/client';
+
+/**
+ * Server-only Sanity configuration.
+ *
+ * SECURITY: there is intentionally no fallback token and no fallback project id
+ * here. A credential committed to source is a credential every clone of this
+ * repository can use against the live `production` dataset, which holds customer
+ * PII, prescription/eye-exam data and password hashes.
+ *
+ * The write token is required at runtime, so every consuming route handler will
+ * fail loudly instead of silently running unauthenticated.
+ */
+const projectId = process.env.NEXT_PUBLIC_SANITY_PROJECT_ID;
+const dataset = process.env.NEXT_PUBLIC_SANITY_DATASET || 'production';
+const apiVersion = process.env.NEXT_PUBLIC_SANITY_API_VERSION || '2025-02-19';
+const token = process.env.SANITY_API_WRITE_TOKEN || process.env.SANITY_API_READ_TOKEN;
+
+if (!projectId) {
+  throw new Error(
+    'NEXT_PUBLIC_SANITY_PROJECT_ID is not set. Copy .env.example to .env.local and fill it in.'
+  );
+}
+
+if (!token) {
+  throw new Error(
+    'SANITY_API_WRITE_TOKEN is not set. The server needs a token to read and write data. ' +
+      'Issue one from the Sanity manage dashboard and set it in .env.local — never commit it.'
+  );
+}
+
+export const sanityConfig = {
+  projectId,
+  dataset,
+  apiVersion,
+  token,
+  useCdn: false,
+};
+
+export const sanityClient = createClient(sanityConfig);

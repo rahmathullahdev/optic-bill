@@ -1,0 +1,49 @@
+import { NextResponse } from 'next/server';
+import { SanityStore } from '@/lib/sanity/db';
+import { requireAuth, isAuthResponse } from '@/lib/auth';
+
+export async function GET(req: Request) {
+  const authGuard = await requireAuth(req);
+  if (isAuthResponse(authGuard)) return authGuard;
+
+  try {
+    const products = (await SanityStore.fetchAll('product')) as any[];
+    const categories = (await SanityStore.fetchAll('category')) as any[];
+    const categoryName = new Map(categories.map((c: any) => [String(c.id), c.name]));
+
+    const rows = products
+      .map((p: any) => {
+        const stock = Number(p.stockQuantity ?? p.stock ?? 0);
+        const threshold = Number(p.minStockAlert ?? 5);
+        return {
+          ...p,
+          stock,
+          minStockAlert: threshold,
+          categoryName: categoryName.get(String(p.categoryId)) || 'Uncategorised',
+          // Surfaced so the table can highlight the more urgent rows.
+          stockStatus: stock <= 0 ? 'OUT' : stock <= threshold ? 'LOW' : 'OK',
+          shortfall: stock >= threshold ? 0 : threshold - stock,
+          stockValue: stock * (Number(p.costPrice) || 0),
+        };
+      })
+      // Out-of-stock is more urgent than merely low, so order it first.
+      .filter((p: any) => p.stockStatus !== 'OK')
+      .sort((a: any, b: any) => {
+        const rank = { OUT: 0, LOW: 1 } as Record<string, number>;
+        return (rank[a.stockStatus] ?? 2) - (rank[b.stockStatus] ?? 2) || b.shortfall - a.shortfall;
+      });
+
+    return NextResponse.json({
+      success: true,
+      data: rows,
+      meta: {
+        totalProducts: products.length,
+        outOfStock: rows.filter((r: any) => r.stockStatus === 'OUT').length,
+        lowStock: rows.filter((r: any) => r.stockStatus === 'LOW').length,
+        atRiskValue: rows.reduce((sum: number, r: any) => sum + r.stockValue, 0),
+      },
+    });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, message: error.message }, { status: 500 });
+  }
+}

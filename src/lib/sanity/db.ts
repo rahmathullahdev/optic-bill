@@ -1,0 +1,73 @@
+import { sanityClient } from './client';
+
+// Helper to normalize Sanity documents so `_id` is exposed as `id`
+export function formatDoc<T = any>(doc: any): T {
+  if (!doc) return doc;
+  if (Array.isArray(doc)) {
+    return doc.map(formatDoc) as any;
+  }
+  const { _id, _type, _createdAt, _updatedAt, _rev, ...rest } = doc;
+  return {
+    id: _id,
+    ...rest,
+    createdAt: _createdAt || rest.createdAt || new Date().toISOString(),
+    updatedAt: _updatedAt || rest.updatedAt || new Date().toISOString(),
+  };
+}
+
+export class SanityStore {
+  static async fetchAll<T = any>(type: string, filterQuery: string = '', params: Record<string, any> = {}): Promise<T[]> {
+    const query = `*[_type == "${type}" ${filterQuery ? '&& ' + filterQuery : ''}] | order(_createdAt desc)`;
+    const docs = await sanityClient.fetch(query, params);
+    return formatDoc<T[]>(docs);
+  }
+
+  /**
+   * Looks a document up by one of its natural keys.
+   *
+   * Returns `null` when there is no match. It must NOT fall back to "some other
+   * document": a miss has to surface as a 404, otherwise a mistyped or guessed
+   * id silently renders another customer's address, another patient's eye
+   * prescription, or voids/patches the wrong invoice.
+   */
+  static async fetchOne<T = any>(type: string, id: string): Promise<T | null> {
+    if (id === null || id === undefined || String(id).trim() === '') return null;
+
+    const query = `*[_type == "${type}" && (_id == $id || id == $id || sku == $id || customerCode == $id || invoiceNumber == $id)][0]`;
+    const doc = await sanityClient.fetch(query, { id: String(id) });
+
+    return doc ? formatDoc<T>(doc) : null;
+  }
+
+  static async findWhere<T = any>(type: string, filterQuery: string, params: Record<string, any> = {}): Promise<T | null> {
+    const query = `*[_type == "${type}" && ${filterQuery}][0]`;
+    const doc = await sanityClient.fetch(query, params);
+    return doc ? formatDoc<T>(doc) : null;
+  }
+
+  static async create<T = any>(type: string, data: Record<string, any>): Promise<T> {
+    const doc = {
+      _type: type,
+      ...data,
+      createdAt: data.createdAt || new Date().toISOString(),
+      updatedAt: data.updatedAt || new Date().toISOString(),
+    };
+    const created = await sanityClient.create(doc);
+    return formatDoc<T>(created);
+  }
+
+  static async update<T = any>(idOrType: string, idOrData: any, maybeData?: any): Promise<T> {
+    const id = typeof maybeData !== 'undefined' ? idOrData : idOrType;
+    const data = typeof maybeData !== 'undefined' ? maybeData : idOrData;
+    const patchData = {
+      ...data,
+      updatedAt: new Date().toISOString(),
+    };
+    const updated = await sanityClient.patch(id).set(patchData).commit();
+    return formatDoc<T>(updated);
+  }
+
+  static async delete(id: string): Promise<void> {
+    await sanityClient.delete(id);
+  }
+}
