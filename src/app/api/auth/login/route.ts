@@ -125,7 +125,11 @@ export async function POST(req: Request) {
 
     clearFailures(key);
 
-    await SanityStore.update('user', user.id, { lastLogin: new Date().toISOString() });
+    try {
+      await SanityStore.update('user', user.id, { lastLogin: new Date().toISOString() });
+    } catch (updateErr) {
+      console.warn('Failed to update lastLogin for user:', updateErr);
+    }
 
     const token = signToken({
       id: user.id,

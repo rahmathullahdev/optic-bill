@@ -7,9 +7,11 @@ export function formatDoc<T = any>(doc: any): T {
     return doc.map(formatDoc) as any;
   }
   const { _id, _type, _createdAt, _updatedAt, _rev, ...rest } = doc;
+  const resolvedId = _id || rest.id;
   return {
-    id: _id,
     ...rest,
+    _id: resolvedId,
+    id: resolvedId,
     createdAt: _createdAt || rest.createdAt || new Date().toISOString(),
     updatedAt: _updatedAt || rest.updatedAt || new Date().toISOString(),
   };
@@ -57,8 +59,17 @@ export class SanityStore {
   }
 
   static async update<T = any>(idOrType: string, idOrData: any, maybeData?: any): Promise<T> {
-    const id = typeof maybeData !== 'undefined' ? idOrData : idOrType;
+    const type = typeof maybeData !== 'undefined' ? idOrType : undefined;
+    let id = typeof maybeData !== 'undefined' ? idOrData : idOrType;
     const data = typeof maybeData !== 'undefined' ? maybeData : idOrData;
+
+    if (type && id) {
+      const existing = await SanityStore.fetchOne(type, id);
+      if (existing?.id) {
+        id = existing.id;
+      }
+    }
+
     const patchData = {
       ...data,
       updatedAt: new Date().toISOString(),
