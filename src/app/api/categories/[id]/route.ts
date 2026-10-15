@@ -38,6 +38,19 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
 
   try {
     const { id } = await params;
+
+    // Safety guard: prevent deleting categories that have products assigned
+    const products = await SanityStore.fetchAll('product', `categoryId == $id`, { id });
+    if (products.length > 0) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: `Cannot delete category. It is referenced by ${products.length} product(s).`,
+        },
+        { status: 409 }
+      );
+    }
+
     await SanityStore.delete(id);
     return NextResponse.json({ success: true, message: 'Category deleted' });
   } catch (error: any) {

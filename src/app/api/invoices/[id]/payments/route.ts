@@ -15,17 +15,22 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
     }
 
+    const paymentAmount = Number(body.amount || 0);
     const newPayment = {
-      amount: Number(body.amount || 0),
+      amount: paymentAmount,
       paymentMethod: body.paymentMethod || 'CASH',
       referenceNumber: body.referenceNumber || '',
       date: new Date().toISOString(),
+      recordedBy: authGuard.id,
     };
 
-    const updatedPayments = [...(invoice.payments || []), newPayment];
-    const newPaidAmount = (invoice.paidAmount || 0) + newPayment.amount;
-    const newBalanceAmount = Math.max(0, (invoice.finalAmount || invoice.totalAmount || 0) - newPaidAmount);
+    const totalInvoiceAmount = Number(invoice.grandTotal || invoice.finalAmount || invoice.totalAmount || 0);
+    const currentPaid = Number(invoice.paidAmount || 0);
+    const newPaidAmount = currentPaid + paymentAmount;
+    const newBalanceAmount = Math.max(0, totalInvoiceAmount - newPaidAmount);
     const newStatus = newBalanceAmount === 0 ? 'PAID' : (newPaidAmount > 0 ? 'PARTIAL' : 'PENDING');
+
+    const updatedPayments = [...(invoice.payments || []), newPayment];
 
     const updated = await SanityStore.update('invoice', id, {
       payments: updatedPayments,
@@ -33,6 +38,18 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       balanceAmount: newBalanceAmount,
       status: newStatus,
     });
+
+    // Synchronize customer outstanding balance
+    if (invoice.customerId) {
+      const customer: any = await SanityStore.fetchOne('customer', String(invoice.customerId));
+      if (customer) {
+        const currentCustBalance = Number(customer.balance || 0);
+        const updatedCustBalance = Math.max(0, currentCustBalance - paymentAmount);
+        await SanityStore.update('customer', customer.id, {
+          balance: Math.round(updatedCustBalance * 100) / 100,
+        });
+      }
+    }
 
     return NextResponse.json({ success: true, data: updated });
   } catch (error: any) {

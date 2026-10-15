@@ -8,7 +8,17 @@ export async function GET(req: Request) {
 
   try {
     const categories = await SanityStore.fetchAll('category');
-    return NextResponse.json({ success: true, data: categories });
+    const products = await SanityStore.fetchAll('product');
+
+    const categoriesWithCount = categories.map((cat: any) => {
+      const count = products.filter((p: any) => String(p.categoryId) === String(cat.id)).length;
+      return {
+        ...cat,
+        productCount: count,
+      };
+    });
+
+    return NextResponse.json({ success: true, data: categoriesWithCount });
   } catch (error: any) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });
   }
