@@ -10,7 +10,8 @@ interface PrescriptionHistoryTimelineProps {
 
 export function PrescriptionHistoryTimeline({ prescriptions }: PrescriptionHistoryTimelineProps) {
   // Sort descending by date
-  const sorted = [...prescriptions].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  const safePrescriptions = Array.isArray(prescriptions) ? prescriptions : [];
+  const sorted = [...safePrescriptions].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
   if (sorted.length === 0) {
     return (

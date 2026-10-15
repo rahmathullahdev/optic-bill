@@ -175,7 +175,7 @@ export default function OffersPage() {
               <div className="space-y-2 md:col-span-2">
                 <Label>Applicable Products</Label>
                 <MultiSelect
-                  options={products.map(p => ({ label: `${p.name} (${p.sku || 'No SKU'})`, value: p.id.toString() }))}
+                  options={(products || []).map(p => ({ label: `${p.name} (${p.sku || 'No SKU'})`, value: p.id.toString() }))}
                   selected={(editingOffer.applicableProducts || []).map(id => id.toString())}
                   onChange={(selected) => {
                     setEditingOffer({ ...editingOffer, applicableProducts: selected.map(id => parseInt(id)) });
@@ -186,7 +186,7 @@ export default function OffersPage() {
               <div className="space-y-2 md:col-span-2">
                 <Label>Applicable Categories</Label>
                 <MultiSelect
-                  options={categories.map(c => ({ label: c.name, value: c.id.toString() }))}
+                  options={(categories || []).map(c => ({ label: c.name, value: c.id.toString() }))}
                   selected={(editingOffer.applicableCategories || []).map(id => id.toString())}
                   onChange={(selected) => {
                     setEditingOffer({ ...editingOffer, applicableCategories: selected.map(id => parseInt(id)) });

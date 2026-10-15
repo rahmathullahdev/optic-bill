@@ -43,12 +43,13 @@ export function OrderActionsBar({ invoice, onRecordPayment }: { invoice: ApiInvo
   };
 
   const handleDuplicate = () => {
-    const lineItems = (invoice.lines || []).map(line => ({
+    const rawLines = invoice.lines || (invoice as any).items || [];
+    const lineItems = rawLines.map((line: any) => ({
       product: {
         id: line.productId,
-        name: line.productName || `Item ${line.productId}`,
-        sku: line.productSku || "",
-        sellingPrice: line.unitPrice,
+        name: line.productName || line.name || `Item ${line.productId}`,
+        sku: line.productSku || line.sku || "",
+        sellingPrice: line.unitPrice || line.price || 0,
         gstPercent: line.gstPercent || 0
       },
       quantity: line.quantity

@@ -57,51 +57,63 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
     );
   }
 
-  const apiData = response.data;
+  const apiData: any = response.data;
 
   // Adapter from ApiInvoiceDetail to legacy Invoice interface
+  const rawItems = apiData.lines || apiData.items || [];
+  const rawPayments = apiData.payments || [];
+
   const invoice: Invoice = {
-    id: String(apiData.id),
-    invoiceNumber: apiData.invoiceNumber,
-    customerId: apiData.customer?.id ? String(apiData.customer.id) : "",
-    date: apiData.createdAt,
-    items: (apiData.lines || []).map((item, idx) => ({
+    id: String(apiData.id || ""),
+    invoiceNumber: apiData.invoiceNumber || "",
+    customerId: apiData.customer?.id ? String(apiData.customer.id) : (apiData.customerId ? String(apiData.customerId) : ""),
+    date: apiData.createdAt || apiData.invoiceDate || "",
+    items: rawItems.map((item: any, idx: number) => ({
       id: item.id || String(idx),
-      productId: String(item.productId),
-      productName: item.productName,
-      sku: item.productSku,
-      quantity: item.quantity,
-      unitPrice: item.unitPrice / 100, // DB stores in cents
-      total: item.subtotal / 100,
+      productId: String(item.productId || ""),
+      productName: item.productName || item.name || item.snapshotName || `Item #${item.productId || idx + 1}`,
+      sku: item.productSku || item.sku || item.snapshotSku || "",
+      quantity: Number(item.quantity) || 1,
+      unitPrice: (Number(item.unitPrice ?? item.price ?? item.snapshotPrice ?? 0)) / 100, // DB stores in cents/paise
+      total: (Number(item.subtotal ?? item.lineTotal ?? item.total ?? 0)) / 100,
     })),
-    subtotal: apiData.subtotal / 100,
-    gstTotal: apiData.taxTotal / 100,
-    discountTotal: apiData.discountTotal / 100,
-    grandTotal: apiData.grandTotal / 100,
-    amountPaid: apiData.amountPaid / 100,
-    status: apiData.status as "DRAFT" | "COMPLETED" | "CANCELLED",
-    paymentStatus: apiData.paymentStatus as "PENDING" | "PARTIAL" | "PAID",
-    payments: apiData.payments.map((p, idx) => ({
-      id: String(idx),
-      date: p.createdAt,
-      amount: p.amount / 100,
-      method: p.paymentMethod as "CASH" | "CARD" | "UPI" | "BANK_TRANSFER",
-      referenceNumber: p.referenceNumber || undefined,
+    subtotal: (Number(apiData.subtotal ?? apiData.grossAmount ?? apiData.totalAmount ?? 0)) / 100,
+    gstTotal: (Number(apiData.taxTotal ?? apiData.taxAmount ?? 0)) / 100,
+    discountTotal: (Number(apiData.discountTotal ?? apiData.discountAmount ?? 0)) / 100,
+    grandTotal: (Number(apiData.grandTotal ?? apiData.finalAmount ?? 0)) / 100,
+    amountPaid: (Number(apiData.amountPaid ?? apiData.paidAmount ?? 0)) / 100,
+    status: (apiData.status || "COMPLETED") as "DRAFT" | "COMPLETED" | "CANCELLED",
+    paymentStatus: (apiData.paymentStatus || (apiData.balanceAmount === 0 ? "PAID" : "PARTIAL")) as "PENDING" | "PARTIAL" | "PAID",
+    payments: rawPayments.map((p: any, idx: number) => ({
+      id: String(p.id ?? idx),
+      date: p.date || p.createdAt || p.recordedAt || "",
+      amount: (Number(p.amount) || 0) / 100,
+      method: (p.paymentMethod || p.method || "CASH") as "CASH" | "CARD" | "UPI" | "BANK_TRANSFER",
+      referenceNumber: p.referenceNumber || p.reference || undefined,
       notes: p.notes || undefined,
     })),
     notes: apiData.notes || undefined,
   };
 
   const customer = apiData.customer ? {
-    id: String(apiData.customer.id),
-    fullName: apiData.customer.name,
-    phone: apiData.customer.phone,
+    id: String(apiData.customer.id || ""),
+    fullName: apiData.customer.fullName || apiData.customer.name || apiData.customerName || "Customer",
+    phone: apiData.customer.phone || apiData.customerPhone || "",
     email: apiData.customer.email || "",
     address: apiData.customer.address || "",
     isActive: true,
     createdAt: "",
     updatedAt: "",
-  } : undefined;
+  } : (apiData.customerName ? {
+    id: String(apiData.customerId || ""),
+    fullName: apiData.customerName,
+    phone: apiData.customerPhone || "",
+    email: "",
+    address: "",
+    isActive: true,
+    createdAt: "",
+    updatedAt: "",
+  } : undefined);
 
   return (
     <>

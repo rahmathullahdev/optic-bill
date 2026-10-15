@@ -27,7 +27,7 @@ export function TopCustomersTable({ customers }: { customers: TopCustomer[] }) {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {customers.map((customer) => (
+            {(customers || []).map((customer) => (
               <TableRow key={customer.id}>
                 <TableCell>
                   <div className="flex items-center gap-3">

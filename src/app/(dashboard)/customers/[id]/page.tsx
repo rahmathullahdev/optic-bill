@@ -199,9 +199,9 @@ export default function CustomerProfilePage({ params }: { params: Promise<{ id: 
             title="Prescription History" 
             description="Past optical prescriptions and measurements."
           >
-            {customer.prescriptionHistory && customer.prescriptionHistory.length > 0 ? (
+            {((customer.prescriptionHistory || customer.prescriptions || []) as Prescription[]).length > 0 ? (
               <div className="space-y-4">
-                {customer.prescriptionHistory.map((rx: Prescription) => (
+                {((customer.prescriptionHistory || customer.prescriptions || []) as Prescription[]).map((rx: Prescription) => (
                   <Link
                     key={rx.id}
                     href={`/prescriptions/${rx.id}`}

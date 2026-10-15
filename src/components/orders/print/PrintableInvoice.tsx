@@ -82,8 +82,8 @@ export const PrintableInvoice = forwardRef<HTMLDivElement, PrintableInvoiceProps
                 </tr>
               </thead>
               <tbody className="align-top">
-                {lineItems.length > 0 ? (
-                  lineItems.map((item, idx) => (
+                {(lineItems || []).length > 0 ? (
+                  (lineItems || []).map((item, idx) => (
                     <tr key={idx} className="border-b border-black/10 last:border-0">
                       <td className="py-1 pr-1 break-words max-w-[35mm]">
                         <div className="font-medium leading-[1.2]">{item.product.name}</div>

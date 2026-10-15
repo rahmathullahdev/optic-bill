@@ -64,7 +64,7 @@ export function StockHistoryTable({ movements, isLoading }: StockHistoryTablePro
           </TableRow>
         </TableHeader>
         <TableBody>
-          {movements.map((movement) => (
+          {(movements || []).map((movement) => (
             <TableRow key={movement.id} className="hover:bg-muted/50 transition-colors">
               <TableCell>
                 <div className="flex flex-col">

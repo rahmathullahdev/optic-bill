@@ -29,7 +29,7 @@ export function PaymentStatusChart({ data }: { data: PaymentStatusDataPoint[] })
                 paddingAngle={5}
                 dataKey="value"
               >
-                {data.map((entry, index) => (
+                {(data || []).map((entry, index) => (
                   <Cell key={`cell-${index}`} fill={entry.color} />
                 ))}
               </Pie>
