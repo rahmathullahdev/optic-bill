@@ -16,25 +16,37 @@ const dataset = process.env.NEXT_PUBLIC_SANITY_DATASET || 'production';
 const apiVersion = process.env.NEXT_PUBLIC_SANITY_API_VERSION || '2025-02-19';
 const token = process.env.SANITY_API_WRITE_TOKEN || process.env.SANITY_API_READ_TOKEN;
 
-if (!projectId) {
-  throw new Error(
-    'NEXT_PUBLIC_SANITY_PROJECT_ID is not set. Copy .env.example to .env.local and fill it in.'
-  );
-}
+const isServer = typeof window === 'undefined';
 
-if (!token) {
-  throw new Error(
-    'SANITY_API_WRITE_TOKEN is not set. The server needs a token to read and write data. ' +
-      'Issue one from the Sanity manage dashboard and set it in .env.local — never commit it.'
-  );
+if (isServer) {
+  if (!projectId) {
+    throw new Error(
+      'NEXT_PUBLIC_SANITY_PROJECT_ID is not set. Copy .env.example to .env.local and fill it in.'
+    );
+  }
+
+  if (!token) {
+    throw new Error(
+      'SANITY_API_WRITE_TOKEN is not set. The server needs a token to read and write data. ' +
+        'Issue one from the Sanity manage dashboard and set it in .env.local — never commit it.'
+    );
+  }
 }
 
 export const sanityConfig = {
-  projectId,
+  projectId: projectId || '',
   dataset,
   apiVersion,
   token,
   useCdn: false,
 };
 
-export const sanityClient = createClient(sanityConfig);
+export const sanityClient = isServer
+  ? createClient(sanityConfig)
+  : (new Proxy({}, {
+      get(_target, prop) {
+        throw new Error(
+          `sanityClient.${String(prop)} cannot be called from the browser. All Sanity operations must run through server API routes.`
+        );
+      },
+    }) as any);

@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
-import { computeInvoiceTotals, nextDocumentNumber, deriveInvoiceStatus } from '@/lib/billing';
+import { computeInvoiceTotals, deriveInvoiceStatus } from '@/lib/billing';
+import { nextDocumentNumber } from '@/lib/sanity/documentNumber';
 
 const checkoutSchema = z.object({
   customerId: z.string().nullish(),
