@@ -25,6 +25,8 @@ export async function GET(req: Request) {
   }
 }
 
+import { nextDocumentNumber } from '@/lib/sanity/documentNumber';
+
 export async function POST(req: Request) {
   const authGuard = await requireAuth(req);
   if (isAuthResponse(authGuard)) return authGuard;
@@ -33,12 +35,12 @@ export async function POST(req: Request) {
     const body = await req.json();
 
     if (!body.prescriptionNumber) {
-      const all = await SanityStore.fetchAll('prescription');
-      body.prescriptionNumber = `RX-${1000 + all.length + 1}`;
+      body.prescriptionNumber = await nextDocumentNumber('prescription', 'RX', 1000);
     }
 
     const newPrescription = await SanityStore.create('prescription', {
       ...body,
+      createdBy: authGuard.id,
       prescriptionDate: body.prescriptionDate || new Date().toISOString(),
     });
 

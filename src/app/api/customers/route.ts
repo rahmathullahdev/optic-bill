@@ -25,6 +25,8 @@ export async function GET(req: Request) {
   }
 }
 
+import { nextDocumentNumber } from '@/lib/sanity/documentNumber';
+
 export async function POST(req: Request) {
   const authGuard = await requireAuth(req);
   if (isAuthResponse(authGuard)) return authGuard;
@@ -37,14 +39,16 @@ export async function POST(req: Request) {
     }
 
     if (!body.customerCode) {
-      const all = await SanityStore.fetchAll('customer');
-      body.customerCode = `CUST-${1000 + all.length + 1}`;
+      body.customerCode = await nextDocumentNumber('customer', 'CUST', 1000);
     }
 
     const newCustomer = await SanityStore.create('customer', {
       ...body,
       balance: body.balance || 0,
       totalPurchases: body.totalPurchases || 0,
+      loyaltyPoints: body.loyaltyPoints || 0,
+      createdBy: authGuard.id,
+      createdAt: new Date().toISOString(),
     });
 
     return NextResponse.json({ success: true, data: newCustomer });

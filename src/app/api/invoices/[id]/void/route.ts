@@ -46,6 +46,27 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       if (!product) continue;
       const restoredStock = (Number(product.stockQuantity) || 0) + (Number(item.quantity) || 0);
       await SanityStore.update('product', product.id, { stockQuantity: restoredStock });
+
+      await SanityStore.create('inventoryMovement', {
+        productId: product.id,
+        productName: product.name,
+        movementType: 'RETURN',
+        quantityChange: Number(item.quantity) || 0,
+        quantity: Number(item.quantity) || 0,
+        previousQuantity: Number(product.stockQuantity) || 0,
+        newQuantity: restoredStock,
+        notes: `Restored from voided invoice ${invoice.invoiceNumber || id}`,
+        referenceId: invoice.invoiceNumber || id,
+        referenceType: 'INVOICE',
+        createdBy: authGuard.id,
+        createdAt: new Date().toISOString(),
+        movementDate: new Date().toISOString(),
+        product: {
+          id: product.id,
+          name: product.name,
+          sku: product.sku || '',
+        },
+      });
     }
 
     const grandTotal = Number(invoice.grandTotal ?? invoice.finalAmount ?? invoice.totalAmount) || 0;

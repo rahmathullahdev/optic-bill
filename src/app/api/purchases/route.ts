@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 
+import { nextDocumentNumber } from '@/lib/sanity/documentNumber';
+
 export async function GET(req: Request) {
   const authGuard = await requireAuth(req);
   if (isAuthResponse(authGuard)) return authGuard;
@@ -20,26 +22,62 @@ export async function POST(req: Request) {
 
   try {
     const body = await req.json();
-    const purchases = await SanityStore.fetchAll('purchase');
-    const purchaseOrderNumber = `PO-${1000 + purchases.length + 1}`;
-
-    // Increase stock for purchased items
-    for (const item of body.items || []) {
-      if (item.productId) {
-        const product = await SanityStore.fetchOne('product', String(item.productId));
-        if (product) {
-          const newStock = (product.stockQuantity || 0) + Number(item.quantity || 0);
-          await SanityStore.update('product', product.id, { stockQuantity: newStock });
-        }
-      }
-    }
+    const purchaseOrderNumber = await nextDocumentNumber('purchase', 'PO', 1000);
 
     const newPurchase = await SanityStore.create('purchase', {
       purchaseOrderNumber,
       purchaseDate: new Date().toISOString(),
       status: body.status || 'COMPLETED',
       ...body,
+      createdBy: authGuard.id,
+      createdAt: new Date().toISOString(),
     });
+
+    // Increase stock for purchased items and log inventory movement
+    for (const item of body.items || []) {
+      if (item.productId) {
+        const product = await SanityStore.fetchOne('product', String(item.productId));
+        if (product) {
+          const currentStock = Number(product.stockQuantity || 0);
+          const qty = Number(item.quantity || 0);
+          const newStock = currentStock + qty;
+          await SanityStore.update('product', product.id, { stockQuantity: newStock });
+
+          await SanityStore.create('inventoryMovement', {
+            productId: product.id,
+            productName: product.name,
+            movementType: 'PURCHASE',
+            quantityChange: qty,
+            quantity: qty,
+            previousQuantity: currentStock,
+            newQuantity: newStock,
+            notes: `Purchase order ${purchaseOrderNumber}`,
+            referenceId: purchaseOrderNumber,
+            referenceType: 'PURCHASE',
+            createdBy: authGuard.id,
+            createdAt: new Date().toISOString(),
+            movementDate: new Date().toISOString(),
+            product: {
+              id: product.id,
+              name: product.name,
+              sku: product.sku || '',
+            },
+          });
+        }
+      }
+    }
+
+    // Update vendor totalPurchases if vendorId is linked
+    if (body.vendorId) {
+      const vendor = await SanityStore.fetchOne('vendor', String(body.vendorId));
+      if (vendor) {
+        const total = Number(body.totalAmount || body.netAmount || 0);
+        await SanityStore.update('vendor', vendor.id, {
+          totalPurchases: (Number(vendor.totalPurchases) || 0) + total,
+          lastPurchaseDate: new Date().toISOString(),
+        });
+      }
+    }
 
     return NextResponse.json({ success: true, data: newPurchase });
   } catch (error: any) {

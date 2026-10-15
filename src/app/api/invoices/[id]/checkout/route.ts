@@ -14,6 +14,7 @@ const checkoutSchema = z.object({
   offerId: z.string().nullish(),
   deliveryDate: z.string().nullish(),
   salespersonId: z.string().nullish(),
+  loyaltyPointsRedeemed: z.coerce.number().min(0).optional(),
   items: z
     .array(
       z.object({
@@ -209,7 +210,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const status = deriveInvoiceStatus(totals.grandTotal, paidAmount);
     const invoiceNumber = await nextDocumentNumber('invoice', 'INV', 1000);
 
-    // Reject if stock changed underneath us while we were pricing.
+    // Reject if stock changed underneath us while we were pricing, and deduct stock.
     for (const line of totals.items) {
       const product: any = await SanityStore.fetchOne('product', line.productId);
       if (!product) continue;
@@ -222,6 +223,28 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       }
       await SanityStore.update('product', product.id, {
         stockQuantity: stock - line.quantity,
+      });
+
+      // Mirror PostgreSQL inventoryLedger by logging an inventoryMovement for each sold item
+      await SanityStore.create('inventoryMovement', {
+        productId: product.id,
+        productName: product.name,
+        movementType: 'SALE',
+        quantityChange: -line.quantity,
+        quantity: line.quantity,
+        previousQuantity: stock,
+        newQuantity: stock - line.quantity,
+        notes: `Sale from invoice ${invoiceNumber}`,
+        referenceId: invoiceNumber,
+        referenceType: 'INVOICE',
+        createdBy: authGuard.id,
+        createdAt: new Date().toISOString(),
+        movementDate: new Date().toISOString(),
+        product: {
+          id: product.id,
+          name: product.name,
+          sku: product.sku || '',
+        },
       });
     }
 
@@ -294,9 +317,16 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     });
 
     if (customer) {
+      // Loyalty points: 1 pt per ₹1 spent (totals.grandTotal / 100 paise)
+      const earnedPoints = Math.floor(totals.grandTotal / 100);
+      const redeemed = Number(body.loyaltyPointsRedeemed) || 0;
+      const currentLoyalty = Number(customer.loyaltyPoints) || 0;
+      const updatedLoyalty = Math.max(0, currentLoyalty - redeemed + earnedPoints);
+
       await SanityStore.update('customer', customer.id, {
         totalPurchases: roundToSafe((Number(customer.totalPurchases) || 0) + totals.grandTotal),
         balance: roundToSafe((Number(customer.balance) || 0) + balanceAmount),
+        loyaltyPoints: updatedLoyalty,
         lastVisit: new Date().toISOString(),
       });
     }
