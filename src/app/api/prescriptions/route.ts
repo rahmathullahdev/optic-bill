@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { SanityStore } from '@/lib/sanity/db';
+import { SanityStore, nextDocumentNumber } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 
 export async function GET(req: Request) {
@@ -25,8 +25,6 @@ export async function GET(req: Request) {
   }
 }
 
-import { nextDocumentNumber } from '@/lib/sanity/documentNumber';
-
 export async function POST(req: Request) {
   const authGuard = await requireAuth(req);
   if (isAuthResponse(authGuard)) return authGuard;
@@ -40,6 +38,8 @@ export async function POST(req: Request) {
 
     const newPrescription = await SanityStore.create('prescription', {
       ...body,
+      customerId: body.customerId ? String(body.customerId) : body.customerId,
+      patientId: body.patientId ? String(body.patientId) : body.patientId,
       createdBy: authGuard.id,
       prescriptionDate: body.prescriptionDate || new Date().toISOString(),
     });

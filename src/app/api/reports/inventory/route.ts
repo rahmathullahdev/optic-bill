@@ -43,8 +43,8 @@ export async function GET(req: Request) {
     for (const m of inRange) {
       const qty = Number(m.quantity) || 0;
       const type = String(m.movementType || '').toUpperCase();
-      if (type.includes('IN')) stockIn += qty;
-      else if (type.includes('OUT') || type === 'SALE' || type === 'PURCHASE_OUT') stockOut += qty;
+      if (type === 'SALE' || type.includes('OUT') || type === 'ADJUSTMENT_SUBTRACT') stockOut += qty;
+      else if (type.includes('IN') || type === 'ADJUSTMENT_ADD' || type === 'RETURN') stockIn += qty;
       if (type.startsWith('ADJUSTMENT')) adjustments += qty;
     }
 

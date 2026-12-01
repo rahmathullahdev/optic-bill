@@ -62,14 +62,13 @@ export default function CreateLabJobPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const invoiceIdParam = searchParams.get("invoiceId");
-  const initialInvoiceId = invoiceIdParam ? parseInt(invoiceIdParam, 10) : null;
-  const validInitialInvoiceId = initialInvoiceId !== null && !isNaN(initialInvoiceId) ? initialInvoiceId : null;
+  const validInitialInvoiceId = invoiceIdParam ? String(invoiceIdParam) : null;
 
   const [isLoading, setIsLoading] = useState(false);
   const [invoiceSearch, setInvoiceSearch] = useState(validInitialInvoiceId ? `Invoice #${validInitialInvoiceId}` : "");
-  const [selectedInvoiceId, setSelectedInvoiceId] = useState<number | null>(validInitialInvoiceId);
-  const [selectedInvoiceItemId, setSelectedInvoiceItemId] = useState<number | null>(null);
-  const [selectedPrescriptionId, setSelectedPrescriptionId] = useState<number | null>(null);
+  const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(validInitialInvoiceId);
+  const [selectedInvoiceItemId, setSelectedInvoiceItemId] = useState<string | null>(null);
+  const [selectedPrescriptionId, setSelectedPrescriptionId] = useState<string | null>(null);
   const [jobTitle, setJobTitle] = useState(validInitialInvoiceId ? `Lab Job — Invoice #${validInitialInvoiceId}` : "");
   const [notes, setNotes] = useState("");
   const [expectedDate, setExpectedDate] = useState("");
@@ -85,21 +84,21 @@ export default function CreateLabJobPage() {
   const invoices = invoicesResponse?.data || [];
 
   const { data: invoiceDetailRes } = useFetch<{ success: boolean; data: any }>(
-    `/invoices/${selectedInvoiceId ?? 0}`,
-    { enabled: selectedInvoiceId !== null }
+    `/invoices/${selectedInvoiceId ?? ''}`,
+    { enabled: !!selectedInvoiceId }
   );
   const invoiceItems = invoiceDetailRes?.data?.items || [];
 
   const { data: prescriptionRes } = useFetch<{ success: boolean; data: any }>(
-    `/prescriptions/${selectedPrescriptionId ?? 0}`,
-    { enabled: selectedPrescriptionId !== null }
+    `/prescriptions/${selectedPrescriptionId ?? ''}`,
+    { enabled: !!selectedPrescriptionId }
   );
   const prescription = prescriptionRes?.data;
 
   const handleSelectInvoice = (inv: any) => {
-    setSelectedInvoiceId(inv.id);
-    setInvoiceSearch(`Invoice #${inv.id}`);
-    if (!jobTitle) setJobTitle(`Lab Job — Invoice #${inv.id}`);
+    setSelectedInvoiceId(String(inv.id));
+    setInvoiceSearch(`Invoice #${inv.invoiceNumber || inv.id}`);
+    if (!jobTitle) setJobTitle(`Lab Job - Invoice #${inv.invoiceNumber || inv.id}`);
   };
 
   const onSubmit = async (e: React.FormEvent) => {
@@ -114,7 +113,7 @@ export default function CreateLabJobPage() {
           invoiceId: selectedInvoiceId,
           invoiceItemId: selectedInvoiceItemId || undefined,
           prescriptionId: selectedPrescriptionId || undefined,
-          vendorId: vendorId ? parseInt(vendorId, 10) : undefined,
+          vendorId: vendorId || undefined,
           notes: notes || undefined,
           expectedDate: expectedDate || undefined,
         },
@@ -189,8 +188,8 @@ export default function CreateLabJobPage() {
                         value={item.id}
                         checked={selectedInvoiceItemId === item.id}
                         onChange={() => {
-                          setSelectedInvoiceItemId(item.id);
-                          if (item.prescriptionId) setSelectedPrescriptionId(item.prescriptionId);
+                          setSelectedInvoiceItemId(String(item.id || item.productId || ''));
+                          if (item.prescriptionId) setSelectedPrescriptionId(String(item.prescriptionId));
                         }}
                         className="accent-primary"
                       />
@@ -217,10 +216,10 @@ export default function CreateLabJobPage() {
               <Label htmlFor="prescriptionId">Prescription ID</Label>
               <Input
                 id="prescriptionId"
-                type="number"
-                placeholder="e.g. 42"
+                type="text"
+                placeholder="Prescription ID"
                 value={selectedPrescriptionId || ""}
-                onChange={(e) => setSelectedPrescriptionId(e.target.value ? parseInt(e.target.value, 10) : null)}
+                onChange={(e) => setSelectedPrescriptionId(e.target.value ? String(e.target.value) : null)}
               />
               <p className="text-xs text-muted-foreground">Enter the prescription ID to auto-populate clinical parameters.</p>
             </div>
@@ -246,7 +245,7 @@ export default function CreateLabJobPage() {
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
                 >
                   <option value="">— In-house —</option>
-                  {vendors.map((v: any) => <option key={v.id} value={v.id}>{v.name}</option>)}
+                  {vendors.map((v: any) => <option key={v.id} value={String(v.id)}>{v.name}</option>)}
                 </select>
               </div>
               <div className="space-y-2">

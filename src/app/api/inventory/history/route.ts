@@ -28,7 +28,7 @@ export async function GET(req: Request) {
     }
 
     const filterStr = filters.join(' && ');
-    let movements = (await SanityStore.fetchAll('inventoryMovement', filterStr, params)) || [];
+    const movements = (await SanityStore.fetchAll('inventoryMovement', filterStr, params)) || [];
 
     // Sort
     movements.sort((a: any, b: any) => {

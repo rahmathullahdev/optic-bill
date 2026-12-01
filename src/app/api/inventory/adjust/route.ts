@@ -20,7 +20,7 @@ export async function POST(req: Request) {
     const qty = Number(quantity || 0);
 
     let calculatedStock = currentStock;
-    let type = adjustmentType || 'ADJUSTMENT';
+    const type = adjustmentType || 'ADJUSTMENT';
 
     if (adjustmentType === 'IN') {
       calculatedStock = currentStock + qty;

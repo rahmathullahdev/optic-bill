@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { SanityStore } from '@/lib/sanity/db';
+import { SanityStore, nextDocumentNumber } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 
 export async function GET(req: Request) {
@@ -45,19 +45,23 @@ export async function POST(req: Request) {
     }
 
     if (!body.sku) {
-      const all = await SanityStore.fetchAll('product');
-      body.sku = `SKU-${1000 + all.length + 1}`;
+      body.sku = await nextDocumentNumber('product-sku', 'SKU', 1000);
     }
 
     if (!body.barcode) {
       body.barcode = body.sku;
     }
 
+    const initialStock = Number(body.initialStock ?? body.stockQuantity ?? body.stock ?? 0) || 0;
     const newProduct = await SanityStore.create('product', {
       ...body,
-      stockQuantity: body.stockQuantity ?? body.stock ?? 0,
-      costPrice: body.costPrice || 0,
-      sellingPrice: body.sellingPrice || 0,
+      stockQuantity: initialStock,
+      stock: initialStock,
+      costPrice: Number(body.costPrice) || 0,
+      sellingPrice: Number(body.sellingPrice) || 0,
+      mrp: body.mrp ?? body.sellingPrice ?? 0,
+      gstPercent: Number(body.gstPercent) || 0,
+      minStockAlert: Number(body.minStockAlert ?? 5),
       isActive: body.isActive ?? true,
     });
 

@@ -34,8 +34,15 @@ export const ProductService = {
     const queryString = query.toString();
     const endpoint = queryString ? `/products?${queryString}` : "/products";
     
-    const response = await fetchClient<{ success: boolean, data: ApiProduct[] }>(endpoint);
-    return response.data;
+    const response = await fetchClient<{ success: boolean, data: any[] }>(endpoint);
+    return (response.data || []).map((p: any) => ({
+      ...p,
+      id: p.id,
+      stock: Number(p.stock ?? p.stockQuantity ?? 0),
+      stockQuantity: Number(p.stockQuantity ?? p.stock ?? 0),
+      sellingPrice: Number(p.sellingPrice ?? 0),
+      costPrice: Number(p.costPrice ?? 0),
+    }));
   },
 
   getProductById: async (id: number): Promise<ApiProduct> => {

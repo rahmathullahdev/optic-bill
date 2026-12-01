@@ -1,6 +1,15 @@
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
+import { deriveInvoiceStatus, roundMoney } from '@/lib/billing';
+
+const schema = z.object({
+  amount: z.coerce.number().int().positive(),
+  paymentMethod: z.enum(['CASH', 'CARD', 'UPI', 'BANK_TRANSFER', 'CHEQUE']).default('CASH'),
+  referenceNumber: z.string().optional().nullable(),
+  notes: z.string().optional().nullable(),
+});
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const authGuard = await requireAuth(req);
@@ -8,49 +17,68 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
   try {
     const { id } = await params;
-    const body = await req.json();
+    const parsed = schema.safeParse(await req.json().catch(() => ({})));
+    if (!parsed.success) return NextResponse.json({ success: false, message: 'Invalid payment payload' }, { status: 400 });
+    const body = parsed.data;
 
-    const invoice = await SanityStore.fetchOne('invoice', id);
-    if (!invoice) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+    const invoice: any = await SanityStore.fetchOne('invoice', id);
+    if (!invoice) return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+    if (['VOID', 'DRAFT'].includes(String(invoice.status))) {
+      return NextResponse.json({ success: false, message: `Cannot add payment to ${invoice.status} invoice` }, { status: 409 });
     }
 
-    const paymentAmount = Number(body.amount || 0);
+    const grandTotal = Number(invoice.grandTotal ?? invoice.finalAmount ?? invoice.totalAmount ?? 0);
+    const paidAmount = Number(invoice.paidAmount ?? 0);
+    const balanceAmount = Math.max(0, grandTotal - paidAmount);
+    if (body.amount > balanceAmount) {
+      return NextResponse.json({ success: false, message: 'Payment exceeds balance due' }, { status: 400 });
+    }
+
+    const now = new Date().toISOString();
     const newPayment = {
-      amount: paymentAmount,
-      paymentMethod: body.paymentMethod || 'CASH',
+      amount: body.amount,
+      paymentMethod: body.paymentMethod,
       referenceNumber: body.referenceNumber || '',
-      date: new Date().toISOString(),
+      notes: body.notes || '',
+      status: 'COMPLETED',
+      date: now,
+      recordedAt: now,
       recordedBy: authGuard.id,
     };
 
-    const totalInvoiceAmount = Number(invoice.grandTotal || invoice.finalAmount || invoice.totalAmount || 0);
-    const currentPaid = Number(invoice.paidAmount || 0);
-    const newPaidAmount = currentPaid + paymentAmount;
-    const newBalanceAmount = Math.max(0, totalInvoiceAmount - newPaidAmount);
-    const newStatus = newBalanceAmount === 0 ? 'PAID' : (newPaidAmount > 0 ? 'PARTIAL' : 'PENDING');
-
-    const updatedPayments = [...(invoice.payments || []), newPayment];
+    const newPaidAmount = roundMoney(paidAmount + body.amount);
+    const newBalanceAmount = Math.max(0, roundMoney(grandTotal - newPaidAmount));
+    const newStatus = deriveInvoiceStatus(grandTotal, newPaidAmount);
 
     const updated = await SanityStore.update('invoice', id, {
-      payments: updatedPayments,
+      payments: [...(invoice.payments || []), newPayment],
       paidAmount: newPaidAmount,
       balanceAmount: newBalanceAmount,
       status: newStatus,
     });
 
-    // Synchronize customer outstanding balance
     if (invoice.customerId) {
       const customer: any = await SanityStore.fetchOne('customer', String(invoice.customerId));
       if (customer) {
-        const currentCustBalance = Number(customer.balance || 0);
-        const updatedCustBalance = Math.max(0, currentCustBalance - paymentAmount);
         await SanityStore.update('customer', customer.id, {
-          balance: Math.round(updatedCustBalance * 100) / 100,
+          balance: roundMoney(Math.max(0, (Number(customer.balance) || 0) - body.amount)),
+          lastVisit: now,
         });
       }
     }
 
+    await SanityStore.create('payment', {
+      direction: 'INFLOW',
+      sourceType: 'INVOICE',
+      sourceId: id,
+      customerId: invoice.customerId,
+      amount: body.amount,
+      method: body.paymentMethod,
+      referenceNumber: body.referenceNumber || '',
+      status: 'COMPLETED',
+      recordedAt: now,
+      recordedBy: authGuard.id,
+    }).catch(() => null);
     return NextResponse.json({ success: true, data: updated });
   } catch (error: any) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });

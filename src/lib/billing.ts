@@ -1,5 +1,5 @@
 /**
- * Billing primitives.
+ * Billing primitives (client- and server-safe; no Sanity imports).
  *
  * UNIT CONVENTION: every monetary value in this codebase — product prices,
  * invoice line totals, payments, offer values — is stored in MINOR UNITS
@@ -82,10 +82,7 @@ export function computeInvoiceTotals(
     invoiceDiscountAmount?: number;
     /** Percentage discount applied across the invoice, 0-100. */
     invoiceDiscountPercent?: number;
-    /**
-     * When true tax is split CGST+SGST (same state), otherwise IGST.
-     * Defaults to true, which is correct for an intra-state sale.
-     */
+    /** When true tax is split CGST+SGST (same state), otherwise IGST. */
     intraState?: boolean;
     /** Round the grand total to the nearest rupee. */
     roundToRupee?: boolean;
@@ -106,9 +103,7 @@ export function computeInvoiceTotals(
 
     const grossAmount = roundMoney(price * quantity);
     const discountAmount = roundMoney((grossAmount * discountPercent) / 100);
-    const taxableAmount = roundMoney(grossAmount - discountAmount);
-    const taxAmount = roundMoney((taxableAmount * gstPercent) / 100);
-
+    const taxableAmount = Math.max(0, roundMoney(grossAmount - discountAmount));
     return {
       ...line,
       price,
@@ -118,8 +113,8 @@ export function computeInvoiceTotals(
       grossAmount,
       discountAmount,
       taxableAmount,
-      taxAmount,
-      total: roundMoney(taxableAmount + taxAmount),
+      taxAmount: 0,
+      total: 0,
     };
   });
 
@@ -128,23 +123,34 @@ export function computeInvoiceTotals(
 
   const grossAmount = sum((l) => l.grossAmount);
   const lineDiscountAmount = sum((l) => l.discountAmount);
+  const baseTaxable = sum((l) => l.taxableAmount);
+
+  // Apply invoice-level discount proportionally to each line's taxable base so
+  // GST is recomputed on the reduced taxable value (compliant for flat/offer discounts).
+  const pct = Math.min(100, Math.max(0, Number(invoiceDiscountPercent) || 0));
+  const pctDiscountAmount = roundMoney((baseTaxable * pct) / 100);
+  const flatDiscountAmount = Math.max(0, roundMoney(Number(invoiceDiscountAmount) || 0));
+  const requestedInvoiceDiscount = roundMoney(pctDiscountAmount + flatDiscountAmount);
+  const effectiveInvoiceDiscount = Math.min(baseTaxable, requestedInvoiceDiscount);
+
+  let allocated = 0;
+  items.forEach((item, idx) => {
+    const share =
+      baseTaxable > 0 ? roundMoney((effectiveInvoiceDiscount * item.taxableAmount) / baseTaxable) : 0;
+    const isLast = idx === items.length - 1;
+    const allocation = isLast
+      ? roundMoney(effectiveInvoiceDiscount - allocated)
+      : Math.min(item.taxableAmount, share);
+    allocated = roundMoney(allocated + allocation);
+    item.taxableAmount = Math.max(0, roundMoney(item.taxableAmount - allocation));
+    item.taxAmount = roundMoney((item.taxableAmount * (Number(item.gstPercent) || 0)) / 100);
+    item.total = roundMoney(item.taxableAmount + item.taxAmount);
+  });
+
   const taxableAmount = sum((l) => l.taxableAmount);
   const taxAmount = sum((l) => l.taxAmount);
-
-  // An invoice-level percentage discount reduces the taxable value, so tax has
-  // to be recomputed on the reduced base rather than subtracted from the total.
-  let effectiveTax = taxAmount;
-  if (invoiceDiscountPercent > 0) {
-    const pct = Math.min(100, invoiceDiscountPercent);
-    effectiveTax = roundMoney((taxAmount * (100 - pct)) / 100);
-  }
-
-  const totalDiscount = roundMoney(
-    lineDiscountAmount + invoiceDiscountAmount + (taxableAmount * Math.min(100, Math.max(0, invoiceDiscountPercent))) / 100
-  );
-
-  const total = roundMoney(taxableAmount - invoiceDiscountAmount + effectiveTax);
-  const safeTotal = Math.max(0, total);
+  const totalDiscount = roundMoney(lineDiscountAmount + effectiveInvoiceDiscount);
+  const safeTotal = Math.max(0, roundMoney(taxableAmount + taxAmount));
 
   let grandTotal = safeTotal;
   let roundOff = 0;
@@ -154,19 +160,22 @@ export function computeInvoiceTotals(
     grandTotal = rounded;
   }
 
+  const cgst = intraState ? roundMoney(taxAmount / 2) : 0;
+  const sgst = intraState ? roundMoney(taxAmount - cgst) : 0;
+
   return {
     items,
     grossAmount,
     discountAmount: totalDiscount,
-    taxableAmount: roundMoney(taxableAmount - invoiceDiscountAmount),
-    taxAmount: effectiveTax,
-    invoiceDiscountAmount: roundMoney(invoiceDiscountAmount),
+    taxableAmount,
+    taxAmount,
+    invoiceDiscountAmount: effectiveInvoiceDiscount,
     total: safeTotal,
     roundOff,
     grandTotal,
-    cgst: intraState ? roundMoney(effectiveTax / 2) : 0,
-    sgst: intraState ? roundMoney(effectiveTax - roundMoney(effectiveTax / 2)) : 0,
-    igst: intraState ? 0 : effectiveTax,
+    cgst,
+    sgst,
+    igst: intraState ? 0 : taxAmount,
   };
 }
 

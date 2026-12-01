@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { SanityStore } from '@/lib/sanity/db';
+import { SanityStore, nextDocumentNumber } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 
 export async function GET(req: Request) {
@@ -25,8 +25,6 @@ export async function GET(req: Request) {
   }
 }
 
-import { nextDocumentNumber } from '@/lib/sanity/documentNumber';
-
 export async function POST(req: Request) {
   const authGuard = await requireAuth(req);
   if (isAuthResponse(authGuard)) return authGuard;
@@ -34,7 +32,8 @@ export async function POST(req: Request) {
   try {
     const body = await req.json();
 
-    if (!body.name || !body.phone) {
+    const name = body.fullName || body.name;
+    if (!name || !body.phone) {
       return NextResponse.json({ success: false, message: 'Name and phone are required' }, { status: 400 });
     }
 
@@ -44,11 +43,13 @@ export async function POST(req: Request) {
 
     const newCustomer = await SanityStore.create('customer', {
       ...body,
-      balance: body.balance || 0,
-      totalPurchases: body.totalPurchases || 0,
-      loyaltyPoints: body.loyaltyPoints || 0,
+      name,
+      fullName: name,
+      balance: Number(body.balance) || 0,
+      totalPurchases: Number(body.totalPurchases) || 0,
+      loyaltyPoints: Number(body.loyaltyPoints) || 0,
+      isActive: body.isActive ?? true,
       createdBy: authGuard.id,
-      createdAt: new Date().toISOString(),
     });
 
     return NextResponse.json({ success: true, data: newCustomer });

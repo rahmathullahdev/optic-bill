@@ -1,0 +1,1363 @@
+================================================================================
+OPTICAL SHOP BILLING & ERP SOFTWARE — FULL PRODUCT, SYSTEM & CODEBASE AUDIT
+================================================================================
+Prepared From: Senior Product Manager, Senior System Engineer & Software Architect
+Project Root : c:\Users\shegh\Downloads\Personal\new-optics
+Audit Date   : 2026-12-01
+Tech Stack   : Next.js 16.2.6 (App Router) + React 19 + TypeScript + Sanity CMS
+               (@sanity/client) + Tailwind CSS + shadcn/ui + PDFKit + JWT/bcrypt
+================================================================================
+
+TABLE OF CONTENTS
+--------------------------------------------------------------------------------
+1. EXECUTIVE SUMMARY & OVERALL VERDICT
+2. OPTICAL INDUSTRY DOMAIN PRIMER (HOW AN OPTICAL SHOP ACTUALLY WORKS)
+3. MODULE-BY-MODULE & FLOW-BY-FLOW AUDIT (CURRENT CODEBASE FINDINGS)
+   3.1  Authentication, Authorization, Security & Licensing
+   3.2  Database Layer, ID Types, Concurrency & Money Units
+   3.3  Customers, Family Profiles, Loyalty, Referrals & Marketing
+   3.4  Eye Testing & Prescriptions (Optometry Clinic)
+   3.5  Products, Categories, Attributes & Barcodes
+   3.6  POS Billing, Orders, Invoices & GST Tax Engine
+   3.7  Receipts & Tax Invoice Printing / PDF Generation
+   3.8  Lab Jobs & Workshop Management
+   3.9  Purchases, Lens Power Grid & Vendors
+   3.10 Inventory, Stock Ledger & Alerts
+   3.11 Payments, Customer Balance & Daily Cash Reconciliation
+   3.12 Reports, Analytics, Exports & Bulk Imports
+   3.13 Settings, Multi-Branch, System Tools & Automated Tests
+4. COMPLETE INVENTORY OF BROKEN / MISSING ENDPOINTS & MOCKED COMPONENTS
+5. CRITICAL FLOW REDESIGNS (STEP-BY-STEP ENGINEERING LOGIC)
+   5.1  End-to-End Optical Order -> Rx -> Lab Job -> Delivery Flow
+   5.2  Stock Lens vs. Custom Rx Lens & Contact Lens Inventory Logic
+   5.3  GST, Discounts, Offers & Rounding Calculation Fix
+   5.4  Unified Payment Ledger & Customer/Vendor Balance Reconciliation
+   5.5  Sales Returns, Exchanges, Remakes & Credit Notes
+   5.6  Sanity Concurrency, Atomic Counters & Multi-Step Compensation
+6. HIGH-VALUE OPTICAL FEATURES TO ADD (PRODUCT ROADMAP)
+7. COMPLETE END-TO-END APPLICATION BLUEPRINT (FULL APP LIST)
+   7.1  Complete Frontend App & Page Map + Role Access Matrix
+   7.2  Complete Backend API Endpoint Specification
+   7.3  Complete Database Entity / Document Schema List
+   7.4  Recommended Implementation Phases (Phase 0 to Phase 3)
+
+================================================================================
+1. EXECUTIVE SUMMARY & OVERALL VERDICT
+================================================================================
+
+1.1 Current State Verdict
+-----------------------
+The application has a broad, ambitious UI surface (~55+ dashboard routes, ~44 API
+route handlers) covering billing, prescriptions, lab jobs, customers, products,
+purchases, inventory, vendors, payments, reports, and settings.
+
+However, from a System Engineering and Product Management audit, the system is
+currently in an INCOMPLETE / HALF-MIGRATED state and is NOT yet safe for live
+optical store operations.
+
+The root cause of most structural bugs is an incomplete migration from an older
+PostgreSQL/Prisma/Express backend to Next.js Route Handlers + Sanity CMS:
+  - Several UI pages still expect integer IDs (parseInt / z.number()), whereas
+    Sanity generates string UUID _id values.
+  - At least 22+ API endpoints called by existing UI pages/services do NOT exist
+    in src/app/api/ (they return 404).
+  - Several UI components still import static mock data (src/lib/mock-*.ts)
+    instead of reading live database records.
+  - There are TWO competing POS billing pages (/orders/create and /invoices/new)
+    with completely different logic and data sources.
+  - Core optical industry workflows are disconnected: creating a spectacle order
+    at POS does NOT attach a Prescription (Rx), does NOT capture fitting data
+    (PD, Segment Height), does NOT auto-create a Lab Job, and does NOT handle
+    Right/Left lens pairs or custom Rx lenses vs. ready-stock lenses.
+
+1.2 Top 10 P0 Critical Blockers (Fix Immediately)
+-------------------------------------------------
+1. Duplicate POS Pages: /invoices/new uses MOCK_PRODUCTS and hardcoded 10% GST;
+   /orders/create uses live Sanity data. Consolidate into ONE POS screen.
+2. Disconnected Optical Flow: POS checkout (POST /api/invoices/[id]/checkout)
+   ignores prescriptionId, never creates a Lab Job, and blocks selling items
+   with stockQuantity == 0 (impossible for made-to-order Rx lenses!).
+3. Broken Payments Architecture: POST /api/invoices/[id]/payments writes to
+   invoice.payments without updating customer.balance or rejecting VOID invoices;
+   POST /api/payments writes to a separate `payment` Sanity doc type that is
+   never linked to invoices.
+4. Broken GST & Flat Discount Math (src/lib/billing.ts): computeInvoiceTotals()
+   reduces effectiveTax for invoiceDiscountPercent, but does NOT reduce tax
+   when invoiceDiscountAmount (flat discount / offer discount) is applied, and
+   fails to apply invoiceDiscountPercent to returned taxableAmount.
+5. Broken Document Numbering (nextDocumentNumber in src/lib/billing.ts):
+   sanityClient.patch(counterId).setIfMissing(...).inc(...) fails in Sanity if
+   the counter document does not already exist (createIfNotExists is required).
+   Meanwhile prescriptions, lab-jobs, purchases, products, customers, and
+   sales-returns still use `1000 + all.length + 1`, which collides on deletes
+   or concurrent requests.
+6. Non-Transactional Stock Deduction: checkout/route.ts updates product stock
+   item-by-item before creating the invoice with no rollback if a later item
+   fails with 409 or invoice creation throws. Also never writes to
+   inventoryMovement.
+7. Product Stock Field Mismatch: ProductForm sends `initialStock`, API saves
+   `stockQuantity`, and POS barcode scanner checks `match.stock` (sees 0 ->
+   "out of stock").
+8. Broken Thermal/PDF Routes: /api/invoices/[id]/pdf divides nothing by 100
+   (prints 100x paise as rupees, missing GST breakdown), whereas
+   /api/billing/[id]/pdf formats correctly. PrintableInvoice.tsx uses 80mm
+   layout instead of A4 and reads legacy `subtotal`/`amountPaid` fields instead
+   of `grossAmount`/`paidAmount`.
+9. Broken Lab Jobs & Lens Grid: lab-jobs/page.tsx calls PATCH /api/lab-jobs/[id]
+   (only PUT exists -> 405 error); LensGridModal calls missing endpoint
+   POST /api/purchases/[id]/lens-grid (404 error) and uses parseInt on IDs.
+10. Dead / Placeholder Pages in Production Nav: Purchases New, Purchases
+    Exceptions, Barcodes, Bulk Invoice, Daily Statement, Visitors Log, Loyalty,
+    Referrals, Audit Logs, Database Maintenance (references PostgreSQL VACUUM!),
+    and System Health all call nonexistent APIs or show static placeholders.
+
+================================================================================
+2. OPTICAL INDUSTRY DOMAIN PRIMER (HOW AN OPTICAL SHOP ACTUALLY WORKS)
+================================================================================
+
+If you are building optical ERP without prior industry background, this is the
+single most important section. An optical shop is BOTH a retail store AND a
+clinical/light-manufacturing workshop. Standard grocery/electronics billing
+software fails in optics for the reasons below.
+
+2.1 The 6 Product & Service Categories in Every Optical Store
+-------------------------------------------------------------
+1. FRAMES & SUNGLASSES (Serialized / Piece Stock)
+   - Tracked by Brand, Model/Collection, Color Code, Frame Size
+     (Lens Width - Bridge Width - Temple Length, e.g., 52-18-140), Material
+     (Acetate, Titanium, TR90, Metal), Rim Type (Full Rim, Half Rim/Supra,
+     Rimless), Gender, Shape.
+   - Sold as 1 piece (Qty = 1), barcoded per SKU or per piece, 12% or 18% GST
+     (depending on HSN/tax rules).
+   - Often given a warranty (e.g., 6-12 months hinge/plating warranty).
+
+2. STOCK LENSES (Ready / Finished Single Vision Lenses — Matrix Inventory)
+   - Cheap/common powers (e.g., SPH -6.00 to +4.00, CYL 0.00 to -2.00 in 0.25
+     steps) are stocked in drawers in the store in a 2D SPH x CYL power grid.
+   - CRITICAL RULE: A customer's Right Eye (OD) and Left Eye (OS) often have
+     DIFFERENT powers! So one pair of glasses consumes 1 lens of Right Power +
+     1 lens of Left Power (or 1 pair if priced per pair, tracked as 2 lens units
+     or per-eye SKU).
+   - Must support pricing per PAIR or per PIECE, while deducting exact power
+     inventory per eye.
+
+3. RX / CUSTOM / LAB LENSES (Made-to-Order — Zero Local Stock!)
+   - Bifocals, Progressives (PAL), High-Index (1.67 / 1.74), Special Tints,
+     Polarized Rx, Prism lenses, or high powers outside stock range.
+   - The store does NOT hold these in physical stock! You sell them at POS
+     WITHOUT stock validation blocking the sale, then send a LAB JOB to an
+     external optical lab (Essilor, Zeiss, Hoya, Rodenstock, or local surfacing
+     lab) along with the customer's Rx and frame measurements (or customer's
+     own frame).
+   - The lab invoices the optical store later; that lab cost is COGS / vendor
+     payable!
+
+4. CONTACT LENSES (Medical Device — Batch + Expiry + Power Matrix)
+   - Sold in boxes (e.g., 30-pack daily, 6-pack monthly, 1-year vial).
+   - Attributes: Brand, Modality (Daily/Monthly/Yearly), Type (Spherical, Toric,
+     Multifocal, Cosmetic/Color), Base Curve (BC, e.g., 8.6), Diameter (DIA,
+     e.g., 14.2), Power (SPH/CYL/AXIS/ADD).
+   - CRITICAL COMPLIANCE: Batch/Lot Number and Expiry Date tracking! You must
+     warn/block selling expired boxes and support FEFO (First Expired First Out).
+   - Customers often buy different powers for Right Eye (1 box) and Left Eye
+     (1 box).
+
+5. ACCESSORIES & SOLUTIONS
+   - Lens cleaner sprays, microfiber cloths, spectacle cases, chains, contact
+     lens solutions (solutions also have Batch & Expiry!).
+
+6. CLINICAL & WORKSHOP SERVICES (Non-Inventory Services)
+   - Eye Examination / Refraction Fee (often waived if customer buys glasses).
+   - Frame Repair, Nose Pad Replacement, Screw/Soldering, Ultrasonic Cleaning.
+   - Fitting / Edging / Tinting / UV Coating charges (when customer brings
+     "Own Frame" or "Own Lens").
+
+2.2 Essential Optical Prescription (Rx) Anatomy & Rules
+-------------------------------------------------------
+- OD = Oculus Dexter = Right Eye (always listed FIRST/TOP by global standard).
+- OS = Oculus Sinister = Left Eye.
+- OU = Oculus Uterque = Both Eyes.
+- SPH (Sphere): Myopia (-) nearsightedness or Hyperopia (+) farsightedness,
+  in 0.25 D steps (e.g., -2.25, +1.50, 0.00 / Plano). Must ALWAYS preserve +/-
+  sign! (Never store as plain number losing `+` vs `0.00`).
+- CYL (Cylinder): Astigmatism correction, in 0.25 D steps (typically minus
+  cylinder notation like -0.75, or plus cylinder from ophthalmologists).
+  Note: Real optical software supports (+/-) CYL Transposition:
+    New SPH = SPH + CYL; New CYL = -CYL; New AXIS = (AXIS + 90) mod 180.
+- AXIS: Integer from 1 to 180 degrees (mandatory whenever CYL != 0; meaningless
+  if CYL == 0). Note: 180 and 0 are the same meridian; clinical standard is
+  1..180 (not 0).
+- ADD (Addition): Reading/Near add power, always positive (+0.75 to +3.50 in
+  0.25 steps). Near Vision (NV) SPH = Distance Vision (DV) SPH + ADD; NV CYL
+  and NV AXIS equal DV CYL and DV AXIS.
+- VA (Visual Acuity): e.g., 6/6, 6/9, 6/12 (metric) or 20/20, 20/40 (US), and
+  N6, N8 for Near Vision.
+- PD (Pupillary Distance): Distance between pupil centers in mm.
+  - Binocular PD (e.g., 62 mm) OR Monocular Right PD / Left PD (e.g., 31.5 /
+    30.5 mm — critical for Progressive lenses!).
+  - Near PD is typically 2-3 mm narrower than Distance PD.
+- SEG HEIGHT / FITTING HEIGHT (mm): Vertical distance from bottom of lens/frame
+  to pupil center. MANDATORY for Progressives and Bifocals when ordering lab
+  fitting!
+- PRISM & BASE: Prism diopters (e.g., 1.5Δ) + Base direction (BI = Base In,
+  BO = Base Out, BU = Base Up, BD = Base Down).
+- CONTACT LENS Rx DIFFERENCES:
+  - Has BC (Base Curve), DIA (Diameter), Brand, Lens Type.
+  - Vertex Distance Compensation: For |SPH| >= 4.00 D, spectacle power !=
+    contact lens power (e.g., -6.00 spectacle ≈ -5.50 contact lens).
+
+2.3 The Real-World Customer Journey in an Optical Shop
+------------------------------------------------------
+Step 1: Walk-in / Appointment
+  - Customer arrives (new or returning, or family member under same phone).
+  - Store logs visit or opens customer profile.
+Step 2: Eye Testing (Optometrist)
+  - Reads old glasses on Lensometer -> records OLD_LENS.
+  - Takes Auto-Refractometer reading -> records AR_READING.
+  - Performs subjective refraction -> records MANUAL_TESTING.
+  - Issues final wearable prescription -> SPECTACLE Rx or CONTACT_LENS Rx.
+  - Sets follow-up / recall interval (6 months or 12 months).
+Step 3: Frame & Lens Consultation (Optician / Sales)
+  - Customer picks a frame (or brings Own Frame: "Customer Own Frame / COF").
+  - Optician recommends lens index (1.56 / 1.60 / 1.67 / 1.74), design (SV /
+    Bifocal / Progressive), and coatings (ARC, Blue Cut, Photochromic, Polarized).
+  - Optician measures Monocular PD and Segment Height WITH the chosen frame on
+    the customer's face!
+Step 4: Order Booking & Advance Payment (Cashier / POS)
+  - Creates Optical Order / Invoice linked to Customer + Prescription + Items
+    (Frame + Right/Left Lens or Lens Pair + Fitting Info + Expected Delivery Date).
+  - Customer usually pays an ADVANCE (e.g., 30%-50% or full, often split Cash +
+    UPI/Card). Balance is due on pickup!
+  - System prints Thermal Order Slip / Tax Invoice (and internal Lab Job Slip).
+Step 5: Lab Processing & Fitting (Workshop / External Lab)
+  - System AUTOMATICALLY creates Lab Job(s) for any order requiring edging,
+    tinting, or custom Rx lenses, linked to Invoice + Line Item + Rx + Vendor Lab.
+  - Job statuses: PENDING -> SENT_TO_LAB -> SURFACING/PROCESSING ->
+    RECEIVED_FROM_LAB -> FITTING/EDGING -> QC_CHECK -> READY_FOR_PICKUP ->
+    DELIVERED (plus REJECTED/REMAKE if QC fails!).
+Step 6: Quality Check (QC) & Customer Notification
+  - Optician verifies finished glasses against Rx (power, axis, PD, seg height,
+    scratches) on lensometer -> marks QC PASSED + READY.
+  - Store sends automated WhatsApp/SMS: "Your glasses (Order #INV-1042) are
+    ready for pickup. Balance due: Rs. 1,500."
+Step 7: Final Payment, Dispensing & Delivery
+  - Customer comes in, tries glasses (frame adjustment), pays remaining balance
+    (CASH/UPI/CARD), receives final Tax Invoice/Receipt.
+  - Order & Lab Job marked DELIVERED.
+Step 8: Post-Sale (Returns, Remakes, Non-Adaptation, Recalls)
+  - Progressive non-adaptation / doctor power change within 30 days -> Remake
+    (free under lab warranty or paid).
+  - 6-month / 12-month eye test reminder; 1-month / 3-month contact lens reorder
+    reminder.
+
+================================================================================
+3. MODULE-BY-MODULE & FLOW-BY-FLOW AUDIT (CURRENT CODEBASE FINDINGS)
+================================================================================
+
+--------------------------------------------------------------------------------
+3.1 AUTHENTICATION, AUTHORIZATION, SECURITY & LICENSING
+--------------------------------------------------------------------------------
+Files Audited:
+  - src/proxy.ts
+  - src/lib/auth.ts, src/lib/jwt.ts, src/lib/auth-context.tsx
+  - src/app/api/auth/login/route.ts, src/app/api/auth/me/route.ts
+  - src/app/api/users/route.ts, src/app/api/users/[id]/route.ts
+  - src/app/api/license/status/route.ts, src/app/(auth)/activation/page.tsx
+
+What Works Well:
+  - src/proxy.ts enforces JWT check on all /api/* except /api/auth/login,
+    /api/health, /api/license/status.
+  - src/lib/auth.ts `requireAuth()` re-reads the user from Sanity DB and checks
+    `isActive !== false` (good DAL pattern!).
+  - src/app/api/auth/login/route.ts uses bcrypt timing-safe comparison with
+    DUMMY_HASH, in-memory rate limiting (8 attempts / 15 min), and env-based
+    admin bootstrap (no hardcoded default admin password on server).
+  - src/lib/jwt.ts refuses weak/missing JWT_SECRET.
+
+Issues & Bugs Found:
+  1. [HIGH] Token Stored in localStorage (XSS Exposure):
+     `src/lib/auth-context.tsx` stores JWT in `localStorage("optics_session")`,
+     and `src/proxy.ts` explicitly notes page-level protection cannot happen in
+     middleware/proxy until moved to `httpOnly` Secure SameSite cookies.
+  2. [MEDIUM] Client Fallback Password in `auth-context.tsx` line 56:
+     `const pwd = password || "123456";` silently substitutes "123456" if
+     password is empty. Remove fallback.
+  3. [MEDIUM] Role Fallback & Default Role Mismatch:
+     - `src/lib/jwt.ts` line 69: Unknown roles silently default to `'OPTOMETRIST'`
+       instead of rejecting or mapping to least-privilege `'CASHIER'`!
+     - `src/app/api/users/route.ts` line 37 defaults created users to `'STAFF'`,
+       which is NOT in `ROLES = ['ADMIN', 'CASHIER', 'OPTOMETRIST']`.
+     - Missing `LAB_TECHNICIAN` / `STORE_MANAGER` role granularity for optical
+       workshops and multi-branch managers.
+  4. [MEDIUM] Over-Restrictive or Missing Role Guards on Routes:
+     - `PUT /api/invoices/[id]/delivery-status` requires `['ADMIN']`, blocking
+       CASHIER/OPTOMETRIST from marking glasses READY/DELIVERED at the counter!
+     - `POST /api/inventory/adjustments` only calls `requireAuth(req)` (any
+       CASHIER can arbitrarily adjust stock without ADMIN/MANAGER permission).
+     - `POST /api/purchases` and `POST /api/products` / `PUT /api/products/[id]`
+       allow any authenticated user (including CASHIER) to alter prices/costs.
+  5. [BROKEN] Licensing / Activation Flow:
+     - `/api/license/status` returns hardcoded `{ status: 'VALID', validUntil:
+       '2099-12-31' }`.
+     - `src/app/(auth)/activation/page.tsx` calls `/license/hardware-id` and
+       `/license/activate` which DO NOT EXIST (404). Decide whether licensing is
+       needed (SaaS/Electron) or remove dead activation UI.
+
+--------------------------------------------------------------------------------
+3.2 DATABASE LAYER, ID TYPES, CONCURRENCY & MONEY UNITS
+--------------------------------------------------------------------------------
+Files Audited:
+  - src/lib/sanity/client.ts, src/lib/sanity/db.ts
+  - src/lib/billing.ts, src/lib/utils.ts
+  - Multiple route handlers & frontend services
+
+Issues & Bugs Found:
+  1. [CRITICAL] String UUID vs Integer ID Mismatch Across the App:
+     Sanity `_id` values are strings (e.g., `"xK9..."`), yet dozens of frontend
+     schemas, services, and components still type IDs as `number` and call
+     `parseInt(val, 10)` or `z.coerce.number()`:
+       - `src/components/products/ProductForm.tsx` line 35: `categoryId: z.number()`
+       - `src/components/prescriptions/PrescriptionForm.tsx` line 50 & 202:
+         `customerId: z.coerce.number()`, `parseInt(v)`
+       - `src/components/purchases/LensGridModal.tsx` lines 115, 129: `parseInt(...)`
+       - `src/app/(dashboard)/lab-jobs/new/page.tsx` lines 65, 220: `parseInt(...)`
+       - `src/app/(dashboard)/orders/create/page.tsx` line 89: `parseInt(queryCustomerId)`
+       - `src/types/*.ts` (`customer.ts`, `order.ts`, `invoice.ts`, `prescription.ts`)
+     Result: Selecting Sanity records with alphanumeric IDs breaks forms, yields
+     NaN, or silently fails matching. ALL entity IDs must be standardized to `string`.
+  2. [CRITICAL] `nextDocumentNumber()` Crash Risk on First Use:
+     In `src/lib/billing.ts` lines 189-195:
+       `sanityClient.patch(counterId).setIfMissing(...).inc({ seq: 1 }).commit()`
+     In Sanity's HTTP Patch API, `.patch(docId)` returns HTTP 404/error if the
+     document `counter.invoice` does not exist yet! You MUST call:
+       `await sanityClient.createIfNotExists({ _id: counterId, _type: 'counter', series, seq: start });`
+     before `.patch(counterId).inc({ seq: 1 }).commit()`.
+  3. [HIGH] Non-Atomic `length + 1` Numbering in Other Modules:
+     - `prescriptions/route.ts`: `RX-${1000 + all.length + 1}`
+     - `lab-jobs/route.ts`: `JOB-${1000 + jobs.length + 1}`
+     - `purchases/route.ts`: `PO-${1000 + purchases.length + 1}`
+     - `sales-returns/route.ts`: `RET-${1000 + all.length + 1}`
+     - `customers/route.ts`: `CUST-${1000 + all.length + 1}`
+     - `products/route.ts`: `SKU-${1000 + all.length + 1}`
+     All of these fetch entire collections into memory and collide after any
+     deletion or concurrent request. Switch ALL to `nextDocumentNumber()`.
+  4. [HIGH] SanityStore.fetchAll Scalability & Missing Pagination:
+     `SanityStore.fetchAll('invoice')` fetches EVERY document of a type with no
+     limit/offset (`[0...50]`). Over 1-2 years of optical store usage (thousands
+     of invoices, customers, prescriptions, movements), full-collection GROQ
+     queries will become slow and memory-heavy. Add server-side GROQ pagination,
+     projections, and total count queries.
+  5. [HIGH] Money Unit Leaks (Paise vs Rupees):
+     Convention in `billing.ts` is minor units (paise = 100 per rupee), but
+     multiple places render raw paise without dividing by 100 or hardcode `$`:
+       - `src/app/api/invoices/[id]/pdf/route.ts` (prints raw paise as ₹)
+       - `src/app/(dashboard)/customers/[id]/page.tsx` line 73 (prints `$` + raw paise)
+       - `src/app/(dashboard)/sales/bulk-invoice/page.tsx` lines 200, 223, 226
+       - `src/app/api/exports/sales.csv/route.ts` (exports raw paise)
+       - `src/components/invoices/InvoiceForm.tsx` (mixes rupees & paise)
+       - `src/app/api/products/[id]/route.ts` seed values (2500 / 4999 = ₹25/₹49.99)
+
+--------------------------------------------------------------------------------
+3.3 CUSTOMERS, FAMILY PROFILES, LOYALTY, REFERRALS & MARKETING
+--------------------------------------------------------------------------------
+Files Audited:
+  - src/app/api/customers/route.ts, [id]/route.ts, birthdays/route.ts, anniversaries/route.ts
+  - src/components/customers/CustomerForm.tsx, CustomerTable.tsx
+  - src/app/(dashboard)/customers/[id]/page.tsx
+  - src/app/(dashboard)/customers/loyalty/page.tsx, referrals/page.tsx, marketing/page.tsx
+  - src/app/api/offers/route.ts, [id]/route.ts, src/services/offer.service.ts
+
+Issues & Bugs Found:
+  1. [CRITICAL] `name` vs `fullName` Field Split:
+     - `CustomerForm.tsx` submits `{ name: values.fullName.trim(), ... }`.
+     - `customers/route.ts` requires `body.name` and searches `name match $search`.
+     - `ApiCustomer` type, `CustomerTable.tsx`, `MarketingDashboard`, `LoyaltyPage`,
+       and `ReferralsPage` read `customer.fullName`!
+     - `checkout/route.ts` line 234 checks `customer.name || customer.fullName`.
+     Standardize on `fullName` everywhere (or normalize in `formatDoc` / API).
+  2. [CRITICAL] Customer Profile Page Broken Stats & Tabs (`customers/[id]/page.tsx`):
+     - `GET /api/customers/[id]` only attaches `customer.prescriptions` when
+       `?includePrescriptions=true`, NEVER `customer.invoices`! So `Total Purchases`,
+       `Lifetime Value`, and `Last Visit` on the customer profile always show `0`
+       and `Never` even if the customer has 10 invoices!
+     - `Lifetime Value` displays `$` instead of configured currency (₹) and does
+       not divide paise by 100.
+  3. [BROKEN] Loyalty Program (`customers/loyalty/page.tsx`):
+     - Calls `GET /api/customers/reports/loyalty?limit=100` -> DOES NOT EXIST (404).
+     - UI states: "Points are automatically awarded during checkout (1 pt per ₹100)"
+       and "Redeeming: 1 point = ₹1 off."
+     - REALITY: `checkout/route.ts` neither awards loyalty points nor accepts
+       `loyaltyPointsRedeemed`!
+  4. [BROKEN] Referral Network (`customers/referrals/page.tsx`):
+     - Calls `GET /api/customers/reports/referrals?limit=50` -> DOES NOT EXIST (404).
+     - UI states: "Checkout engine automatically awards 50 loyalty points to the
+       referrer on first purchase."
+     - REALITY: `checkout/route.ts` has zero referral logic.
+  5. [BROKEN] Offers & Coupons Validation:
+     - `OfferService.validateOffer()` calls `/api/offers/validate` -> DOES NOT EXIST.
+     - `checkout/route.ts` checks `candidate.isActive` and `minOrderValue`, but
+       NEVER checks `startDate`, `endDate`, `usageLimit`/`maxUses`, or per-customer
+       eligibility!
+  6. [MISSING OPTICAL FEATURE] Family / Household Grouping:
+     In optical shops, parents bring children and spouses under ONE mobile number.
+     Currently `Customer` and `Patient` are muddled (PrescriptionForm asks for
+     patientName separately, then discards it!). A single Customer account (phone)
+     needs linked `Family Members / Patients` so each person keeps their own
+     Rx timeline while billing/loyalty can roll up to the family.
+
+--------------------------------------------------------------------------------
+3.4 EYE TESTING & PRESCRIPTIONS (OPTOMETRY CLINIC)
+--------------------------------------------------------------------------------
+Files Audited:
+  - src/types/prescription.ts
+  - src/components/prescriptions/PrescriptionForm.tsx, PrescriptionTable.tsx,
+    PrescriptionHistoryTimeline.tsx, EyeMeasurementCard.tsx
+  - src/app/api/prescriptions/route.ts, [id]/route.ts, customer/[customerId]/route.ts
+
+Issues & Bugs Found:
+  1. [CRITICAL] Form Drops Patient & Doctor Fields on Submit:
+     In `PrescriptionForm.tsx` lines 159-167, the form collects and validates
+     `patientName`, `patientMobile`, `patientEmail`, `patientDob`, `patientGender`,
+     `doctorName`, `referralCode`, and `prescriptionDate`, and then `onSubmit`
+     constructs `payload` WITHOUT ANY OF THEM! All patient & doctor fields are
+     silently thrown away!
+  2. [CRITICAL] Dead UI Controls in `PrescriptionForm.tsx`:
+     - `LENS_RECOMMENDATIONS` checkboxes (Hard Coating, Anti-Reflection, Blue
+       Cut, Photochromic, Transition, Polycarbonate) at lines 489-494 have NO
+       `checked` state and NO `onCheckedChange` handler — completely unwired!
+     - `Mobile No 1` Search input + button (lines 194-199) have no event handlers.
+     - `Doctor / Optometrist Name` dropdown (lines 314-319) only has hardcoded
+       `"dr_smith"` and no `onValueChange` handler.
+     - `Prescription Date & Time` input (line 308) is uncontrolled and not saved.
+  3. [CRITICAL] Field Shape Mismatch Between Form, Types, and Lab Job Preview:
+     - `PrescriptionForm.tsx` uses nested `rightEyeDv: { sph, cyl, axis, va }`.
+     - `lab-jobs/new/page.tsx` lines 39-49 reads flat `displayTest.rightEyeDvSph`,
+       `rightEyeDvCyl`, `rightEyeDvAxis`! So Lab Job Rx Preview shows `"—"` for
+       every reading!
+  4. [HIGH] Over-Aggressive Filter Drops Valid Clinical Tests:
+     `PrescriptionForm.tsx` lines 155-157 filters tests by checking ONLY `sph`
+     (`t.rightEyeDv?.sph || t.leftEyeDv?.sph || ...`). If a patient only has
+     astigmatism (CYL + AXIS with empty SPH) or only Contact Lens BC/DIA or
+     Near ADD, the entire test is silently discarded!
+  5. [HIGH] Weak Clinical Validation & Missing Optical Parameters:
+     - No validation that `axis` is 1-180 and required when `cyl` is non-zero.
+     - No validation of 0.25 D step increments or +/- sign formatting on SPH/CYL.
+     - Missing `Transposition` helper button (+CYL <-> -CYL conversion).
+     - Missing `Segment Height / Fitting Height` (OD/OS mm) required for
+       Progressives and Bifocals.
+     - Missing `Near PD` vs `Distance PD` (or binocular vs monocular PD toggle).
+     - Missing `Vertex Distance`, `Prism Base (BI/BO/BU/BD)` dropdown, `Dominant Eye`.
+     - Missing Contact Lens fields: `CL Brand`, `Modality`, `CL Power` (vertex
+       converted from spectacle), `Toric Axis/Cyl` separate from spectacle.
+     - Missing `Recall / Next Eye Exam Date` (6m / 12m) & Printable Rx Card PDF.
+  6. [BROKEN] Prescription History & Mock Customer Table:
+     - `PrescriptionHistoryTimeline.tsx` calls `/api/prescriptions/${id}/history`
+       -> DOES NOT EXIST (404).
+     - `PrescriptionTable.tsx` imports `MOCK_CUSTOMERS` from `@/lib/mock-customer-data`!
+
+--------------------------------------------------------------------------------
+3.5 PRODUCTS, CATEGORIES, ATTRIBUTES & BARCODES
+--------------------------------------------------------------------------------
+Files Audited:
+  - src/app/api/products/route.ts, [id]/route.ts
+  - src/app/api/product-attributes/route.ts, attributes/[id]/route.ts, options/[id]/route.ts
+  - src/components/products/ProductForm.tsx
+  - src/app/(dashboard)/settings/product-attributes/page.tsx
+  - src/app/(dashboard)/purchases/barcodes/page.tsx
+
+Issues & Bugs Found:
+  1. [CRITICAL] `initialStock` Ignored on Product Creation:
+     `ProductForm.tsx` sends `initialStock`, while `POST /api/products` reads
+     `body.stockQuantity ?? body.stock ?? 0`. Newly created products always
+     start with `0` stock! Also no `inventoryMovement` entry is logged for
+     opening stock.
+  2. [CRITICAL] Missing Product Attribute Endpoints:
+     - `ProductForm.tsx` calls `/product-attributes/categories/${id}/attributes` -> 404.
+     - `settings/product-attributes/page.tsx` calls `/product-attributes/attributes`
+       and `/product-attributes/attributes/${id}/options` -> 404 (actual route is
+       `/api/product-attributes`).
+     - `ProductForm.tsx` and `settings/product-attributes/page.tsx` pass
+       `body: JSON.stringify(...)` to `fetchClient` instead of `data: ...` (so
+       `Content-Type: application/json` header is omitted!).
+  3. [HIGH] Side-Effect on GET 404 (`api/products/[id]/route.ts`):
+     Lines 13-34 auto-create a Ray-Ban sample product inside a `GET` handler if
+     the product collection is empty. GET must be strictly read-only.
+  4. [BROKEN] Barcodes Module (`purchases/barcodes/page.tsx`):
+     Calls `GET /api/barcodes?status=...` and `POST /api/barcodes/mark-printed`
+     -> NEITHER EXISTS (404). Also, optical stores need real price-tag / barbell
+     label printing (for frames, showing Store Name, SKU, Brand, Model, Size,
+     Color, MRP/Price, and Code128 barcode sized for 50x25mm or 38x25mm
+     jewelry/optical dumbbell labels!).
+  5. [MISSING OPTICAL CATALOG FEATURES]:
+     - No Frame-specific structured fields (Brand, Model, Color Code, Eye Size,
+       Bridge, Temple, Rim Type, Material, Shape, Gender, Warranty Months).
+     - No Lens-specific structured fields (Lens Type SV/BF/PAL, Material/Index
+       1.50/1.56/1.60/1.67/1.74, Design, Coating, Stock vs Rx/Lab flag, Pricing
+       unit: Per Pair vs Per Piece, Available SPH/CYL/ADD range).
+     - No Contact Lens structured fields (Pack Size, Modality, Base Curve,
+       Diameter, Track Batch/Expiry flag).
+     - No HSN Code validation or optical GST preset selector (0%, 5%, 12%, 18%).
+
+--------------------------------------------------------------------------------
+3.6 POS BILLING, ORDERS, INVOICES & GST TAX ENGINE
+--------------------------------------------------------------------------------
+Files Audited:
+  - src/app/(dashboard)/orders/create/page.tsx
+  - src/app/(dashboard)/invoices/new/page.tsx, src/components/invoices/InvoiceForm.tsx
+  - src/app/(dashboard)/sales/bulk-invoice/page.tsx
+  - src/app/(dashboard)/orders/[id]/page.tsx
+  - src/app/api/invoices/route.ts, [id]/route.ts, [id]/checkout/route.ts,
+    [id]/void/route.ts, [id]/delivery-status/route.ts
+  - src/app/api/sales-returns/route.ts
+  - src/lib/billing.ts, src/services/order.service.ts
+
+Issues & Bugs Found:
+  1. [CRITICAL] Two Competing POS Screens (`/orders/create` vs `/invoices/new`):
+     `/invoices/new` (`InvoiceForm.tsx` + `ProductSelector.tsx`) uses
+     `MOCK_PRODUCTS` and a mocked 10% GST rate, while `/orders/create` uses live
+     Sanity products. Playwright test `tests/modules.spec.ts` even points to
+     `/invoices/new`. One must be removed/redirected to the canonical POS.
+  2. [CRITICAL] POS Cannot Link a Prescription or Generate a Lab Job:
+     In `orders/create/page.tsx` and `POST /api/invoices/[id]/checkout`:
+     - `checkoutSchema` does NOT even accept `prescriptionId`, `frameSource`
+       (Store Frame vs Customer Own Frame), `eyeSide` (OD/OS/OU), `pd`,
+       `segHeight`, `fittingInstructions`, or `createLabJob`.
+     - If a store sells a custom Progressive lens (not physically stocked),
+       `checkout/route.ts` line 107 REJECTS the sale with 409 `"Only 0 unit(s)
+       left in stock"`!
+  3. [CRITICAL] GST & Discount Math Bug in `src/lib/billing.ts`:
+     In `computeInvoiceTotals()` (lines 138-172):
+     - When `invoiceDiscountAmount` (e.g., flat ₹500 off or offer discount) is
+       passed, `taxableAmount` at line 163 subtracts `invoiceDiscountAmount`,
+       BUT `effectiveTax` (line 138) is NOT reduced proportionally! The customer
+       is overcharged GST on the discounted amount, and `taxableAmount +
+       taxAmount != total`!
+     - Conversely, when `invoiceDiscountPercent > 0`, `effectiveTax` IS reduced
+       at line 141, BUT `taxableAmount` at line 163 forgot to subtract the
+       percentage discount!
+     - Proper GST rule: Distribute invoice-level flat/offer discount across lines
+       (pro-rata by line taxable value) BEFORE computing per-line CGST/SGST/IGST,
+       especially when items on the same optical bill have DIFFERENT GST slabs
+       (e.g., Spectacle Lens @ 12% vs Sunglasses @ 18% vs Solution @ 18%)!
+     - Also `intraState` is hardcoded to default `true` and never passed from
+       store state vs customer state (place of supply).
+  4. [CRITICAL] UI Discount Preview Mismatch (`orders/create/page.tsx` line 183):
+     Frontend caps `offerDiscount` against `subAfterLineDisc + tax` (post-tax),
+     while backend caps against `eligibleBase` (pre-tax) and adds to
+     `invoiceDiscountAmount` -> causes frontend grandTotal vs backend grandTotal
+     mismatch, which can falsely fail the `paidAmount > totals.grandTotal` check!
+  5. [CRITICAL] Stock Deduction Not Atomic & No Ledger Written:
+     `checkout/route.ts` lines 212-225 loops and updates `product.stockQuantity`
+     directly before `SanityStore.create('invoice', ...)`. If item 2 fails stock
+     check (409) or invoice creation fails, item 1's stock is permanently lost!
+     Also, NO `inventoryMovement` records are created on checkout or void!
+  6. [HIGH] No Split Payment UI at POS:
+     Backend `checkoutSchema` supports `payments: Payment[]`, but
+     `orders/create/page.tsx` only allows a single `paymentMethod` + `amountPaid`.
+     Optical customers routinely split Advance payments (e.g., ₹2,000 UPI +
+     ₹1,000 Cash).
+  7. [HIGH] `orders/[id]/page.tsx` Printable Line Items Bug:
+     Reads `invoice.lines`, whereas `checkout` writes `invoice.items` ->
+     `printableLineItems` evaluates to `[]`!
+  8. [BROKEN] Bulk Invoice (`sales/bulk-invoice/page.tsx`):
+     Calls `POST /api/bulk-invoices` (404), redirects to `/sales/invoices/[id]`
+     (404 route), uses `body: JSON.stringify`, and displays raw paise.
+  9. [INCOMPLETE] Sales Return (`POST /api/sales-returns`):
+     Only restores product `stockQuantity` and creates a `salesReturn` doc. Does
+     NOT validate against original `invoiceId`/line quantities (risk of returning
+     more than sold!), does NOT update invoice refund status, does NOT adjust
+     customer ledger/balance, does NOT create `inventoryMovement`, and does NOT
+     create a Credit Note for GST reporting.
+
+--------------------------------------------------------------------------------
+3.7 RECEIPTS & TAX INVOICE PRINTING / PDF GENERATION
+--------------------------------------------------------------------------------
+Files Audited:
+  - src/components/invoices/PrintableReceipt.tsx
+  - src/components/orders/print/PrintableInvoice.tsx
+  - src/app/api/invoices/[id]/pdf/route.ts
+  - src/app/api/billing/[id]/pdf/route.ts
+
+Issues & Bugs Found:
+  1. [CRITICAL] `/api/invoices/[id]/pdf` Prints 100x Wrong Amounts:
+     Uses raw paise (`₹${item.total}`, `₹${invoice.finalAmount}`) without
+     `formatMoney()`, and omits store settings, HSN codes, and CGST/SGST split.
+     (Note: `/api/billing/[id]/pdf` DOES format money properly, creating two
+     inconsistent PDF endpoints).
+  2. [CRITICAL] `PrintableInvoice.tsx` is NOT an A4 Tax Invoice:
+     - `orders/create/page.tsx` button says `"Print A4 Bill [F12]"`, but
+       `PrintableInvoice` is actually a second `80mm` thermal receipt!
+     - Reads legacy `invoice.subtotal`, `invoice.discountTotal`,
+       `invoice.amountPaid` instead of `grossAmount`, `discountAmount`,
+       `paidAmount` -> prints `₹0.00` right after checkout!
+     - Hardcoded US fallback `"Billing Optics / 123 Optic Way / +1 (555)..."`.
+     - `orders/create/page.tsx` passes `customer={null}` when printing!
+  3. [MISSING OPTICAL PRINTABLES]:
+     Optical stores need 4 distinct print templates:
+       1. Thermal POS Order / Advance Receipt (80mm/58mm, includes Delivery Date,
+          Advance Paid, Balance Due, and brief Rx/Job ref).
+       2. A4 GST Tax Invoice (Store GSTIN, Customer GSTIN for B2B, HSN/SAC,
+          Taxable Value, CGST/SGST/IGST per slab, Amount in Words, Rx summary).
+       3. Workshop / Lab Job Card (OD/OS SPH/CYL/AXIS/ADD/PD/SegHt, Frame
+          model/size/COF, Lens type/coatings, Vendor lab, Due Date, Barcode).
+       4. Optometry Prescription Card (A5/A4 clinical card with Doctor name,
+          DV/NV/ADD/PD/CL parameters, lens recommendations, next checkup date).
+
+--------------------------------------------------------------------------------
+3.8 LAB JOBS & WORKSHOP MANAGEMENT
+--------------------------------------------------------------------------------
+Files Audited:
+  - src/app/(dashboard)/lab-jobs/page.tsx, new/page.tsx, import/page.tsx
+  - src/app/api/lab-jobs/route.ts, [id]/route.ts, [id]/status/route.ts
+
+Issues & Bugs Found:
+  1. [CRITICAL] Status Update Fails with 405 Method Not Allowed:
+     `lab-jobs/page.tsx` line 52 sends `PATCH /api/lab-jobs/${job.id}`, while
+     `api/lab-jobs/[id]/route.ts` only exports `GET` and `PUT` (and status logic
+     with `deliveredDate` lives in `/api/lab-jobs/[id]/status` `PUT`).
+  2. [CRITICAL] Never Auto-Created on Checkout:
+     `lab-jobs/page.tsx` tells users `"Create an invoice to auto-generate a lab
+     job"`, but `checkout/route.ts` never creates any `labJob` document.
+  3. [CRITICAL] Integer ID & Flat Rx Field Bugs in `lab-jobs/new/page.tsx`:
+     - Uses `parseInt` for `invoiceId`, `prescriptionId`, `vendorId`.
+     - Reads flat `rightEyeDvSph` instead of `rightEyeDv.sph`.
+     - Displays `job.vendor.name` and `job.invoice.customer.name` in `lab-jobs/page.tsx`,
+       but `GET /api/lab-jobs` returns raw `labJob` docs WITHOUT populating/joining
+       `vendor` or `invoice.customer`! So Vendor always shows `"In-house"` and
+       Customer name is blank!
+  4. [MISSING OPTICAL LAB FEATURES]:
+     - No status filter query handling in `GET /api/lab-jobs` (UI sends
+       `?status=...`, backend ignores query params!).
+     - Missing `QC_PASSED` / `QC_FAILED` / `REMAKE` statuses and QC checklist
+       (verified SPH, CYL, AXIS, PD, SegHt, Cosmetic).
+     - Missing Lab Cost & Vendor Lab Bill linkage (tracking how much each job
+       cost at Essilor/Zeiss/local lab for true gross margin calculation).
+     - Missing sync between Lab Job status (`READY` / `DELIVERED`) and Invoice
+       `deliveryStatus` (if an order has 2 lab jobs, Invoice is `READY` only when
+       all its lab jobs are `READY`).
+     - `lab-jobs/import/page.tsx` calls `POST /api/lab-jobs/bulk` -> 404.
+
+--------------------------------------------------------------------------------
+3.9 PURCHASES, LENS POWER GRID & VENDORS
+--------------------------------------------------------------------------------
+Files Audited:
+  - src/app/(dashboard)/purchases/page.tsx, new/page.tsx, barcodes/page.tsx, exceptions/page.tsx
+  - src/components/purchases/LensGridModal.tsx
+  - src/app/api/purchases/route.ts, [id]/route.ts
+  - src/app/api/vendors/route.ts, [id]/route.ts, [id]/ledger/route.ts
+
+Issues & Bugs Found:
+  1. [BROKEN] `purchases/new/page.tsx` is a Static Mockup:
+     Hardcoded suppliers (`Essilor Vision`, `Bausch & Lomb`), no React state, no
+     product search, no submit handler, and `"Advanced Lens Matrix Component Goes Here"`
+     placeholder.
+  2. [BROKEN] `LensGridModal.tsx` Calls Nonexistent Endpoint:
+     Calls `POST /api/purchases/${purchaseId}/lens-grid` -> 404! And uses
+     `parseInt` for productId and locationId. Also, Sanity `product` currently
+     has no `powerMatrix` / `lensVariants` storage model for SPH x CYL stock!
+  3. [BROKEN] `purchases/exceptions/page.tsx` is a Static Mockup:
+     Disabled/unwired buttons, no backend.
+  4. [HIGH] `POST /api/purchases` Incomplete Accounting:
+     - Updates `product.stockQuantity`, but does NOT record `inventoryMovement`
+       (`PURCHASE_IN`).
+     - Does NOT store or update product `costPrice` (or weighted avg cost).
+     - Does NOT validate vendorId, GST input tax credit (CGST/SGST/IGST),
+       supplier invoice number, or update vendor payable balance!
+     - `vendors/import/page.tsx` calls `POST /api/vendors/bulk` -> 404.
+     - No Vendor Payment Recording (`PAYABLE` settlement) or Purchase Return
+       (Debit Note) module.
+
+--------------------------------------------------------------------------------
+3.10 INVENTORY, STOCK LEDGER & ALERTS
+--------------------------------------------------------------------------------
+Files Audited:
+  - src/app/(dashboard)/inventory/page.tsx, stock/page.tsx, history/page.tsx,
+    ledger/page.tsx, alerts/page.tsx
+  - src/services/inventory.service.ts
+  - src/app/api/inventory/route.ts, adjustments/route.ts
+  - src/components/inventory/InventoryTable.tsx, ActivityTimeline.tsx, LowStockCard.tsx
+
+Issues & Bugs Found:
+  1. [CRITICAL] API Endpoint Mismatch in `InventoryService`:
+     `InventoryService` calls:
+       - `POST /api/inventory/adjust` (actual route: `/api/inventory/adjustments`)
+       - `POST /api/inventory/bulk-adjust` (DOES NOT EXIST -> 404)
+       - `GET /api/inventory/history` (DOES NOT EXIST -> 404)
+     And payload fields mismatch: service sends `{ adjustmentType, quantity, notes }`,
+     while `adjustments/route.ts` expects `{ productId, newQuantity, reason }`!
+  2. [CRITICAL] Mock Data Components Still Live in Inventory UI:
+     - `InventoryTable.tsx` imports `MOCK_PRODUCTS`
+     - `ActivityTimeline.tsx` imports `MOCK_INVENTORY_TRANSACTIONS` and `MOCK_PRODUCTS`
+     - `LowStockCard.tsx` imports `MOCK_PRODUCTS`
+  3. [HIGH] Incomplete Stock Ledger:
+     Only `POST /api/inventory/adjustments` writes `inventoryMovement`. Sales
+     checkout, voids, purchases, sales returns, and lab-job consumptions write
+     ZERO ledger entries, making `/inventory/ledger` and `/inventory/history`
+     useless for stock auditing!
+  4. [MISSING OPTICAL INVENTORY FEATURES]:
+     - Per-Branch Stock (`productBranchStock` or `stockByLocation` map): currently
+       stock is a single global `stockQuantity` on the product.
+     - Inter-Branch Stock Transfer (Transfer Out / Transfer In).
+     - Physical Stock Take / Cycle Count (barcode scan audit vs system stock).
+     - Batch & Expiry tracking for Contact Lenses and Solutions.
+     - Frame Age / Dead Stock report (frames sitting unsold > 180 days).
+
+--------------------------------------------------------------------------------
+3.11 PAYMENTS, CUSTOMER BALANCE & DAILY CASH RECONCILIATION
+--------------------------------------------------------------------------------
+Files Audited:
+  - src/app/api/payments/route.ts
+  - src/app/api/invoices/[id]/payments/route.ts
+  - src/services/payment.service.ts
+  - src/app/(dashboard)/payments/page.tsx, new/page.tsx, pending/page.tsx, [id]/page.tsx
+  - src/app/(dashboard)/reports/daily-statement/page.tsx
+  - src/app/(dashboard)/reports/visitors/page.tsx
+
+Issues & Bugs Found:
+  1. [CRITICAL] Split Payment Data Model:
+     - Invoices embed `payments[]` directly on the `invoice` document.
+     - `GET/POST /api/payments` reads/writes a separate `payment` Sanity document
+       type. Neither checkout nor `invoices/[id]/payments` creates `payment`
+       documents, and `POST /api/payments` does not update any invoice!
+     Result: `/payments` list and `/invoices/[id]` payment history show completely
+     different worlds!
+  2. [CRITICAL] `POST /api/invoices/[id]/payments` Financial Bugs:
+     - Does NOT reject negative/zero amounts or overpayment (> `balanceAmount`).
+     - Does NOT reject payments on `VOID` or `DRAFT` invoices.
+     - Does NOT decrement `customer.balance` (so customer dues stay inflated
+       forever even after collecting balance on delivery!).
+     - Uses `finalAmount || totalAmount` instead of `grandTotal ?? finalAmount`,
+       and compares `newBalanceAmount === 0` instead of `deriveInvoiceStatus()`.
+  3. [BROKEN] Daily Statement (`reports/daily-statement/page.tsx`):
+     Calls `GET /api/reports/daily-statement?date=...` -> DOES NOT EXIST (404).
+     Also lacks Opening Cash Float, Cash Paid-Out/Petty Expenses, Cash-in-Drawer
+     Physical Count, and Cashier Shift Sign-off.
+  4. [BROKEN] Visitors Log (`reports/visitors/page.tsx`):
+     Calls `/api/visitor-logs` (GET/POST/PUT/DELETE) -> DOES NOT EXIST (404).
+
+--------------------------------------------------------------------------------
+3.12 REPORTS, ANALYTICS, EXPORTS & BULK IMPORTS
+--------------------------------------------------------------------------------
+Files Audited:
+  - src/lib/reports.ts, src/services/report.service.ts
+  - src/app/api/reports/*.ts (categories, customers, inventory, low-stock, payments, revenue, sales)
+  - src/app/api/exports/*.ts (customers.csv, inventory.csv, payments.csv, sales.csv)
+  - src/components/bulk-operations/ImportWizard.tsx
+  - src/app/(dashboard)/*/import/page.tsx
+
+What Works Well:
+  - `src/lib/reports.ts` and `sales/route.ts`, `revenue/route.ts`, `payments/route.ts`,
+    `inventory/route.ts` were recently hardened to exclude `VOID` and `DRAFT`
+    invoices and bucket real data by date range.
+
+Issues & Bugs Found:
+  1. [HIGH] `reports/inventory/route.ts` Movement Classification Bug:
+     Line 46 checks `if (type.includes('IN'))`, which misses `'ADJUSTMENT_ADD'`!
+  2. [HIGH] CSV Exports Export Raw Paise & Lack CSV Injection Escaping:
+     `exports/sales.csv/route.ts` writes `inv.totalAmount || 0` in paise and
+     does not sanitize leading `=`, `+`, `-`, `@` formula characters.
+  3. [HIGH] Missing Optical & Tax Reports:
+     - GST GSTR-1 / Tax Slab Summary (HSN summary + B2B/B2C + CGST/SGST/IGST).
+     - Gross Profit & Margin Report (selling price minus frame cost & lab lens
+       cost — critical because lab cost is often separate!).
+     - Salesperson & Optometrist Performance Report (conversion rate: eye tests
+       to spectacle orders!).
+     - Pending Delivery / Overdue Lab Jobs Report.
+     - Customer Balance / Receivables Aging Report.
+  4. [BROKEN] All Bulk Import Pages 404:
+     - `customers/import/page.tsx` -> `/api/customers/bulk` (404)
+     - `products/import/page.tsx` (`ConfirmStep.tsx`) -> `/api/products/bulk` (404)
+     - `vendors/import/page.tsx` -> `/api/vendors/bulk` (404)
+     - `lab-jobs/import/page.tsx` -> `/api/lab-jobs/bulk` (404)
+     - `ImportWizard.tsx` uses `MOCK_CUSTOM_FIELDS`.
+
+--------------------------------------------------------------------------------
+3.13 SETTINGS, MULTI-BRANCH, SYSTEM TOOLS & AUTOMATED TESTS
+--------------------------------------------------------------------------------
+Files Audited:
+  - src/app/(dashboard)/settings/page.tsx, locations/page.tsx, product-attributes/page.tsx
+  - src/components/layout/BranchSelector.tsx, src/contexts/BranchContext.tsx
+  - src/app/(dashboard)/database-maintenance/page.tsx, audit-logs/page.tsx, system-health/page.tsx
+  - src/components/system/UpdateBanner.tsx
+  - tests/modules.spec.ts, tests/customers.spec.ts
+
+Issues & Bugs Found:
+  1. [CRITICAL] Multi-Branch Selector Broken & Unscoped Everywhere:
+     - `BranchSelector.tsx` line 28 reads `response?.data?.data ?? []`, while
+       `GET /api/locations` returns `{ success: true, data: locations }`. So
+       the dropdown NEVER renders!
+     - `LocationService` calls `/api/locations/[id]` (PUT/DELETE) -> DOES NOT EXIST.
+     - No backend API filters by `branchId` / `locationId` (products, stock,
+       invoices, lab jobs, reports are all single-tenant global).
+  2. [BROKEN] System Tools Pages Built for Old Postgres/Express Backend:
+     - `database-maintenance/page.tsx` talks about PostgreSQL `VACUUM ANALYZE`
+       and calls `/database-maintenance/*` (404). Since DB is Sanity CMS, this
+       page should either be removed or replaced with Sanity Backup/Snapshot &
+       Data Integrity Checker (orphan invoices, negative stock check, balance
+       reconciliation).
+     - `audit-logs/page.tsx` calls `/audit-logs` (404) and nothing writes audit
+       events yet.
+     - `system-health/page.tsx` calls `/system-health` (404).
+     - `UpdateBanner.tsx` calls `POST /api/backups` (404).
+  3. [LOW] Settings Page Unwired Controls:
+     "Low Stock Alerts" `<Switch defaultChecked />` does not persist to settings.
+     Also missing Optical Settings: Default Rx Recall Months (6/12), Default
+     Delivery Lead Time (days), Advance % Rule, Invoice Prefix/Series, State
+     Code (for Intra-State CGST+SGST vs Inter-State IGST), WhatsApp Templates,
+     and Loyalty Earn/Redeem Rules.
+
+================================================================================
+4. COMPLETE INVENTORY OF BROKEN / MISSING ENDPOINTS & MOCKED COMPONENTS
+================================================================================
+
+4.1 Endpoints Called by Frontend That DO NOT Exist in `src/app/api/` (22+):
+--------------------------------------------------------------------------------
+1.  POST /api/purchases/[id]/lens-grid       (LensGridModal.tsx)
+2.  GET  /api/barcodes                       (purchases/barcodes/page.tsx)
+3.  POST /api/barcodes/mark-printed          (purchases/barcodes/page.tsx)
+4.  POST /api/bulk-invoices                  (sales/bulk-invoice/page.tsx)
+5.  GET  /api/reports/daily-statement        (reports/daily-statement/page.tsx)
+6.  GET/POST /api/visitor-logs               (reports/visitors/page.tsx)
+7.  PUT/DELETE /api/visitor-logs/[id]        (reports/visitors/page.tsx)
+8.  GET  /api/customers/reports/loyalty      (customers/loyalty/page.tsx)
+9.  GET  /api/customers/reports/referrals    (customers/referrals/page.tsx)
+10. POST /api/customers/bulk                 (customers/import/page.tsx)
+11. POST /api/products/bulk                  (products/import/ConfirmStep.tsx)
+12. POST /api/vendors/bulk                   (vendors/import/page.tsx)
+13. POST /api/lab-jobs/bulk                  (lab-jobs/import/page.tsx)
+14. GET  /api/prescriptions/[id]/history     (PrescriptionHistoryTimeline.tsx)
+15. POST /api/inventory/adjust               (inventory.service.ts)
+16. POST /api/inventory/bulk-adjust          (inventory.service.ts)
+17. GET  /api/inventory/history              (inventory.service.ts)
+18. POST /api/offers/validate                (offer.service.ts)
+19. GET/PUT/DELETE /api/locations/[id]       (location.service.ts)
+20. DELETE /api/shortcuts/[id]               (shortcut.service.ts)
+21. GET  /api/product-attributes/categories/[id]/attributes (ProductForm.tsx)
+22. POST /api/product-attributes/attributes  (product-attributes/page.tsx)
+23. POST /api/product-attributes/attributes/[id]/options (ProductForm.tsx)
+24. GET  /api/audit-logs & /export           (audit-logs/page.tsx)
+25. GET/POST /api/database-maintenance/*     (database-maintenance/page.tsx)
+26. GET  /api/system-health & /export        (system-health/page.tsx)
+27. GET/POST /api/license/hardware-id & /activate (activation/page.tsx)
+28. POST /api/backups                        (UpdateBanner.tsx)
+
+4.2 Method / Route Mismatches:
+--------------------------------------------------------------------------------
+- lab-jobs/page.tsx sends PATCH /api/lab-jobs/[id]; route only has GET/PUT.
+- Bulk invoice redirects to /sales/invoices/[id]; actual route is /invoices/[id].
+
+4.3 Components Still Importing Static Mock Files or Fake Actions:
+--------------------------------------------------------------------------------
+- src/components/invoices/ProductSelector.tsx     -> MOCK_PRODUCTS
+- src/components/inventory/InventoryTable.tsx     -> MOCK_PRODUCTS
+- src/components/inventory/ActivityTimeline.tsx   -> MOCK_INVENTORY_TRANSACTIONS, MOCK_PRODUCTS
+- src/components/inventory/LowStockCard.tsx       -> MOCK_PRODUCTS
+- src/components/prescriptions/PrescriptionTable.tsx -> MOCK_CUSTOMERS
+- src/components/bulk-operations/ImportWizard.tsx -> MOCK_CUSTOM_FIELDS
+- src/services/order.service.ts                   -> bulkDeleteOrders & bulkUpdateOrderStatus (mocked toast)
+
+================================================================================
+5. CRITICAL FLOW REDESIGNS (STEP-BY-STEP ENGINEERING LOGIC)
+================================================================================
+
+5.1 End-to-End Optical Order -> Rx -> Lab Job -> Delivery Flow
+--------------------------------------------------------------
+Every optical order must support TWO sales modes seamlessly on ONE POS screen:
+  (A) Quick Retail Sale (e.g., Sunglasses, Solution, Contact Lens box off shelf)
+  (B) Optical Rx Order (Frame + Lenses + Prescription + Fitting + Lab Job)
+
+Target Flow for (B):
+  1. Select Customer (or Quick-Add inline with Phone + Name + Family Patient).
+  2. Attach Prescription (select latest Rx for patient, OR open Quick Rx drawer
+     right inside POS without losing cart, OR mark "No Rx / Plano / Non-Rx").
+  3. Add Frame:
+     - Pick from Frame inventory (scan barcode -> deducts 1 from stock), OR
+     - Click "Customer Own Frame (COF)" (creates zero-price service/frame note
+       with frame description e.g. "Customer Black Metal Full Rim", NO stock
+       deduction).
+  4. Add Lenses (Paired or Per-Eye):
+     - Select Lens Product (Stock Lens or Custom Rx Lab Lens).
+     - Specify Eye Side: `BOTH (OU)`, `RIGHT (OD)`, or `LEFT (OS)` — auto-binds
+       OD/OS SPH/CYL/AXIS/ADD from the attached Rx!
+     - Capture Fitting Parameters: `Right PD`, `Left PD` (or Binocular PD),
+       `Right Seg Height`, `Left Seg Height`, `Coatings/Tint`, `Frame Type`
+       (Full/Supra/Rimless), `Special Lab Instructions`.
+     - Stock Rule:
+       * If item is Stock Lens (`trackInventory: true` && `stockType: 'LENS_MATRIX'`):
+         verify & deduct exact SPH/CYL cell for OD and OS!
+       * If item is Custom/Rx Lab Lens (`isLabOrderItem: true` / `trackInventory: false`):
+         DO NOT block checkout on 0 stock! Flag line item as `requiresLabJob: true`.
+  5. Set Delivery Promise Date, Salesperson, Optometrist, Offers / Loyalty
+     Redemption, and Split Payments (e.g., Advance: ₹2,000 UPI + ₹500 Cash).
+  6. Server Checkout (`POST /api/invoices/[id]/checkout`):
+     - Validates idempotencyKey.
+     - Computes line totals, pro-rata discounts, per-HSN CGST/SGST/IGST, roundOff.
+     - Validates payments (no overpayment), awards/redeems loyalty & referral
+       bonus (if first completed invoice for referred customer).
+     - Deducts stock ONLY for `trackInventory === true` items and writes
+       `inventoryMovement` (`SALE`) for each.
+     - Creates `invoice` with `prescriptionId`, `patientId`, `deliveryStatus:
+       'PENDING'`, `paymentStatus`, `payments[]`, and `payment` ledger entries.
+     - Automatically creates `labJob` ticket(s) for all `requiresLabJob` items
+       (copying Rx snapshot, PD, SegHt, Frame details, expectedDate) and saves
+       `labJobIds` back onto the invoice!
+     - Increments `customer.totalPurchases`, `customer.balance`, `loyaltyPoints`.
+  7. Workshop Execution:
+     - Lab Tech sends job to Vendor Lab (`SENT_TO_LAB`), logs vendor cost/challan,
+       receives lens (`RECEIVED`), fits/edges (`FITTING`), runs QC (`QC_PASSED`
+       -> `READY`).
+     - When all lab jobs on an invoice reach `READY`, invoice `deliveryStatus`
+       auto-updates to `READY` and triggers WhatsApp/SMS pickup alert.
+  8. Counter Delivery:
+     - Customer arrives -> Cashier collects remaining `balanceAmount` via
+       `POST /api/invoices/[id]/payments` (updates invoice + payment ledger +
+       decrements `customer.balance`).
+     - Cashier/Optician marks Invoice & Lab Job `DELIVERED` (allowed for ADMIN,
+       OPTOMETRIST, and CASHIER!).
+
+5.2 Stock Lens vs. Custom Rx Lens & Contact Lens Inventory Logic
+----------------------------------------------------------------
+Add a clean `productMode` / `inventoryPolicy` on `product`:
+  - `STANDARD_STOCK`: Frames, Sunglasses, Accessories (tracked by `stockByLocation[locId]`).
+  - `LENS_MATRIX`: Stock Single-Vision lenses (tracked by 2D matrix `{ [locId]: { "SPH|CYL": qty } }`).
+    When `LensGridModal` ingests a purchase, it increments `matrix[locId]["SPH|CYL"]`.
+    When POS sells a stock lens linked to OD/OS Rx, it looks up `SPH|CYL` (or
+    transposed equivalent!) and decrements 1 unit per eye.
+  - `RX_MADE_TO_ORDER`: Progressive, Bifocal, High-Index, Special Tint lenses.
+    `trackInventory = false`. Always purchasable at POS, always creates Lab Job,
+    cost tracked when Lab Bill / Purchase is recorded against the Lab Job.
+  - `BATCH_EXPIRY` (Contact Lenses & Solutions):
+    Tracks `batches[]`: `{ batchNumber, expiryDate, powerKey (BC|DIA|SPH|CYL|AXIS), qty, locationId }`.
+    POS warns if expiry < 30 days and blocks expired batches.
+
+5.3 GST, Discounts, Offers & Rounding Calculation Fix
+-----------------------------------------------------
+Replace `computeInvoiceTotals` in `src/lib/billing.ts` with a compliant,
+mathematically closed pipeline:
+  1. Per line:
+     - `gross = price * quantity`
+     - `lineDisc = round(gross * lineDiscountPercent / 100)`
+     - `afterLineDisc = gross - lineDisc`
+  2. Invoice-level discount (`invoicePercentDisc + invoiceFlatDisc + offerDisc +
+     loyaltyRupeeValue`):
+     - Compute eligible base (all lines, or offer-scoped lines for offerDisc).
+     - Allocate invoice/offer/loyalty discount pro-rata across eligible lines,
+       capped so no line's `netTaxable` goes below 0.
+     - Note: Specify whether prices are `TAX_EXCLUSIVE` or `TAX_INCLUSIVE` (MRP-
+       inclusive pricing is standard in Indian retail optics! If a frame MRP is
+       ₹2,000 inclusive of 12% GST, `taxable = 2000 / 1.12 = 1785.71`, `tax =
+       214.29`. Adding a `taxMode: 'EXCLUSIVE' | 'INCLUSIVE'` setting is HUGE
+       for Indian optical shops!).
+  3. Per line after all discounts:
+     - `taxableAmount = afterLineDisc - allocatedInvoiceDisc`
+     - `taxAmount = round(taxableAmount * gstPercent / 100)`
+     - Split per HSN/line: `cgst = intraState ? tax/2 : 0`, `sgst = intraState ?
+       tax - cgst : 0`, `igst = intraState ? 0 : tax`.
+  4. Sum all lines -> `total = sum(taxableAmount) + sum(taxAmount)` -> apply
+     optional `roundOff` -> `grandTotal`.
+  Invariant guaranteed: `taxableAmount + taxAmount + roundOff === grandTotal`
+  down to the last paisa!
+
+5.4 Unified Payment Ledger & Customer/Vendor Balance Reconciliation
+-------------------------------------------------------------------
+Eliminate the split between `invoice.payments[]` and standalone `payment` docs:
+  - Make `payment` documents the canonical append-only financial ledger for ALL
+    inflows and outflows:
+      * `DIRECTION`: `INFLOW` (Sale Advance, Balance Collection, Vendor Refund)
+        or `OUTFLOW` (Customer Refund, Vendor Payment, Petty Cash Expense).
+      * `SOURCE_TYPE`: `INVOICE`, `SALES_RETURN`, `PURCHASE`, `EXPENSE`.
+      * `BRANCH_ID`, `SHIFT_ID`, `RECORDED_BY`, `METHOD`, `AMOUNT`, `REF_NO`,
+        `STATUS` (`COMPLETED` / `VOIDED`).
+  - Keep a denormalized summary (`paidAmount`, `balanceAmount`, `paymentStatus`)
+    on `invoice` updated atomically whenever a payment is added or refunded.
+  - Whenever `POST /api/invoices/[id]/payments` succeeds:
+      1. Validate `amount > 0` and `amount <= invoice.balanceAmount`.
+      2. Reject if `invoice.status === 'VOID'` or `'DRAFT'`.
+      3. Create `payment` ledger record.
+      4. Update `invoice.paidAmount`, `balanceAmount`, `status`.
+      5. Decrement `customer.balance` by `amount`!
+
+5.5 Sales Returns, Exchanges, Remakes & Credit Notes
+----------------------------------------------------
+Optical returns fall into two distinct workflows:
+  1. Retail Return / Exchange (e.g., unopened contact lenses, sunglasses):
+     - Must link to `originalInvoiceId` and validate `returnQty <= soldQty - alreadyReturnedQty`.
+     - Restores stock + writes `inventoryMovement` (`RETURN`).
+     - Issues Credit Note (`CN-XXXX`) -> either Cash/UPI Refund (`payment`
+       OUTFLOW) OR Store Credit (`customer.storeCredit` balance) for exchange.
+     - Updates GST liability report (Credit Note reduces outward taxable sales).
+  2. Optical Remake / Non-Adaptation (e.g., patient uncomfortable in progressive):
+     - Frame is kept; lenses are discarded (NOT restored to salable stock!).
+     - Creates a `REMAKE` Lab Job linked to the original invoice & new Rx,
+       marking `remakeReason` (`DOCTOR_CHANGE`, `LAB_ERROR`, `FITTING_ERROR`,
+       `NON_ADAPTATION`) and `isWarrantyFree` (₹0 to customer, or discounted).
+
+5.6 Sanity Concurrency, Atomic Counters & Multi-Step Compensation
+-----------------------------------------------------------------
+Sanity CMS is a document store, not an ACID relational DB with multi-table
+transactions. To prevent data corruption under concurrent cashiers:
+  1. Counters: Always `createIfNotExists` then `patch().inc({ seq: 1 })`.
+  2. Stock Deductions: Use Sanity optimistic locking via `_rev` (`ifRevisionId(product._rev)`)
+     when decrementing `stockQuantity`! If two cashiers sell the last frame at
+     the exact same millisecond, the second fails cleanly with 409 Conflict instead
+     of overwriting to negative stock.
+  3. Saga / Compensation on Checkout Failure: Maintain `deductedProducts[]` as
+     each item is patched; if any subsequent step fails before invoice creation,
+     catch and restore stock on already-patched items!
+  4. Audit Trail: Write immutable `auditLog` documents on critical mutations
+     (void invoice, discount > threshold, stock adjustment, user role change,
+     Rx edit, settings change).
+
+================================================================================
+6. HIGH-VALUE OPTICAL FEATURES TO ADD (PRODUCT ROADMAP)
+================================================================================
+
+P0 / P1 Industry Must-Haves Missing Today:
+------------------------------------------
+1. Optical Fitting & Job Card Data in POS:
+   Monocular PD (R/L), Seg Height (R/L), Frame Source (Store vs COF), Frame
+   Measurements, Lens Edge/Tint/Coating instructions, Printable Lab Slip.
+2. Automatic Lab Job Creation + Lab QC Workflow:
+   Auto-spawn Lab Jobs on Rx lens checkout; add QC Passed / Remake loop; sync
+   "Ready for Pickup" status back to Invoice.
+3. Tax-Inclusive (MRP) vs Tax-Exclusive Billing Toggle:
+   Indian optical shops quote MRP-inclusive prices (e.g., ₹2,500 net inclusive
+   of 12% GST). Supporting `INCLUSIVE` tax back-calculation is mandatory.
+4. Automated WhatsApp / SMS Customer Alerts:
+   - Order Booked confirmation + digital PDF bill link
+   - Glasses Ready for Pickup + Balance Due reminder
+   - 6-Month / 12-Month Eye Checkup Recall reminder (huge repeat revenue driver!)
+   - Contact Lens Reorder reminder (25 days before monthly/quarterly pack ends)
+5. Family / Patient Sub-Profiles Under One Phone Number:
+   Multiple patients (Self, Spouse, Child, Parent) under 1 customer mobile, each
+   with isolated Rx history.
+6. Day-End Cash Register / Shift Close (Z-Report):
+   Opening float -> cash sales -> cash balance collections -> cash refunds ->
+   petty cash expenses -> expected cash vs physical cash count -> variance log.
+7. Stock Lens Power Grid (Purchase + Sales Deduction) & Contact Lens Batch/Expiry:
+   Make `LensGridModal` real end-to-end (purchase ingestion + POS deduction).
+8. Quotations / Estimates & Frame Hold:
+   Customers often take a quote ("Estimate") to compare progressive options
+   before paying. Convert Quote -> Invoice in 1 click without affecting stock.
+9. Salesperson & Doctor / Optometrist Commission & Conversion Tracking:
+   Track which optometrist's eye tests convert to orders, and salesperson
+   commission tiers (e.g., high-margin progressives vs frames).
+10. Vendor Purchase Bills, Lab Bills & Payables Settlement:
+   Full Purchase Order -> GRN / Purchase Bill -> Vendor Ledger -> Partial/Full
+   Vendor Payment -> Debit Note (Purchase Return), plus linking Lab Job bills!
+11. Warranty, Scratch Replacement & Remake Tracking:
+   Track lens coating warranty (e.g., 1-year Crizal/Zeiss scratch warranty) and
+   free/paid remakes with root-cause analytics.
+12. GST Filing Exports (GSTR-1 Ready):
+   B2B vs B2C split, HSN-wise summary (9003 Frames, 9001 Lenses, 9004 Sunglasses,
+   3307 Solutions), Credit Notes.
+
+================================================================================
+7. COMPLETE END-TO-END APPLICATION BLUEPRINT (FULL APP LIST)
+================================================================================
+
+--------------------------------------------------------------------------------
+7.1 COMPLETE FRONTEND APP & PAGE MAP + ROLE ACCESS MATRIX
+--------------------------------------------------------------------------------
+Roles:
+  - ADMIN       : Store Owner / General Manager (Full access)
+  - OPTOMETRIST : Eye Clinic / Refractionist (Clinic, Rx, Lab QC, View Sales)
+  - CASHIER     : Counter / Billing Staff (POS, Payments, Deliveries, Customers)
+  - LAB_TECH    : Workshop / Lab Coordinator (Lab Jobs, QC, Vendor Dispatch)
+
+FULL MODULE & ROUTE LIST:
+
+1. AUTH & ONBOARDING
+   - /login                        [Public] Staff Sign-In (httpOnly cookie)
+   - /unauthorized                 [All]    Access Denied page
+
+2. DASHBOARD & OPERATIONS HOME
+   - /                             [All]    Role-aware KPIs (Today Sales, Cash
+                                            Collected, Pending Deliveries, Lab
+                                            Jobs Due Today, Low Stock, Recalls)
+
+3. EYE CLINIC & OPTOMETRY (OPTOMETRIST / ADMIN)
+   - /clinic/queue                 [ADMIN, OPTOMETRIST, CASHIER] Walk-in Eye
+                                            Test Queue & Appointments
+   - /prescriptions                [All]    All Prescriptions + Search
+   - /prescriptions/new            [ADMIN, OPTOMETRIST] Full Exam (Old Lens, AR,
+                                            Subjective, Final Spectacle/CL Rx,
+                                            Transposition, Recall Date)
+   - /prescriptions/[id]           [All]    View + Print Rx Card PDF + Create Order
+   - /prescriptions/[id]/edit      [ADMIN, OPTOMETRIST] Edit with Audit History
+
+4. POS, ORDERS & INVOICES (CASHIER / OPTOMETRIST / ADMIN)
+   - /orders/create                [ADMIN, OPTOMETRIST, CASHIER] Unified Optical
+                                            POS (Customer/Patient, Rx Link,
+                                            Frame/COF, Stock/Rx Lens + Fitting
+                                            PD/SegHt, Offers, Loyalty, Split Pay)
+   - /quotations                   [ADMIN, OPTOMETRIST, CASHIER] Estimates /
+                                            Quotes -> 1-Click Convert to Order
+   - /orders                       [All]    Order History (Filter by Status,
+                                            Payment, Delivery, Branch)
+   - /orders/[id]                  [All]    Order Detail (Items, Rx, Linked Lab
+                                            Jobs, Payments, A4 GST PDF, Thermal,
+                                            Lab Slip, Collect Balance, Void)
+   - /orders/[id]/edit             [ADMIN]  Edit Order Metadata / Delivery Date
+   - /orders/analytics             [ADMIN]  Order Trends & Conversion Analytics
+   - /invoices                     [All]    Tax Invoice & Credit Note Register
+   - /sales/returns                [ADMIN, CASHIER] Sales Returns, Exchanges &
+                                            Credit Notes
+   - /sales/bulk-invoice           [ADMIN]  Corporate / Insurance Bulk Billing
+
+5. WORKSHOP & LAB JOBS (LAB_TECH / OPTOMETRIST / ADMIN / CASHIER)
+   - /lab-jobs                     [All]    Kanban + List Board (Pending -> Sent
+                                            to Lab -> Processing -> Received ->
+                                            Fitting -> QC -> Ready -> Delivered)
+   - /lab-jobs/new                 [ADMIN, OPTOMETRIST, LAB_TECH] Manual / Remake
+                                            Lab Job Creation
+   - /lab-jobs/[id]                [All]    Job Card, Rx Specs, QC Checklist,
+                                            Lab Cost, Print Lab Slip, Remake
+
+6. CUSTOMERS, CRM & RETENTION
+   - /customers                    [All]    Customer Directory + Search + Balances
+   - /customers/new                [All]    Create Customer + Family Members
+   - /customers/[id]               [All]    360 Profile (Family, Rx Timeline,
+                                            Orders, Lab Jobs, Ledger, Loyalty)
+   - /customers/[id]/edit          [All]    Edit Customer
+   - /customers/import             [ADMIN]  Bulk CSV/Excel Import
+   - /customers/recalls            [ADMIN, OPTOMETRIST, CASHIER] Eye Test &
+                                            Contact Lens Reorder Recall Queue
+   - /customers/marketing          [ADMIN, OPTOMETRIST] Birthdays, Anniversaries
+                                            & WhatsApp Campaigns
+   - /customers/offers             [ADMIN]  Coupons, Combos & Promo Rules
+   - /customers/loyalty            [ADMIN, OPTOMETRIST] Loyalty Ledger & Tiers
+   - /customers/referrals          [ADMIN, OPTOMETRIST] Referral & Doctor Network
+
+7. CATALOG & INVENTORY
+   - /products                     [All]    Frames, Lenses, CL, Solutions, Services
+   - /products/create              [ADMIN]  Optical Type-Aware Product Form
+   - /products/[id]                [All]    Product Profile, Branch Stock, Ledger
+   - /products/[id]/edit           [ADMIN]  Edit Product
+   - /products/import              [ADMIN]  Bulk Product Import
+   - /categories                   [ADMIN, OPTOMETRIST] Categories & GST/HSN Defaults
+   - /inventory                    [ADMIN, OPTOMETRIST, LAB_TECH] Stock Overview
+   - /inventory/lens-matrix        [ADMIN, OPTOMETRIST, LAB_TECH] Live SPH x CYL
+                                            Stock Lens Grid Viewer
+   - /inventory/stock              [ADMIN]  Stock Adjustments & Cycle Count
+   - /inventory/transfers          [ADMIN]  Inter-Branch Stock Transfers
+   - /inventory/ledger             [ADMIN]  Full Immutable Stock Movement Ledger
+   - /inventory/alerts             [All]    Low Stock, Expiring CL & Dead Stock
+
+8. PURCHASES, VENDORS & BARCODES
+   - /purchases                    [ADMIN]  Purchase Bills & Challans
+   - /purchases/new                [ADMIN]  GRN / Purchase Bill + Lens Matrix
+                                            Intake + CL Batch/Expiry Intake
+   - /purchases/returns            [ADMIN]  Purchase Returns / Debit Notes
+   - /purchases/barcodes           [ADMIN]  Optical Price-Tag & Dumbbell Barcode
+                                            Label Generator & Print Queue
+   - /vendors                      [ADMIN]  Frame Suppliers & Optical Labs
+   - /vendors/new                  [ADMIN]  Add Supplier / Lab Vendor
+   - /vendors/[id]                 [ADMIN]  Vendor Profile, Bills, Lab Bills &
+                                            Payables Settlement Ledger
+   - /vendors/import               [ADMIN]  Bulk Vendor Import
+
+9. FINANCE, PAYMENTS & CASH REGISTER
+   - /payments                     [All]    Unified Payment Ledger (In/Out)
+   - /payments/pending             [All]    Pending Customer Balances & Aging
+   - /payments/register            [ADMIN, CASHIER] Shift Open / Cash Count /
+                                            Day-End Z-Report Closure
+   - /expenses                     [ADMIN, CASHIER] Petty Cash & Store Expenses
+
+10. REPORTS & EXPORTS
+    - /reports                      [ADMIN, OPTOMETRIST] Analytics Hub
+    - /reports/daily-statement      [ADMIN, CASHIER] Daily Financial & Shift Summary
+    - /reports/sales                [ADMIN]  Sales, Gross Margin (Frame+Lab) & Staff
+    - /reports/gst                  [ADMIN]  GST Slab & HSN Summary (GSTR-1 Ready)
+    - /reports/inventory            [ADMIN]  Valuation, Ageing & Stock Movement
+    - /reports/customers            [ADMIN]  Retention, Recalls & Top Buyers
+    - /reports/visitors             [All]    Walk-In & Conversion Rate Tracker
+    - /export                       [ADMIN]  CSV/Excel Data Export Center
+
+11. ADMINISTRATION & SETTINGS
+    - /users                        [ADMIN]  Staff Accounts, Roles & Commissions
+    - /settings                     [ADMIN]  Store Profile, GSTIN, State, Tax Mode
+                                             (Inclusive/Exclusive), Printers,
+                                             Loyalty/Recall Rules, WhatsApp Templates
+    - /settings/locations           [ADMIN]  Branches & Warehouses
+    - /settings/product-attributes  [ADMIN]  Dynamic Optical Attributes
+    - /audit-logs                   [ADMIN]  Immutable Security & Action Logs
+    - /system-health                [ADMIN]  Sanity Connectivity, Integrity Checks
+
+--------------------------------------------------------------------------------
+7.2 COMPLETE BACKEND API ENDPOINT SPECIFICATION
+--------------------------------------------------------------------------------
+Standardize ALL IDs as `string`, ALL money in `paise` (integers), ALL responses
+as `{ success, data, meta?, message? }`, and enforce `requireAuth(req, roles)`:
+
+  Auth & Users:
+    POST   /api/auth/login              (Sets httpOnly cookie + returns user)
+    POST   /api/auth/logout             (Clears cookie)
+    GET    /api/auth/me
+    GET/POST /api/users                 [ADMIN]
+    GET/PUT/DELETE /api/users/[id]      [ADMIN]
+    PATCH  /api/users/[id]/status       [ADMIN]
+
+  Clinic & Prescriptions:
+    GET/POST /api/clinic/queue
+    PATCH  /api/clinic/queue/[id]
+    GET/POST /api/prescriptions
+    GET/PUT  /api/prescriptions/[id]
+    GET    /api/prescriptions/[id]/history
+    GET    /api/prescriptions/[id]/pdf
+    GET    /api/prescriptions/customer/[customerId]
+
+  Customers, CRM & Offers:
+    GET/POST /api/customers
+    POST   /api/customers/bulk          [ADMIN]
+    GET/PUT/DELETE /api/customers/[id]  (Includes orders, balances, family)
+    GET/POST /api/customers/[id]/patients
+    GET    /api/customers/birthdays & /anniversaries & /recalls
+    GET    /api/customers/reports/loyalty & /referrals
+    GET/POST /api/offers
+    PUT/DELETE /api/offers/[id]
+    POST   /api/offers/validate
+
+  Catalog, Inventory & Barcodes:
+    GET/POST /api/categories & [id]
+    GET/POST /api/product-attributes & attributes/[id]/options
+    GET/POST /api/products & [id] & /bulk
+    GET    /api/inventory & /history & /alerts
+    POST   /api/inventory/adjust        [ADMIN, OPTOMETRIST]
+    POST   /api/inventory/bulk-adjust   [ADMIN]
+    GET/POST /api/inventory/transfers   [ADMIN]
+    GET    /api/barcodes & POST /api/barcodes/mark-printed
+
+  POS, Orders, Lab Jobs & Returns:
+    GET/POST /api/quotations & [id]/convert
+    GET/POST /api/invoices & [id]
+    POST   /api/invoices/[id]/checkout  (Transactional + Auto Lab Jobs)
+    POST   /api/invoices/[id]/payments  (Updates invoice + payment + customer)
+    PUT    /api/invoices/[id]/delivery-status [ADMIN, OPTOMETRIST, CASHIER]
+    POST   /api/invoices/[id]/void      [ADMIN]
+    GET    /api/invoices/[id]/pdf       (Unified A4 GST Tax Invoice PDF)
+    POST   /api/bulk-invoices           [ADMIN]
+    GET/POST /api/sales-returns         [ADMIN, CASHIER]
+    GET/POST /api/lab-jobs & [id] & [id]/status & [id]/qc & /bulk
+    GET    /api/lab-jobs/[id]/pdf       (Printable Workshop Job Slip)
+
+  Purchases & Vendors:
+    GET/POST /api/purchases & [id] & [id]/lens-grid
+    GET/POST /api/vendors & [id] & [id]/ledger & [id]/payments & /bulk
+
+  Finance, Reports & System:
+    GET/POST /api/payments & /register/open & /register/close
+    GET/POST /api/expenses
+    GET/POST/PUT/DELETE /api/visitor-logs & [id]
+    GET    /api/reports/sales & /revenue & /gst & /inventory & /low-stock
+           & /customers & /payments & /categories & /daily-statement
+    GET    /api/exports/*.csv           (Rupee-formatted, CSV-injection safe)
+    GET/PUT /api/settings & /locations & /locations/[id] & /shortcuts & [id]
+    GET    /api/audit-logs & /system-health & /health
+
+--------------------------------------------------------------------------------
+7.3 COMPLETE DATABASE ENTITY / DOCUMENT SCHEMA LIST (SANITY)
+--------------------------------------------------------------------------------
+1.  user               (fullName, email, passwordHash, role, branchIds[], commissionPct, isActive)
+2.  location           (name, code, address, phone, gstin, stateCode, isActive)
+3.  settings           (businessName, address, phone, email, gstNumber, stateCode, currency,
+                        taxMode: INCLUSIVE|EXCLUSIVE, printerSize, multiBranchEnabled,
+                        loyaltyEarnRate, loyaltyRedeemValue, defaultRecallMonths,
+                        defaultDeliveryDays, whatsappTemplates)
+4.  counter            (_id: "counter.<series>", series, seq)
+5.  customer           (customerCode, fullName, phone, email, address, gstin, dob, anniversary,
+                        isDnd, labels[], referredBy, loyaltyPoints, storeCredit,
+                        totalPurchases, balance, lastVisit, isActive)
+6.  patient            (customerId, fullName, relation, dob, gender)
+7.  clinicVisit        (customerId, patientId, optometristId, visitType, status, arrivedAt)
+8.  prescription       (prescriptionNumber, customerId, patientId, doctorId, doctorName,
+                        prescriptionType: EYEWEAR|CONTACT_LENS, tests[], lensTypes[],
+                        lensRecommendations[], recallDate, notes, prescriptionDate)
+9.  category           (name, hsnCode, defaultGstPercent, productType, isActive)
+10. productAttribute   (categoryId, name, type, options[], required)
+11. product            (name, sku, barcode, categoryId, productType, inventoryPolicy,
+                        brand, model, color, size, material, hsnCode, gstPercent,
+                        costPrice, mrp, sellingPrice, stockByLocation, lensMatrixByLocation,
+                        batches[], minStockAlert, warrantyMonths, isActive, attributes)
+12. offer              (name, code, type, value, minOrderValue, applicableProducts[],
+                        applicableCategories[], startDate, endDate, maxUses, usedCount, isActive)
+13. quotation          (quoteNumber, branchId, customerId, patientId, prescriptionId, items[],
+                        totals, validUntil, status: OPEN|CONVERTED|EXPIRED)
+14. invoice            (invoiceNumber, idempotencyKey, branchId, customerId, patientId,
+                        prescriptionId, salespersonId, items[] (with fitting: pd, segHeight,
+                        eyeSide, frameSource), offerId, loyaltyPointsUsed, loyaltyPointsEarned,
+                        grossAmount, discountAmount, taxableAmount, taxTotal, cgst, sgst, igst,
+                        roundOff, grandTotal, paidAmount, balanceAmount, status, deliveryStatus,
+                        deliveryDate, labJobIds[], invoiceDate, createdBy, voidReason)
+15. labJob             (jobTicketNumber, branchId, invoiceId, invoiceItemIndex, customerId,
+                        patientId, prescriptionId, rxSnapshot, fittingSpecs, frameDetails,
+                        vendorId, vendorChallanNo, labCost, jobType: NEW|REMAKE, remakeReason,
+                        status, qcChecklist, expectedDate, readyDate, deliveredDate, notes)
+16. payment            (paymentNumber, branchId, shiftId, direction: INFLOW|OUTFLOW,
+                        sourceType: INVOICE|PURCHASE|RETURN|EXPENSE, sourceId, customerId,
+                        vendorId, method, amount, referenceNumber, status, recordedAt, recordedBy)
+17. cashShift          (branchId, openedBy, openedAt, openingFloat, closedBy, closedAt,
+                        expectedCash, countedCash, variance, status: OPEN|CLOSED)
+18. salesReturn        (returnNumber, creditNoteNumber, branchId, originalInvoiceId, customerId,
+                        items[], refundMethod, refundAmount, storeCreditIssued, reason, createdBy)
+19. purchase           (purchaseOrderNumber, branchId, vendorId, billNumber, challanNumber,
+                        purchaseDate, items[], taxTotal, grandTotal, paidAmount, status)
+20. inventoryMovement  (branchId, productId, productName, powerKey, batchNumber, movementType,
+                        quantity, previousQuantity, newQuantity, referenceType, referenceId,
+                        notes, createdBy, movementDate)
+21. vendor             (name, type: FRAME_SUPPLIER|OPTICAL_LAB|BOTH, phone, email, gstin,
+                        address, payableBalance, isActive)
+22. barcodeLabel       (productId, barcodeString, status: PENDING_PRINT|ACTIVE, printedAt)
+23. visitorLog         (branchId, logDate, logType, count, notes, createdBy)
+24. auditLog           (actorId, actorRole, action, entityType, entityId, before, after, at)
+
+--------------------------------------------------------------------------------
+7.4 RECOMMENDED IMPLEMENTATION PHASES (ROADMAP)
+--------------------------------------------------------------------------------
+PHASE 0 — STABILIZATION & INTEGRITY FIXES (Week 1-2)
+  - Fix `nextDocumentNumber()` with `createIfNotExists` + switch all modules off
+    `length + 1`.
+  - Standardize ALL IDs to `string` (remove `parseInt` / `z.number()` on IDs).
+  - Unify POS: deprecate `/invoices/new` (`MOCK_PRODUCTS`) and remove all `mock-*`
+    imports from Inventory & Prescriptions.
+  - Fix `computeInvoiceTotals()` GST + flat/offer discount math + Inclusive/
+    Exclusive tax mode.
+  - Fix `/api/invoices/[id]/pdf` & `PrintableInvoice.tsx` (true A4 GST Invoice)
+    + paise formatting in CSV exports.
+  - Fix `ProductForm` `initialStock` -> `stockQuantity` and `CustomerForm`
+    `name` vs `fullName`.
+  - Fix `POST /api/invoices/[id]/payments` validation + `customer.balance` update.
+  - Fix `lab-jobs` PATCH/PUT mismatch and join vendor/customer info.
+  - Fix `BranchSelector.tsx` response shape & `requireAuth` roles on delivery/stock.
+
+PHASE 1 — CORE OPTICAL WORKFLOW END-TO-END (Week 3-5)
+  - Upgrade `PrescriptionForm` (save patient/doctor fields, wire lens coatings,
+    add Seg Height, Mono PD, Transposition, CL fields, Printable Rx Card).
+  - Upgrade POS `/orders/create`: Customer + Family Patient, Rx Selector / Quick
+    Rx, Frame or COF, Lens Pair/Eye Side + PD/SegHt, Split Payments, Loyalty
+    Earn/Redeem, Delivery Date.
+  - Auto-generate `LabJob` on checkout for Rx/Lab items; allow `trackInventory: false`
+    for custom Rx lenses; add QC Checklist + Lab Job Card Print + Remake flow.
+  - Unify `payment` ledger + implement Daily Statement API & Shift Cash Close.
+  - Implement Sales Returns & Credit Notes properly.
+
+PHASE 2 — INVENTORY, PURCHASES & GST ACCOUNTING (Week 6-8)
+  - Build real `purchases/new` + `/api/purchases/[id]/lens-grid` (SPH x CYL
+    matrix stock) + Contact Lens Batch/Expiry tracking + Vendor Payables.
+  - Write `inventoryMovement` on every sale, purchase, return, transfer, adjustment.
+  - Build Barcode Label printing (`/api/barcodes`) for optical dumbbell tags.
+  - Build GSTR-1 / HSN Tax Report, Gross Margin (Frame + Lab Cost) Report, and
+    Bulk CSV Imports (`/api/*/bulk`).
+
+PHASE 3 — RETENTION, MULTI-BRANCH & SCALE (Week 9-12)
+  - Automated WhatsApp/SMS integration (Order Ready, Balance Due, 6/12-Month
+    Eye Exam Recall, Contact Lens Reorder).
+  - Quotations / Estimates & Clinic Walk-in Queue.
+  - True Multi-Branch stock (`stockByLocation`), inter-branch transfers, and
+    branch-scoped reporting.
+  - Real `auditLog` recording + Integrity Diagnostics + Playwright E2E test
+    coverage across the full Rx -> POS -> Lab -> Delivery -> Payment lifecycle.
+
+================================================================================
+END OF AUDIT REPORT
+================================================================================

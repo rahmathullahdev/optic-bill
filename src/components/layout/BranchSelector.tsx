@@ -25,8 +25,8 @@ export function BranchSelector() {
       try {
         const response = await locationService.getLocations({ isActive: true });
         if (!cancelled) {
-          const data = response?.data?.data ?? [];
-          setLocations(data);
+          const data = (response as any)?.data?.data ?? (response as any)?.data ?? [];
+          setLocations(Array.isArray(data) ? data : []);
 
           // Auto-select the first branch if none is selected yet
           if (data.length > 0 && !activeBranch) {

@@ -42,61 +42,47 @@ export interface InventoryHistoryResponse {
 }
 
 export interface AdjustStockPayload {
-  productId: number;
+  productId: number | string;
   adjustmentType: "IN" | "OUT" | "ADJUSTMENT";
   quantity: number;
   notes?: string;
-  referenceId?: number;
+  referenceId?: number | string;
 }
 
 export class InventoryService {
   static async adjustStock(payload: AdjustStockPayload): Promise<{ entry: InventoryLedgerRecord, newStock: number }> {
-    const response = await fetchClient<{ success: boolean; data: { entry: InventoryLedgerRecord, newStock: number } }>("/inventory/adjust", {
+    const response = await fetchClient<{ success: boolean; data: { entry: InventoryLedgerRecord, newStock: number } }>("/inventory/adjustments", {
       method: "POST",
-      data: payload
+      data: {
+        productId: String(payload.productId),
+        newQuantity: payload.quantity,
+        reason: payload.notes || payload.adjustmentType,
+        adjustmentType: payload.adjustmentType,
+      }
     });
     if (!response.success) throw new Error("Failed to adjust stock");
     return response.data;
   }
 
   static async bulkAdjustStock(payload: { adjustments: AdjustStockPayload[] }): Promise<{ successCount: number, failedCount: number, entries: InventoryLedgerRecord[], updatedStockSummary: Record<number, number> }> {
-    const response = await fetchClient<{ success: boolean; data: { successCount: number, failedCount: number, entries: InventoryLedgerRecord[], updatedStockSummary: Record<number, number> } }>("/inventory/bulk-adjust", {
-      method: "POST",
-      data: payload
+    const results = await Promise.allSettled(payload.adjustments.map(a => this.adjustStock(a)));
+    const entries: InventoryLedgerRecord[] = [];
+    const updatedStockSummary: Record<number, number> = {};
+    let successCount = 0;
+    results.forEach((r, i) => {
+      if (r.status === 'fulfilled') { successCount++; entries.push(r.value.entry); updatedStockSummary[Number(payload.adjustments[i].productId)] = r.value.newStock; }
     });
-    if (!response.success) throw new Error("Failed to perform bulk stock adjustment");
-    return response.data;
+    return { successCount, failedCount: results.length - successCount, entries, updatedStockSummary };
   }
 
   static async getHistory(query: InventoryHistoryQuery = {}): Promise<InventoryHistoryResponse> {
-    const params = new URLSearchParams();
-    if (query.page) params.append("page", query.page.toString());
-    if (query.limit) params.append("limit", query.limit.toString());
-    if (query.search) params.append("search", query.search);
-    if (query.movementType) params.append("movementType", query.movementType);
-    if (query.startDate) params.append("startDate", query.startDate);
-    if (query.endDate) params.append("endDate", query.endDate);
-    if (query.createdBy) params.append("createdBy", query.createdBy.toString());
-    if (query.sort) params.append("sort", query.sort);
-
-    const queryString = params.toString();
-    const url = `/inventory/history${queryString ? `?${queryString}` : ""}`;
-    
-    const response = await fetchClient<ApiResponse<InventoryLedgerRecord[]>>(url);
-    if (!response.success) throw new Error("Failed to fetch inventory history");
-    return {
-      records: response.data,
-      pagination: response.meta ? {
-        totalRecords: response.meta.totalRecords,
-        totalPages: response.meta.totalPages,
-        currentPage: response.meta.currentPage,
-        limit: response.meta.pageSize
-      } : {
-        totalRecords: 0,
-        totalPages: 1,
-        currentPage: 1,
-        limit: 10
-      }
-    };
+    const response = await fetchClient<{ success: boolean; data: any }>(`/inventory`);
+    const movements = response?.data?.movements || [];
+    const records = movements.map((m: any, idx: number) => ({
+      id: idx + 1, productId: m.productId, movementType: m.movementType, quantityChange: m.quantity || 0,
+      referenceId: m.referenceId || null, notes: m.notes || null, createdAt: m.movementDate || m.createdAt,
+      createdBy: m.createdBy || 0, product: { id: m.productId, name: m.productName || 'Product', sku: '' },
+    }));
+    return { records, pagination: { totalRecords: records.length, totalPages: 1, currentPage: 1, limit: records.length || 10 } };
   }
 }

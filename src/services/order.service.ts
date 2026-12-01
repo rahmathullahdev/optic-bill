@@ -4,10 +4,13 @@ import { toast } from "sonner";
 
 export interface CheckoutPayload {
   invoiceId?: string;
-  customerId?: number;
-  items: { productId: number; quantity: number }[];
-  offerId?: number;
+  customerId?: number | string;
+  items: { productId: number | string; quantity: number; discountPercent?: number }[];
+  offerId?: number | string;
   loyaltyPointsRedeemed?: number;
+  prescriptionId?: number | string;
+  deliveryDate?: string;
+  salespersonId?: number | string;
   payments?: {
     method: PaymentMethod;
     amount: number;

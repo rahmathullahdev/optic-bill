@@ -16,9 +16,15 @@ export async function nextDocumentNumber(
 ): Promise<string> {
   const counterId = `counter.${series}`;
 
+  await sanityClient.createIfNotExists({
+    _id: counterId,
+    _type: 'counter',
+    series,
+    seq: start,
+  });
+
   const doc: any = await sanityClient
     .patch(counterId)
-    .setIfMissing({ _type: 'counter', series, seq: start })
     .inc({ seq: 1 })
     .commit();
 

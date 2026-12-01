@@ -1,5 +1,13 @@
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
+import { formatMoney } from '@/lib/billing';
+import { invoiceTotal } from '@/lib/reports';
+
+function csv(v: unknown) {
+  const s = String(v ?? '');
+  const safe = /^[=+\-@]/.test(s) ? `'${s}` : s;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
 
 export async function GET(req: Request) {
   const authGuard = await requireAuth(req);
@@ -7,21 +15,17 @@ export async function GET(req: Request) {
 
   try {
     const invoices = (await SanityStore.fetchAll('invoice')) || [];
-
-    const headers = 'InvoiceNumber,CustomerName,CustomerPhone,TotalAmount,PaidAmount,BalanceAmount,Status,InvoiceDate\n';
-    const rows = invoices.map((inv: any) =>
-      `"${inv.invoiceNumber || ''}","${inv.customerName || ''}","${inv.customerPhone || ''}",${inv.totalAmount || 0},${inv.paidAmount || 0},${inv.balanceAmount || 0},"${inv.status || ''}","${inv.invoiceDate || ''}"`
-    ).join('\n');
-
-    const csvContent = headers + rows;
-
-    return new Response(csvContent, {
-      headers: {
-        'Content-Type': 'text/csv',
-        'Content-Disposition': 'attachment; filename="sales-export.csv"',
-      },
+    const headers = ['InvoiceNumber','CustomerName','CustomerPhone','GrandTotal','PaidAmount','BalanceAmount','Status','InvoiceDate'].join(',');
+    const rows = invoices.map((inv: any) => {
+      const grand = invoiceTotal(inv);
+      const paid = Number(inv.paidAmount) || 0;
+      return [inv.invoiceNumber, inv.customerName, inv.customerPhone, formatMoney(grand), formatMoney(paid), formatMoney(Math.max(0, grand - paid)), inv.status, inv.invoiceDate || inv.createdAt]
+        .map(csv).join(',');
+    }).join('\n');
+    return new Response(`${headers}\n${rows}`, {
+      headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="sales-export.csv"' },
     });
-  } catch (error: any) {
+  } catch {
     return new Response('Error generating CSV', { status: 500 });
   }
 }

@@ -44,7 +44,7 @@ export default function CreateOrderPage() {
   const [customer, setCustomer] = useState<ApiCustomer | null>(null);
   const [lineItems, setLineItems] = useState<InvoiceLineItem[]>([]);
   const [deliveryDate, setDeliveryDate] = useState<string>("");
-  const [salespersonId, setSalespersonId] = useState<number | undefined>(undefined);
+  const [salespersonId, setSalespersonId] = useState<string | undefined>(undefined);
   
   // Load users for salesperson dropdown
   const { data: usersResponse } = useFetch<{ success: boolean; data: { id: number; fullName: string; role: string }[] }>('/users');
@@ -257,7 +257,8 @@ export default function CreateOrderPage() {
         toast.error(`"${match.name}" is inactive and cannot be added.`, { duration: 2500 });
         return;
       }
-      if ((match.stock ?? 0) <= 0) {
+      const stock = Number((match as any).stockQuantity ?? (match as any).stock ?? 0);
+      if ((match as any).trackInventory !== false && stock <= 0) {
         toast.error(`"${match.name}" is out of stock.`, { duration: 2500 });
         return;
       }
@@ -487,7 +488,7 @@ export default function CreateOrderPage() {
           <PrintableInvoice 
             ref={printRef}
             invoice={successInvoice} 
-            customer={null} 
+            customer={customer} 
             lineItems={printableLineItems} 
             settings={settings}
           />
@@ -562,9 +563,9 @@ export default function CreateOrderPage() {
                     Salesperson
                   </Label>
                   <select
-                    id="salesperson"
+                    id="salesperson-select"
                     value={salespersonId ?? ""}
-                    onChange={e => setSalespersonId(e.target.value ? parseInt(e.target.value, 10) : undefined)}
+                    onChange={(e) => setSalespersonId(e.target.value ? String(e.target.value) : undefined)}
                     disabled={isSubmitting}
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
                   >

@@ -13,141 +13,83 @@ export interface PrintableInvoiceProps {
 
 export const PrintableInvoice = forwardRef<HTMLDivElement, PrintableInvoiceProps>(
   ({ invoice, customer, lineItems, settings }, ref) => {
+    const inv: any = invoice || {};
+    const subtotal = Number(inv.subtotal ?? inv.grossAmount ?? inv.totalAmount ?? 0);
+    const discount = Number(inv.discountTotal ?? inv.discountAmount ?? 0);
+    const tax = Number(inv.taxTotal ?? inv.taxAmount ?? 0);
+    const grand = Number(inv.grandTotal ?? inv.finalAmount ?? subtotal - discount + tax);
+    const paid = Number(inv.amountPaid ?? inv.paidAmount ?? 0);
+    const balance = Math.max(0, grand - paid);
+    const customerName = customer?.fullName || inv.customerName || inv.customer?.name || "Walk-in Customer";
+    const customerPhone = customer?.phone || inv.customerPhone || inv.customer?.phone;
+    const date = inv.createdAt || inv.invoiceDate || new Date().toISOString();
+
     return (
-      <div 
-        ref={ref} 
-        className="bg-white text-black font-mono w-[80mm] max-w-[80mm] mx-auto box-border relative print:p-0 print:m-0 text-[12px] leading-tight"
-        style={{ color: "#000" }}
-      >
-        <style dangerouslySetInnerHTML={{__html: `
-          @media print {
-            @page {
-              margin: 0;
-              size: 80mm auto;
-            }
-            body {
-              margin: 0;
-              padding: 0;
-              width: 80mm;
-              -webkit-print-color-adjust: exact;
-              print-color-adjust: exact;
-            }
-          }
-        `}} />
-        
-        <div className="p-2 sm:p-4 pb-8">
-          {/* Header Section */}
-          <div className="text-center mb-4 border-b border-black pb-2 border-dashed">
-            <h1 className="text-lg font-bold uppercase mb-1">{settings?.businessName || "Billing Optics"}</h1>
-            <p className="text-[10px]">{settings?.address || "123 Optic Way, Vision City"}</p>
-            <p className="text-[10px]">Ph: {settings?.phone || "+1 (555) 123-4567"}</p>
-            <p className="text-[10px]">TAX ID: {settings?.gstNumber || "BO-987654321"}</p>
+      <div ref={ref} className="bg-white text-black w-[210mm] min-h-[297mm] mx-auto p-8 text-[12px] leading-tight print:w-full print:min-h-0">
+        <style dangerouslySetInnerHTML={{ __html: `@media print{@page{size:A4;margin:10mm}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}` }} />
+        <div className="flex justify-between border-b pb-4 mb-4">
+          <div>
+            <h1 className="text-2xl font-bold">{settings?.businessName || "Optical Store"}</h1>
+            <p>{settings?.address || ""}</p>
+            <p>{[settings?.phone, settings?.email].filter(Boolean).join(" | ")}</p>
+            {settings?.gstNumber && <p className="font-semibold">GSTIN: {settings.gstNumber}</p>}
           </div>
-
-          {/* Meta Info */}
-          <div className="mb-3 text-[11px] space-y-1 border-b border-black pb-2 border-dashed">
-            <div className="flex justify-between">
-              <span className="font-bold">Receipt #:</span>
-              <span>{invoice.invoiceNumber}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="font-bold">Date:</span>
-              <span>{new Date(invoice.createdAt).toLocaleString(undefined, { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="font-bold">Customer:</span>
-              <span>{customer?.fullName || invoice.customerName || "Walk-in"}</span>
-            </div>
-            {customer?.phone && (
-              <div className="flex justify-between">
-                <span className="font-bold">Phone:</span>
-                <span>{customer.phone}</span>
-              </div>
-            )}
-            <div className="flex justify-between">
-              <span className="font-bold">Status:</span>
-              <span className="uppercase">{invoice.paymentStatus}</span>
-            </div>
+          <div className="text-right">
+            <h2 className="text-xl font-bold">TAX INVOICE</h2>
+            <p><span className="font-semibold">Invoice #:</span> {inv.invoiceNumber || inv.id}</p>
+            <p><span className="font-semibold">Date:</span> {new Date(date).toLocaleString("en-IN")}</p>
+            <p><span className="font-semibold">Status:</span> {inv.paymentStatus || inv.status || "-"}</p>
           </div>
+        </div>
 
-          {/* Line Items Table */}
-          <div className="mb-3 border-b border-black pb-2 border-dashed">
-            <table className="w-full text-[11px]">
-              <thead>
-                <tr className="border-b border-black/50">
-                  <th className="text-left py-1 font-bold">Item</th>
-                  <th className="text-right py-1 font-bold">Qty</th>
-                  <th className="text-right py-1 font-bold">Price</th>
-                  <th className="text-right py-1 font-bold">Total</th>
+        <div className="grid grid-cols-2 gap-4 mb-4 border-b pb-4">
+          <div>
+            <p className="font-semibold mb-1">Bill To</p>
+            <p>{customerName}</p>
+            {customerPhone && <p>Phone: {customerPhone}</p>}
+            {customer?.address && <p>{customer.address}</p>}
+          </div>
+          <div className="text-right">
+            {inv.deliveryDate && <p><span className="font-semibold">Delivery Date:</span> {new Date(inv.deliveryDate).toLocaleDateString("en-IN")}</p>}
+            {inv.prescriptionId && <p><span className="font-semibold">Prescription:</span> #{inv.prescriptionId}</p>}
+          </div>
+        </div>
+
+        <table className="w-full border-collapse mb-4">
+          <thead>
+            <tr className="border-b border-black">
+              <th className="text-left py-2">#</th><th className="text-left py-2">Item</th><th className="text-right py-2">Rate</th><th className="text-right py-2">Qty</th><th className="text-right py-2">Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            {lineItems.map((item, idx) => {
+              const rate = Number(item.product?.sellingPrice ?? (item as any).unitPrice ?? 0);
+              const qty = Number(item.quantity || 0);
+              return (
+                <tr key={idx} className="border-b border-gray-200 align-top">
+                  <td className="py-2">{idx + 1}</td>
+                  <td className="py-2"><div className="font-medium">{item.product?.name || (item as any).name}</div>{item.product?.sku && <div className="text-[10px] text-gray-600">{item.product.sku}</div>}</td>
+                  <td className="py-2 text-right">{formatCurrency(rate)}</td>
+                  <td className="py-2 text-right">{qty}</td>
+                  <td className="py-2 text-right">{formatCurrency(rate * qty)}</td>
                 </tr>
-              </thead>
-              <tbody className="align-top">
-                {(lineItems || []).length > 0 ? (
-                  (lineItems || []).map((item, idx) => (
-                    <tr key={idx} className="border-b border-black/10 last:border-0">
-                      <td className="py-1 pr-1 break-words max-w-[35mm]">
-                        <div className="font-medium leading-[1.2]">{item.product.name}</div>
-                        {item.product.sku && <div className="text-[9px] text-gray-600">{item.product.sku}</div>}
-                      </td>
-                      <td className="py-1 text-right">{item.quantity}</td>
-                      <td className="py-1 text-right">{formatCurrency(item.product.sellingPrice)}</td>
-                      <td className="py-1 text-right font-medium">
-                        {formatCurrency(item.product.sellingPrice * item.quantity)}
-                      </td>
-                    </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan={4} className="py-2 text-center italic">No items</td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+              );
+            })}
+          </tbody>
+        </table>
 
-          {/* Totals Section */}
-          <div className="mb-3 space-y-1 text-[11px] border-b border-black pb-2 border-dashed">
-            <div className="flex justify-between">
-              <span>Subtotal:</span>
-              <span>{formatCurrency(invoice.subtotal)}</span>
-            </div>
-            {invoice.discountTotal > 0 && (
-              <div className="flex justify-between">
-                <span>Discount:</span>
-                <span>-{formatCurrency(invoice.discountTotal)}</span>
-              </div>
-            )}
-            <div className="flex justify-between">
-              <span>Tax (GST):</span>
-              <span>{formatCurrency(invoice.taxTotal)}</span>
-            </div>
-            <div className="flex justify-between text-[13px] font-bold mt-1 pt-1 border-t border-black/50">
-              <span>TOTAL:</span>
-              <span>{formatCurrency(invoice.grandTotal)}</span>
-            </div>
-            
-            <div className="flex justify-between mt-1 text-gray-700">
-              <span>Amount Paid:</span>
-              <span>{formatCurrency(invoice.amountPaid)}</span>
-            </div>
-            {invoice.payments && invoice.payments.length > 0 && (
-              <div className="text-[9px] text-gray-500 text-right mt-0.5">
-                via {invoice.payments.map(p => p.paymentMethod).join(", ")}
-              </div>
-            )}
-            {invoice.grandTotal - invoice.amountPaid > 0 && (
-              <div className="flex justify-between font-bold mt-1">
-                <span>BALANCE DUE:</span>
-                <span>{formatCurrency(Math.max(0, invoice.grandTotal - invoice.amountPaid))}</span>
-              </div>
-            )}
-          </div>
+        <div className="ml-auto w-72 space-y-1">
+          <div className="flex justify-between"><span>Subtotal</span><span>{formatCurrency(subtotal)}</span></div>
+          {discount > 0 && <div className="flex justify-between"><span>Discount</span><span>-{formatCurrency(discount)}</span></div>}
+          <div className="flex justify-between"><span>Tax (GST)</span><span>{formatCurrency(tax)}</span></div>
+          <div className="flex justify-between font-bold text-base border-t pt-1"><span>Grand Total</span><span>{formatCurrency(grand)}</span></div>
+          <div className="flex justify-between"><span>Paid</span><span>{formatCurrency(paid)}</span></div>
+          <div className="flex justify-between font-semibold"><span>Balance Due</span><span>{formatCurrency(balance)}</span></div>
+        </div>
 
-          {/* Notes & Terms */}
-          <div className="text-center text-[10px] space-y-1">
-            <p className="font-bold uppercase text-[11px]">Thank you for your business!</p>
-            <p className="text-gray-600 leading-tight">Please retain this receipt for your records. Returns accepted within 15 days.</p>
-          </div>
+        <div className="mt-10 pt-4 border-t text-center text-[10px] text-gray-600">
+          <p className="font-semibold text-black">Thank you for your business!</p>
+          <p>Please retain this invoice for warranty, returns, and service records.</p>
         </div>
       </div>
     );

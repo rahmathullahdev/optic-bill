@@ -1,39 +1,31 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { SanityStore } from '@/lib/sanity/db';
+import { SanityStore, nextDocumentNumber } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { computeInvoiceTotals, deriveInvoiceStatus } from '@/lib/billing';
-import { nextDocumentNumber } from '@/lib/sanity/documentNumber';
 
 const checkoutSchema = z.object({
-  customerId: z.string().nullish(),
+  customerId: z.union([z.string(), z.number()]).transform(v => String(v)).nullish(),
   idempotencyKey: z.string().min(4).optional(),
   discountPercent: z.coerce.number().min(0).max(100).optional(),
   discountAmount: z.coerce.number().min(0).optional(),
   roundToRupee: z.boolean().optional(),
-  offerId: z.string().nullish(),
+  offerId: z.union([z.string(), z.number()]).transform(v => String(v)).nullish(),
   deliveryDate: z.string().nullish(),
-  salespersonId: z.string().nullish(),
+  salespersonId: z.union([z.string(), z.number()]).transform(v => String(v)).nullish(),
+  prescriptionId: z.union([z.string(), z.number()]).transform(v => String(v)).nullish(),
   loyaltyPointsRedeemed: z.coerce.number().min(0).optional(),
-  items: z
-    .array(
-      z.object({
-        productId: z.string().min(1),
-        quantity: z.coerce.number().int().positive().max(9999),
-        discountPercent: z.coerce.number().min(0).max(100).optional(),
-      })
-    )
-    .min(1, 'An invoice must contain at least one item'),
-  payments: z
-    .array(
-      z.object({
-        method: z.enum(['CASH', 'CARD', 'UPI', 'BANK_TRANSFER', 'CHEQUE']),
-        amount: z.coerce.number().int().min(0),
-        reference: z.string().nullish(),
-        notes: z.string().nullish(),
-      })
-    )
-    .default([]),
+  items: z.array(z.object({
+    productId: z.union([z.string(), z.number()]).transform(v => String(v)).pipe(z.string().min(1)),
+    quantity: z.coerce.number().int().positive().max(9999),
+    discountPercent: z.coerce.number().min(0).max(100).optional(),
+  })).min(1, 'An invoice must contain at least one item'),
+  payments: z.array(z.object({
+    method: z.enum(['CASH', 'CARD', 'UPI', 'BANK_TRANSFER', 'CHEQUE']),
+    amount: z.coerce.number().int().min(0),
+    reference: z.string().nullish(),
+    notes: z.string().nullish(),
+  })).default([]),
 });
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -210,42 +202,43 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const status = deriveInvoiceStatus(totals.grandTotal, paidAmount);
     const invoiceNumber = await nextDocumentNumber('invoice', 'INV', 1000);
 
-    // Reject if stock changed underneath us while we were pricing, and deduct stock.
-    for (const line of totals.items) {
-      const product: any = await SanityStore.fetchOne('product', line.productId);
-      if (!product) continue;
-      const stock = Number(product.stockQuantity) || 0;
-      if (line.quantity > stock) {
-        return NextResponse.json(
-          { success: false, message: `Stock changed for ${line.name}. Please retry.` },
-          { status: 409 }
-        );
+    // Deduct stock with compensation on failure. For custom/lab items (trackInventory=false)
+    // we do not block or deduct stock.
+    const deducted: { id: string; qty: number; prev: number }[] = [];
+    try {
+      for (const line of totals.items) {
+        const product: any = await SanityStore.fetchOne('product', line.productId);
+        if (!product) continue;
+        if (product.trackInventory === false || product.isLabOrderItem === true) continue;
+        const stock = Number(product.stockQuantity ?? product.stock ?? 0) || 0;
+        if (line.quantity > stock) {
+          throw Object.assign(new Error(`Stock changed for ${line.name}. Please retry.`), { status: 409 });
+        }
+        const newStock = stock - line.quantity;
+        await SanityStore.update('product', product.id, { stockQuantity: newStock, stock: newStock });
+        deducted.push({ id: product.id, qty: line.quantity, prev: stock });
+        await SanityStore.create('inventoryMovement', {
+          productId: product.id,
+          productName: product.name,
+          movementType: 'SALE',
+          quantityChange: -line.quantity,
+          quantity: line.quantity,
+          previousQuantity: stock,
+          newQuantity: newStock,
+          referenceType: 'INVOICE',
+          referenceId: invoiceNumber,
+          notes: `Sale from invoice ${invoiceNumber}`,
+          createdBy: authGuard.id,
+          createdAt: new Date().toISOString(),
+          movementDate: new Date().toISOString(),
+          product: { id: product.id, name: product.name, sku: product.sku || '' },
+        }).catch(() => null);
       }
-      await SanityStore.update('product', product.id, {
-        stockQuantity: stock - line.quantity,
-      });
-
-      // Mirror PostgreSQL inventoryLedger by logging an inventoryMovement for each sold item
-      await SanityStore.create('inventoryMovement', {
-        productId: product.id,
-        productName: product.name,
-        movementType: 'SALE',
-        quantityChange: -line.quantity,
-        quantity: line.quantity,
-        previousQuantity: stock,
-        newQuantity: stock - line.quantity,
-        notes: `Sale from invoice ${invoiceNumber}`,
-        referenceId: invoiceNumber,
-        referenceType: 'INVOICE',
-        createdBy: authGuard.id,
-        createdAt: new Date().toISOString(),
-        movementDate: new Date().toISOString(),
-        product: {
-          id: product.id,
-          name: product.name,
-          sku: product.sku || '',
-        },
-      });
+    } catch (stockErr: any) {
+      for (const d of deducted) {
+        await SanityStore.update('product', d.id, { stockQuantity: d.prev, stock: d.prev }).catch(() => null);
+      }
+      return NextResponse.json({ success: false, message: stockErr.message || 'Stock update failed' }, { status: stockErr.status || 409 });
     }
 
     let customerName = 'Walk-in Customer';
@@ -260,61 +253,57 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       }
     }
 
-    const newInvoice = await SanityStore.create('invoice', {
-      invoiceNumber,
-      idempotencyKey: body.idempotencyKey,
-      customerId: customer?.id,
-      customerName,
-      customerPhone,
+    let newInvoice: any;
+    try {
+      newInvoice = await SanityStore.create('invoice', {
+        invoiceNumber,
+        idempotencyKey: body.idempotencyKey,
+        customerId: customer?.id,
+        customerName,
+        customerPhone,
+        prescriptionId: body.prescriptionId ? String(body.prescriptionId) : undefined,
+        items: totals.items.map((l) => ({
+          productId: l.productId, name: l.name, price: l.price, quantity: l.quantity,
+          discountPercent: l.discountPercent, gstPercent: l.gstPercent, hsnCode: l.hsnCode,
+          grossAmount: l.grossAmount, discountAmount: l.discountAmount, taxableAmount: l.taxableAmount,
+          taxAmount: l.taxAmount, total: l.total,
+        })),
+        offerId: offer?.id, offerName: offer?.name, offerDiscountAmount,
+        deliveryDate: body.deliveryDate, salespersonId: body.salespersonId ? String(body.salespersonId) : undefined,
+        grossAmount: totals.grossAmount, totalAmount: totals.taxableAmount,
+        discountAmount: totals.discountAmount, taxTotal: totals.taxAmount,
+        cgst: totals.cgst, sgst: totals.sgst, igst: totals.igst, roundOff: totals.roundOff,
+        finalAmount: totals.grandTotal, grandTotal: totals.grandTotal,
+        paidAmount, balanceAmount, status,
+        payments: body.payments.map((p) => ({
+          ...p, amount: p.amount, paymentMethod: p.method, status: 'COMPLETED',
+          recordedAt: new Date().toISOString(), recordedBy: authGuard.id,
+        })),
+        deliveryStatus: 'PENDING', invoiceDate: new Date().toISOString(), createdBy: authGuard.id,
+      });
+    } catch (createErr) {
+      for (const d of deducted) {
+        await SanityStore.update('product', d.id, { stockQuantity: d.prev, stock: d.prev }).catch(() => null);
+      }
+      throw createErr;
+    }
 
-      items: totals.items.map((l) => ({
-        productId: l.productId,
-        name: l.name,
-        price: l.price,
-        quantity: l.quantity,
-        discountPercent: l.discountPercent,
-        gstPercent: l.gstPercent,
-        hsnCode: l.hsnCode,
-        grossAmount: l.grossAmount,
-        discountAmount: l.discountAmount,
-        taxableAmount: l.taxableAmount,
-        taxAmount: l.taxAmount,
-        total: l.total,
-      })),
-
-      offerId: offer?.id,
-      offerName: offer?.name,
-      offerDiscountAmount,
-
-      deliveryDate: body.deliveryDate,
-      salespersonId: body.salespersonId,
-
-      grossAmount: totals.grossAmount,
-      totalAmount: totals.taxableAmount,
-      discountAmount: totals.discountAmount,
-      taxTotal: totals.taxAmount,
-      cgst: totals.cgst,
-      sgst: totals.sgst,
-      igst: totals.igst,
-      roundOff: totals.roundOff,
-      finalAmount: totals.grandTotal,
-      grandTotal: totals.grandTotal,
-
-      paidAmount,
-      balanceAmount,
-      status,
-      payments: body.payments.map((p) => ({
-        ...p,
-        amount: p.amount,
-        paymentMethod: p.method,
-        status: 'COMPLETED',
-        recordedAt: new Date().toISOString(),
-        recordedBy: authGuard.id,
-      })),
-      deliveryStatus: 'PENDING',
-      invoiceDate: new Date().toISOString(),
-      createdBy: authGuard.id,
-    });
+    // Auto-create lab jobs for Rx/custom items
+    const labJobIds: string[] = [];
+    for (const line of totals.items) {
+      const product: any = await SanityStore.fetchOne('product', line.productId);
+      if (!product) continue;
+      const needsLab = product.isLabOrderItem === true || product.trackInventory === false || ['LENS', 'CONTACT_LENS'].includes(String(product.productType || ''));
+      if (!needsLab) continue;
+      const jobTicketNumber = await nextDocumentNumber('lab-job', 'JOB', 1000);
+      const job = await SanityStore.create('labJob', {
+        jobTicketNumber, jobTitle: `Lab Job - ${line.name}`, invoiceId: newInvoice.id,
+        customerId: customer?.id, status: 'PENDING', expectedDate: body.deliveryDate,
+        notes: `Auto-created from invoice ${invoiceNumber}`,
+      }).catch(() => null);
+      if (job?.id) labJobIds.push(job.id);
+    }
+    if (labJobIds.length) await SanityStore.update('invoice', newInvoice.id, { labJobIds });
 
     if (customer) {
       // Loyalty points: 1 pt per ₹1 spent (totals.grandTotal / 100 paise)

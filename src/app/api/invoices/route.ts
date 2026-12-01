@@ -1,8 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { SanityStore } from '@/lib/sanity/db';
+import { SanityStore, nextDocumentNumber } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
-import { nextDocumentNumber } from '@/lib/sanity/documentNumber';
 
 export async function GET(req: Request) {
   const authGuard = await requireAuth(req);
