@@ -25,6 +25,8 @@ const PUBLIC_API_PATHS = new Set<string>([
   '/api/auth/login',
   '/api/health',
   '/api/license/status',
+  '/api/license/hardware-id',
+  '/api/license/activate',
 ]);
 
 function isPublicApiPath(pathname: string): boolean {

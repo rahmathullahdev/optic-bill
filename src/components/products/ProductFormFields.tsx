@@ -36,7 +36,7 @@ const TAX_RULES = [
 ];
 
 export function ProductFormFields({ categories, isEditMode = false, children }: ProductFormFieldsProps) {
-  const { register, control, setValue, formState: { errors } } = useFormContext();
+  const { register, control, setValue, getValues, formState: { errors } } = useFormContext();
   
   const categoryId = useWatch({ control, name: "categoryId" });
   const costPrice = useWatch({ control, name: "costPrice" }) || 0;
@@ -60,7 +60,7 @@ export function ProductFormFields({ categories, isEditMode = false, children }: 
     const random = Math.floor(Math.random() * 900 + 100);
     const code = `OPT-${timestamp}${random}`;
     setValue("barcode", code, { shouldDirty: true });
-    if (!useWatch({ control, name: "sku" })) {
+    if (!String(getValues("sku") ?? "").trim()) {
       setValue("sku", code, { shouldDirty: true });
     }
   };
