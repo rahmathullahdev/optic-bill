@@ -18,8 +18,8 @@ export const OfferService = {
     return list;
   },
 
-  getOfferById: async (id: number): Promise<Offer> => {
-    const res = await fetchClient<{ success: boolean; data: Offer } | Offer>(`/offers/${id}`);
+  getOfferById: async (id: string | number): Promise<Offer> => {
+    const res = await fetchClient<{ success: boolean; data: Offer } | Offer>(`/offers/${encodeURIComponent(String(id))}`);
     return (res as any)?.data ?? res;
   },
 
@@ -31,24 +31,26 @@ export const OfferService = {
     return (res as any)?.data ?? res;
   },
 
-  updateOffer: async (id: number, data: Partial<CreateOfferPayload>): Promise<Offer> => {
-    const res = await fetchClient<{ success: boolean; data: Offer } | Offer>(`/offers/${id}`, {
+  updateOffer: async (id: string | number, data: Partial<CreateOfferPayload>): Promise<Offer> => {
+    const res = await fetchClient<{ success: boolean; data: Offer } | Offer>(`/offers/${encodeURIComponent(String(id))}`, {
       method: 'PUT',
       data,
     });
     return (res as any)?.data ?? res;
   },
 
-  deleteOffer: async (id: number): Promise<void> => {
-    return fetchClient(`/offers/${id}`, {
+  deleteOffer: async (id: string | number): Promise<void> => {
+    return fetchClient(`/offers/${encodeURIComponent(String(id))}`, {
       method: 'DELETE',
     });
   },
 
-  validateOffer: async (offerId: number, cartTotal: number, items?: any[]): Promise<ValidateOfferResult> => {
-    return fetchClient('/offers/validate', {
+  validateOffer: async (offerId: string | number, cartTotal: number, items?: any[]): Promise<ValidateOfferResult> => {
+    const res = await fetchClient<{ success: boolean; data: ValidateOfferResult } | ValidateOfferResult>('/offers/validate', {
       method: 'POST',
       data: { offerId, cartTotal, items },
     });
+    return (res as any)?.data ?? res;
   },
 };
+

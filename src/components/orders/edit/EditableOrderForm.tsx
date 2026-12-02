@@ -12,14 +12,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { PaymentStatus } from "@/types/order";
 
 interface EditableOrderFormProps {
-  customerId: number | undefined;
+  customerId: string | undefined;
   customer: ApiCustomer | null;
-  onCustomerChange: (id: number | undefined, c: ApiCustomer | null) => void;
+  onCustomerChange: (id: string | undefined, c: ApiCustomer | null) => void;
   
   lineItems: InvoiceLineItem[];
   onAddProduct: (p: ApiProduct) => void;
-  onUpdateQuantity: (productId: number, qty: number) => void;
-  onRemoveProduct: (productId: number) => void;
+  onUpdateQuantity: (productId: string, qty: number) => void;
+  onRemoveProduct: (productId: string) => void;
 
   notes: string;
   onNotesChange: (notes: string) => void;
@@ -80,7 +80,7 @@ export function EditableOrderForm({
             </div>
             <div className="space-y-2">
               <Label>Delivery Status</Label>
-              <Select value={deliveryStatus || "PENDING"} onValueChange={(v: any) => onDeliveryStatusChange(v)} disabled={disabled}>
+              <Select value={deliveryStatus || "PENDING"} onValueChange={(v) => { if (v) onDeliveryStatusChange(v as "PENDING" | "READY" | "DELIVERED"); }} disabled={disabled}>
                 <SelectTrigger>
                   <SelectValue placeholder="Select status" />
                 </SelectTrigger>
@@ -132,3 +132,4 @@ export function EditableOrderForm({
     </div>
   );
 }
+

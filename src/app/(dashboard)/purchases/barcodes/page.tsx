@@ -9,18 +9,24 @@ import { useState } from "react";
 import Barcode from "react-barcode";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
+import { StockPagination } from "@/components/inventory/StockPagination";
 
 export default function BarcodesDashboardPage() {
   const [activeTab, setActiveTab] = useState<'PENDING_PRINT' | 'ACTIVE'>('PENDING_PRINT');
-  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [showPrintModal, setShowPrintModal] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
 
   const { data: response, isLoading, refetch } = useFetch<{ success: boolean, data: any[] }>(`/barcodes?status=${activeTab}`);
   const barcodes = response?.data || [];
+  const totalPages = Math.max(1, Math.ceil(barcodes.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedBarcodes = barcodes.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   const PRINT_BATCH_LIMIT = 100;
 
-  const toggleSelect = (id: number) => {
+  const toggleSelect = (id: string) => {
     setSelectedIds(prev => {
       if (prev.includes(id)) return prev.filter(i => i !== id);
       if (prev.length >= PRINT_BATCH_LIMIT) {
@@ -69,14 +75,14 @@ export default function BarcodesDashboardPage() {
           <Button 
             variant={activeTab === 'PENDING_PRINT' ? 'default' : 'ghost'} 
             size="sm"
-            onClick={() => { setActiveTab('PENDING_PRINT'); setSelectedIds([]); }}
+            onClick={() => { setActiveTab('PENDING_PRINT'); setSelectedIds([]); setCurrentPage(1); }}
           >
             Pending Print
           </Button>
           <Button 
             variant={activeTab === 'ACTIVE' ? 'default' : 'ghost'} 
             size="sm"
-            onClick={() => { setActiveTab('ACTIVE'); setSelectedIds([]); }}
+            onClick={() => { setActiveTab('ACTIVE'); setSelectedIds([]); setCurrentPage(1); }}
           >
             Printed & Active
           </Button>
@@ -115,7 +121,7 @@ export default function BarcodesDashboardPage() {
             ) : barcodes.length === 0 ? (
               <tr><td colSpan={5} className="p-8 text-center text-muted-foreground">No barcodes found.</td></tr>
             ) : (
-              barcodes.map((barcode) => (
+              paginatedBarcodes.map((barcode) => (
                 <tr key={barcode.id} className="hover:bg-muted/50 transition-colors">
                   <td className="px-6 py-4 whitespace-nowrap">
                     <input 
@@ -140,6 +146,14 @@ export default function BarcodesDashboardPage() {
             )}
           </tbody>
         </table>
+        <StockPagination
+          currentPage={safePage}
+          totalPages={totalPages}
+          pageSize={pageSize}
+          totalItems={barcodes.length}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={(size) => { setPageSize(size); setCurrentPage(1); }}
+        />
       </div>
 
       {/* Print Modal */}
@@ -183,3 +197,4 @@ export default function BarcodesDashboardPage() {
     </PageContainer>
   );
 }
+

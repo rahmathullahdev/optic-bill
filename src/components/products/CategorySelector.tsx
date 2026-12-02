@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState } from "react";
 import { 
@@ -32,8 +32,8 @@ import { ApiCategory } from "@/services/category.service";
 
 interface CategorySelectorProps {
   categories: ApiCategory[];
-  value?: number;
-  onValueChange: (value: number) => void;
+  value?: string;
+  onValueChange: (value: string) => void;
   error?: boolean;
 }
 
@@ -153,3 +153,4 @@ export function CategorySelector({ categories, value, onValueChange, error }: Ca
     </div>
   );
 }
+

@@ -6,7 +6,7 @@ import Link from "next/link";
 import { ProductStatusBadge } from "./ProductStatusBadge";
 
 interface ProductProfileHeaderProps {
-  productId: number;
+  productId: string;
   name: string;
   isActive: boolean;
   onDelete: () => void;

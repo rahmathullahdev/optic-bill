@@ -65,10 +65,12 @@ export async function GET(req: Request) {
       threshold: Number(p.minStockAlert ?? 5),
     }));
 
-    const filtered = stockStatus && stockStatus !== 'all'
+    const normalizedStatus = stockStatus ? stockStatus.toLowerCase() : '';
+    const filtered = normalizedStatus && normalizedStatus !== 'all'
       ? scopedStock.filter((row) => {
-          if (stockStatus === 'out') return row.stock <= 0;
-          if (stockStatus === 'low') return row.stock > 0 && row.stock <= row.threshold;
+          if (normalizedStatus === 'out' || normalizedStatus === 'out_of_stock') return row.stock <= 0;
+          if (normalizedStatus === 'low' || normalizedStatus === 'low_stock') return row.stock > 0 && row.stock <= row.threshold;
+          if (normalizedStatus === 'in' || normalizedStatus === 'in_stock') return row.stock > row.threshold;
           return true;
         })
       : scopedStock;

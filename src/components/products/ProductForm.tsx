@@ -32,7 +32,7 @@ const productSchema = z.object({
   name: z.string().min(2, "Name is required"),
   sku: z.string().optional(),
   barcode: z.string().optional(),
-  categoryId: z.number({ required_error: "Category is required", invalid_type_error: "Category is required" }).min(1, "Category is required"),
+  categoryId: z.string({ required_error: "Category is required", invalid_type_error: "Category is required" }).min(1, "Category is required"),
   description: z.string().optional(),
   costPrice: z.number().min(0, "Must be >= 0"),
   mrp: z.number().min(0, "Must be >= 0").optional(),
@@ -68,7 +68,7 @@ function ProductFormInner({ initialData, categories }: ProductFormInnerProps) {
       name: initialData?.name || "",
       sku: initialData?.sku || "",
       barcode: initialData?.barcode || "",
-      categoryId: initialData?.categoryId || 0,
+      categoryId: initialData?.categoryId || "",
       description: initialData?.description || "",
       costPrice: initialData?.costPrice ? initialData.costPrice / 100 : 0,
       mrp: initialData?.mrp ? initialData.mrp / 100 : undefined,
@@ -112,14 +112,14 @@ function ProductFormInner({ initialData, categories }: ProductFormInnerProps) {
   );
   const categoryAttributes = attributesResponse?.data || [];
 
-  const [inlineOptionModal, setInlineOptionModal] = useState<{ isOpen: boolean, fieldId: number | null, value: string }>({ isOpen: false, fieldId: null, value: "" });
+  const [inlineOptionModal, setInlineOptionModal] = useState<{ isOpen: boolean, fieldId: string | number | null, value: string }>({ isOpen: false, fieldId: null, value: "" });
 
   const handleAddInlineOption = async () => {
     if (!inlineOptionModal.value || !inlineOptionModal.fieldId) return;
     try {
       await fetchClient(`/product-attributes/attributes/${inlineOptionModal.fieldId}/options`, {
         method: "POST",
-        body: JSON.stringify({ value: inlineOptionModal.value })
+        data: { value: inlineOptionModal.value }
       });
       toast.success("Option added successfully");
       

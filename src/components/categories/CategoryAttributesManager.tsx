@@ -77,10 +77,10 @@ const INPUT_TYPE_META: Record<
 // ─────────────────────────────────────────────────────────────────────────────
 
 interface OptionTagInputProps {
-  definitionId: number;
-  existingOptions: Array<{ id: number; value: string }>;
-  onOptionAdded: (newOption: { id: number; value: string }) => void;
-  onOptionDeleted: (optionId: number) => void;
+  definitionId: string | number;
+  existingOptions: Array<{ id: string | number; value: string }>;
+  onOptionAdded: (newOption: { id: string | number; value: string }) => void;
+  onOptionDeleted: (optionId: string | number) => void;
 }
 
 function OptionTagInput({ definitionId, existingOptions, onOptionAdded, onOptionDeleted }: OptionTagInputProps) {
@@ -118,7 +118,7 @@ function OptionTagInput({ definitionId, existingOptions, onOptionAdded, onOption
     }
   };
 
-  const handleDeleteOption = async (opt: { id: number; value: string }) => {
+  const handleDeleteOption = async (opt: { id: string | number; value: string }) => {
     if (!confirm(`Delete option "${opt.value}"?`)) return;
     try {
       await ProductAttributeService.deleteAttributeOption(opt.id);
@@ -188,9 +188,9 @@ function OptionTagInput({ definitionId, existingOptions, onOptionAdded, onOption
 
 interface AttributeRowProps {
   definition: ApiAttributeDefinition;
-  onDelete: (id: number) => void;
-  onOptionAdded: (defId: number, newOption: { id: number; value: string }) => void;
-  onOptionDeleted: (defId: number, optionId: number) => void;
+  onDelete: (id: string | number) => void;
+  onOptionAdded: (defId: string | number, newOption: { id: string | number; value: string }) => void;
+  onOptionDeleted: (defId: string | number, optionId: string | number) => void;
 }
 
 function AttributeRow({ definition, onDelete, onOptionAdded, onOptionDeleted }: AttributeRowProps) {
@@ -289,7 +289,7 @@ function AttributeRow({ definition, onDelete, onOptionAdded, onOptionDeleted }: 
 // ─────────────────────────────────────────────────────────────────────────────
 
 interface AddAttributeDialogProps {
-  categoryId: number;
+  categoryId: string | number;
   existingCount: number;
   onCreated: (def: ApiAttributeDefinition) => void;
 }
@@ -452,7 +452,7 @@ function AddAttributeDialog({ categoryId, existingCount, onCreated }: AddAttribu
 // ─────────────────────────────────────────────────────────────────────────────
 
 interface CategoryAttributesManagerProps {
-  categoryId: number;
+  categoryId: string | number;
   categoryName: string;
 }
 
@@ -488,11 +488,11 @@ export function CategoryAttributesManager({
     setDefinitions((prev) => [...prev, def]);
   };
 
-  const handleDeleted = (id: number) => {
+  const handleDeleted = (id: string | number) => {
     setDefinitions((prev) => prev.filter((d) => d.id !== id));
   };
 
-  const handleOptionAdded = (defId: number, newOpt: { id: number; value: string }) => {
+  const handleOptionAdded = (defId: string | number, newOpt: { id: string | number; value: string }) => {
     setDefinitions((prev) =>
       prev.map((d) =>
         d.id === defId ? { ...d, options: [...d.options, { ...newOpt, attributeDefinitionId: defId, isActive: true }] } : d
@@ -500,7 +500,7 @@ export function CategoryAttributesManager({
     );
   };
 
-  const handleOptionDeleted = (defId: number, optionId: number) => {
+  const handleOptionDeleted = (defId: string | number, optionId: string | number) => {
     setDefinitions((prev) =>
       prev.map((d) =>
         d.id === defId ? { ...d, options: d.options.filter(o => o.id !== optionId) } : d

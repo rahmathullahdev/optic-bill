@@ -1,9 +1,9 @@
 import { fetchClient, ApiResponse } from "@/lib/api-client";
 
 export interface Shortcut {
-  id: number;
+  id: string;
   shortcutKey: string;
-  productId: number;
+  productId: string;
   productName: string;
   productSku: string | null;
 }
@@ -14,7 +14,7 @@ export class ShortcutService {
     return response.data || [];
   }
 
-  static async createShortcut(shortcutKey: string, productId: number): Promise<Shortcut> {
+  static async createShortcut(shortcutKey: string, productId: string): Promise<Shortcut> {
     const response = await fetchClient<{ success: boolean; data: Shortcut }>("/shortcuts", {
       method: "POST",
       data: { shortcutKey, productId },
@@ -22,7 +22,7 @@ export class ShortcutService {
     return response.data;
   }
 
-  static async deleteShortcut(id: number): Promise<void> {
+  static async deleteShortcut(id: string): Promise<void> {
     await fetchClient(`/shortcuts/${id}`, {
       method: "DELETE",
     });

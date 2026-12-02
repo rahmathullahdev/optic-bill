@@ -57,7 +57,7 @@ export function CategoryForm({ initialData }: CategoryFormProps) {
       const payload = {
         ...values,
         description: values.description || undefined,
-        parentId: values.parentId === "none" ? null : Number(values.parentId),
+        parentId: values.parentId === "none" ? null : values.parentId,
       };
       
       if (initialData) {

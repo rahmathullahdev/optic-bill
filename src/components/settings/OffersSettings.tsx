@@ -66,7 +66,7 @@ export function OffersSettings() {
     }
   };
 
-  const handleDelete = async (id: number) => {
+  const handleDelete = async (id: string) => {
     if (!confirm("Are you sure you want to delete this offer?")) return;
     try {
       await OfferService.deleteOffer(id);
@@ -161,7 +161,7 @@ export function OffersSettings() {
                   onChange={(selected) => {
                     setEditingOffer({ 
                       ...editingOffer, 
-                      applicableProducts: selected.map(id => parseInt(id)) 
+                      applicableProducts: selected 
                     });
                   }}
                   placeholder="Select products..."
@@ -175,7 +175,7 @@ export function OffersSettings() {
                   onChange={(selected) => {
                     setEditingOffer({ 
                       ...editingOffer, 
-                      applicableCategories: selected.map(id => parseInt(id)) 
+                      applicableCategories: selected 
                     });
                   }}
                   placeholder="Select categories..."

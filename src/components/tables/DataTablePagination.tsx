@@ -22,11 +22,31 @@ interface DataTablePaginationProps<TData> {
 export function DataTablePagination<TData>({
   table,
 }: DataTablePaginationProps<TData>) {
+  const pageCount = Math.max(1, table.getPageCount())
+  const filteredRows = table.getFilteredRowModel().rows.length
+  const selectedRows = table.getFilteredSelectedRowModel().rows.length
+  const hasSelectionColumn = table.getAllColumns().some((c) => c.id === "select")
+
   return (
-    <div className="flex items-center justify-between px-2">
+    <div className="flex flex-col sm:flex-row items-center justify-between gap-4 px-2 py-2">
       <div className="flex-1 text-sm text-muted-foreground">
-        {table.getFilteredSelectedRowModel().rows.length} of{" "}
-        {table.getFilteredRowModel().rows.length} row(s) selected.
+        {hasSelectionColumn ? (
+          <>
+            {selectedRows} of {filteredRows} row(s) selected.
+          </>
+        ) : (
+          <>
+            Showing{" "}
+            <span className="font-medium text-foreground">
+              {filteredRows === 0 ? 0 : table.getState().pagination.pageIndex * table.getState().pagination.pageSize + 1}
+            </span>{" "}
+            to{" "}
+            <span className="font-medium text-foreground">
+              {Math.min((table.getState().pagination.pageIndex + 1) * table.getState().pagination.pageSize, filteredRows)}
+            </span>{" "}
+            of <span className="font-medium text-foreground">{filteredRows}</span> entries
+          </>
+        )}
       </div>
       <div className="flex items-center space-x-6 lg:space-x-8">
         <div className="flex items-center space-x-2">
@@ -34,14 +54,14 @@ export function DataTablePagination<TData>({
           <Select
             value={`${table.getState().pagination.pageSize}`}
             onValueChange={(value) => {
-              table.setPageSize(Number(value))
+              if (value) table.setPageSize(Number(value))
             }}
           >
             <SelectTrigger className="h-8 w-[70px]">
               <SelectValue placeholder={table.getState().pagination.pageSize} />
             </SelectTrigger>
             <SelectContent side="top">
-              {[10, 20, 30, 40, 50].map((pageSize) => (
+              {[10, 20, 30, 50, 100].map((pageSize) => (
                 <SelectItem key={pageSize} value={`${pageSize}`}>
                   {pageSize}
                 </SelectItem>
@@ -50,8 +70,7 @@ export function DataTablePagination<TData>({
           </Select>
         </div>
         <div className="flex w-[100px] items-center justify-center text-sm font-medium">
-          Page {table.getState().pagination.pageIndex + 1} of{" "}
-          {table.getPageCount()}
+          Page {table.getState().pagination.pageIndex + 1} of {pageCount}
         </div>
         <div className="flex items-center space-x-2">
           <Button

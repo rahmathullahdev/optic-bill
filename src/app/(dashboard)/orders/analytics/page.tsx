@@ -114,7 +114,7 @@ export default function OrderAnalyticsPage() {
 
   // Aggregate Data for Top Customers
   const topCustomers = useMemo<TopCustomer[]>(() => {
-    const map = new Map<number, TopCustomer>();
+    const map = new Map<string, TopCustomer>();
     
     filteredOrders.forEach(order => {
       if (!order.customerId) return;
@@ -138,9 +138,16 @@ export default function OrderAnalyticsPage() {
       .slice(0, 5); // Top 5
   }, [filteredOrders]);
 
-  const handleExport = () => {
-    toast.info("Exporting analytics report... (Mock)");
-    // In a real scenario, this would trigger an API call or use jspdf/exceljs
+  const handleExport = async () => {
+    try {
+      const start = dateRange?.from ? dateRange.from.toISOString() : undefined;
+      const end = dateRange?.to ? dateRange.to.toISOString() : undefined;
+      const { ExportService } = await import("@/services/export.service");
+      await ExportService.exportSalesCsv(start, end, statusFilter !== "ALL" ? statusFilter : undefined);
+      toast.success("Analytics report exported");
+    } catch {
+      toast.error("Failed to export analytics report");
+    }
   };
 
   return (
@@ -195,3 +202,4 @@ export default function OrderAnalyticsPage() {
     </PageContainer>
   );
 }
+

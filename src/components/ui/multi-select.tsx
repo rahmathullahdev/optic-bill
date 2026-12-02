@@ -41,11 +41,11 @@ export function MultiSelect({ options, selected, onChange, placeholder = "Select
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
+          type="button"
           variant="outline"
           role="combobox"
           aria-expanded={open}
           className={`w-full justify-between ${selected.length > 1 ? "h-full" : "h-10"}`}
-          onClick={() => setOpen(!open)}
         >
           <div className="flex gap-1 flex-wrap">
             {selected.length === 0 && <span className="text-muted-foreground font-normal">{placeholder}</span>}
@@ -63,10 +63,15 @@ export function MultiSelect({ options, selected, onChange, placeholder = "Select
                   }}
                 >
                   {option.label}
-                  <button
-                    className="ml-1 ring-offset-background rounded-full outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+                  <span
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Remove ${option.label}`}
+                    className="ml-1 ring-offset-background rounded-full outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 cursor-pointer"
                     onKeyDown={(e) => {
-                      if (e.key === "Enter") {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault()
+                        e.stopPropagation()
                         handleUnselect(item)
                       }
                     }}
@@ -81,7 +86,7 @@ export function MultiSelect({ options, selected, onChange, placeholder = "Select
                     }}
                   >
                     <X className="h-3 w-3 text-muted-foreground hover:text-foreground" />
-                  </button>
+                  </span>
                 </Badge>
               )
             })}

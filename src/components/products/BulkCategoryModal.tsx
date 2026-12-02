@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState } from "react";
 import {
@@ -17,7 +17,7 @@ import { ApiCategory } from "@/services/category.service";
 interface BulkCategoryModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onConfirm: (categoryId: number) => void;
+  onConfirm: (categoryId: string) => void;
   selectedCount: number;
   isProcessing: boolean;
   categories: ApiCategory[];
@@ -35,7 +35,7 @@ export function BulkCategoryModal({
 
   const handleConfirm = () => {
     if (categoryId) {
-      onConfirm(parseInt(categoryId, 10));
+      onConfirm(categoryId);
     }
   };
 
@@ -83,3 +83,4 @@ export function BulkCategoryModal({
     </Dialog>
   );
 }
+

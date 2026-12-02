@@ -53,7 +53,7 @@ export function DynamicFieldCard({ field }: DynamicFieldCardProps) {
 
       <div className="mt-4 pt-4 border-t border-border">
         <Button variant="outline" className="w-full" asChild>
-          <Link href={`/custom-fields/${field.id}`}>
+          <Link href="/settings/product-attributes">
             <Edit className="mr-2 h-4 w-4" />
             Edit Configuration
           </Link>

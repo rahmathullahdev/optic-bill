@@ -180,28 +180,32 @@ export default function CreateLabJobPage() {
               <div className="space-y-2">
                 <Label>Select Lens Line Item <span className="text-muted-foreground font-normal">(optional)</span></Label>
                 <div className="space-y-1">
-                  {invoiceItems.map((item: any) => (
-                    <label key={item.id} className="flex items-center gap-3 rounded-md border border-border px-3 py-2 cursor-pointer hover:bg-accent transition-colors">
-                      <input
-                        type="radio"
-                        name="invoiceItem"
-                        value={item.id}
-                        checked={selectedInvoiceItemId === item.id}
-                        onChange={() => {
-                          setSelectedInvoiceItemId(String(item.id || item.productId || ''));
-                          if (item.prescriptionId) setSelectedPrescriptionId(String(item.prescriptionId));
-                        }}
-                        className="accent-primary"
-                      />
-                      <span className="text-sm font-medium">{item.snapshotName}</span>
-                      <span className="text-xs text-muted-foreground">× {item.quantity}</span>
-                      {item.lensSource && (
-                        <span className="text-xs bg-primary/10 text-primary rounded px-1.5 py-0.5">
-                          {item.lensSource === "ADD_NEW" ? "Stock Lens" : "Customer Lens"}
-                        </span>
-                      )}
-                    </label>
-                  ))}
+                  {invoiceItems.map((item: any, idx: number) => {
+                    const itemKey = String(item.id || item.productId || idx);
+                    const itemLabel = item.snapshotName || item.productName || item.name || `Item #${idx + 1}`;
+                    return (
+                      <label key={itemKey} className="flex items-center gap-3 rounded-md border border-border px-3 py-2 cursor-pointer hover:bg-accent transition-colors">
+                        <input
+                          type="radio"
+                          name="invoiceItem"
+                          value={itemKey}
+                          checked={selectedInvoiceItemId === itemKey}
+                          onChange={() => {
+                            setSelectedInvoiceItemId(itemKey);
+                            if (item.prescriptionId) setSelectedPrescriptionId(String(item.prescriptionId));
+                          }}
+                          className="accent-primary"
+                        />
+                        <span className="text-sm font-medium">{itemLabel}</span>
+                        <span className="text-xs text-muted-foreground">× {item.quantity}</span>
+                        {item.lensSource && (
+                          <span className="text-xs bg-primary/10 text-primary rounded px-1.5 py-0.5">
+                            {item.lensSource === "ADD_NEW" ? "Stock Lens" : "Customer Lens"}
+                          </span>
+                        )}
+                      </label>
+                    );
+                  })}
                 </div>
               </div>
             )}

@@ -34,7 +34,7 @@ export function BulkAdjustmentModal({ products, isOpen, onClose, onSuccess }: Bu
   
   // Calculate projected changes
   const projections = products.map(product => {
-    const current = (product as any).currentStock ?? 0;
+    const current = Number((product as any).stockQuantity ?? (product as any).stock ?? 0);
     let newStock = current;
     
     if (!isNaN(quantity) && quantityStr !== "") {
@@ -264,3 +264,4 @@ export function BulkAdjustmentModal({ products, isOpen, onClose, onSuccess }: Bu
     </Dialog>
   );
 }
+

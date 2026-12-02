@@ -15,6 +15,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Download, Search, PackagePlus } from "lucide-react";
 import { toast } from "sonner";
 import { calculateStockStatus } from "@/lib/stock";
+import { exportToCSV } from "@/lib/export";
+import { ExportService } from "@/services/export.service";
 
 import { BulkStockToolbar } from "@/components/inventory/BulkStockToolbar";
 import { BulkAdjustmentModal } from "@/components/inventory/BulkAdjustmentModal";
@@ -39,7 +41,7 @@ export default function StockListingPage() {
   const [stockUpdateProduct, setStockUpdateProduct] = useState<ApiProduct | null>(null);
   
   // Bulk Edit State
-  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [showBulkAdjust, setShowBulkAdjust] = useState(false);
 
   // Client-side Filtering
@@ -56,12 +58,12 @@ export default function StockListingPage() {
     }
 
     if (categoryFilter !== "all") {
-      result = result.filter(p => p.categoryId.toString() === categoryFilter);
+      result = result.filter(p => p.categoryId?.toString() === categoryFilter);
     }
 
     if (statusFilter !== "all") {
       result = result.filter(p => {
-        const { status } = calculateStockStatus((p as any).currentStock ?? 0, p.minStockAlert);
+        const { status } = calculateStockStatus(Number((p as any).stockQuantity ?? (p as any).stock ?? 0), p.minStockAlert);
         if (statusFilter === "in-stock") return status === "IN_STOCK";
         if (statusFilter === "low-stock") return status === "LOW_STOCK";
         if (statusFilter === "out-of-stock") return status === "OUT_OF_STOCK";
@@ -73,11 +75,12 @@ export default function StockListingPage() {
   }, [products, searchQuery, categoryFilter, statusFilter]);
 
   // Client-side Pagination
-  const totalPages = Math.ceil(filteredProducts.length / pageSize);
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
   const paginatedProducts = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
+    const start = (safePage - 1) * pageSize;
     return filteredProducts.slice(start, start + pageSize);
-  }, [filteredProducts, currentPage, pageSize]);
+  }, [filteredProducts, safePage, pageSize]);
 
   // Handlers
   const handlePageChange = (page: number) => setCurrentPage(page);
@@ -103,7 +106,7 @@ export default function StockListingPage() {
     }
   };
 
-  const handleSelectRow = (id: number, checked: boolean) => {
+  const handleSelectRow = (id: string, checked: boolean) => {
     const newSelected = new Set(selectedIds);
     if (checked) newSelected.add(id);
     else newSelected.delete(id);
@@ -111,8 +114,30 @@ export default function StockListingPage() {
   };
 
   const handleBulkExport = () => {
-    toast.info(`Exporting ${selectedIds.size} products...`);
-    setTimeout(() => toast.success("Export completed successfully."), 1500);
+    const selectedProducts = products.filter(p => selectedIds.has(p.id));
+    if (selectedProducts.length === 0) {
+      toast.info("Select at least one product to export.");
+      return;
+    }
+    const rows = selectedProducts.map(p => ({
+      sku: p.sku,
+      name: p.name,
+      stock: Number((p as any).stockQuantity ?? (p as any).stock ?? 0),
+      minStockAlert: p.minStockAlert ?? 0,
+      sellingPrice: ((p.sellingPrice || 0) / 100).toFixed(2),
+    }));
+    exportToCSV(
+      rows,
+      [
+        { header: "SKU", key: "sku" },
+        { header: "Product Name", key: "name" },
+        { header: "Current Stock", key: "stock" },
+        { header: "Min Stock Alert", key: "minStockAlert" },
+        { header: "Selling Price (INR)", key: "sellingPrice" },
+      ],
+      `selected_stock_${new Date().toISOString().split("T")[0]}`
+    );
+    toast.success(`Exported ${selectedProducts.length} product(s).`);
     setSelectedIds(new Set());
   };
 
@@ -132,7 +157,17 @@ export default function StockListingPage() {
         title="Stock Listing" 
         action={{ label: "Import Stock", href: "/products/import" }} 
       >
-        <Button variant="outline" onClick={() => window.location.href = "/products"}>
+        <Button
+          variant="outline"
+          onClick={async () => {
+            try {
+              await ExportService.exportInventoryCsv(categoryFilter !== "all" ? categoryFilter : undefined);
+              toast.success("Inventory CSV exported.");
+            } catch {
+              toast.error("Failed to export inventory CSV.");
+            }
+          }}
+        >
           <Download className="mr-2 h-4 w-4" /> Export
         </Button>
       </ProductHeader>
@@ -192,7 +227,7 @@ export default function StockListingPage() {
           />
           
           <StockPagination 
-            currentPage={currentPage}
+            currentPage={safePage}
             totalPages={totalPages}
             pageSize={pageSize}
             totalItems={filteredProducts.length}
@@ -232,3 +267,4 @@ export default function StockListingPage() {
     </PageContainer>
   );
 }
+

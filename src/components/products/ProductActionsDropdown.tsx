@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { ApiProduct } from "@/services/product.service";
 import { Button } from "@/components/ui/button";
@@ -29,7 +29,7 @@ import { useState } from "react";
 
 interface ProductActionsDropdownProps {
   product: ApiProduct;
-  onDelete?: (id: number) => void;
+  onDelete?: (id: string) => void;
   onQuickStockUpdate?: (product: ApiProduct) => void;
 }
 
@@ -120,3 +120,4 @@ export function ProductActionsDropdown({ product, onDelete, onQuickStockUpdate }
     </div>
   );
 }
+

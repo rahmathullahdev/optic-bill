@@ -91,9 +91,9 @@ export function ProductFilterDrawer({ state, updateState, clearFilters, categori
             <h4 className="font-medium leading-none text-sm border-b pb-2">Price Range</h4>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-1.5">
-                <Label className="text-xs text-muted-foreground">Min Price ($)</Label>
+                <Label className="text-xs text-muted-foreground">Min Price (₹)</Label>
                 <Input 
-                  type="NUMBER" 
+                  type="number" 
                   min="0"
                   placeholder="0.00" 
                   value={state.minPrice}
@@ -101,9 +101,9 @@ export function ProductFilterDrawer({ state, updateState, clearFilters, categori
                 />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs text-muted-foreground">Max Price ($)</Label>
+                <Label className="text-xs text-muted-foreground">Max Price (₹)</Label>
                 <Input 
-                  type="NUMBER" 
+                  type="number" 
                   min="0"
                   placeholder="Any" 
                   value={state.maxPrice}

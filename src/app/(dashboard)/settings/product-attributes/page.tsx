@@ -20,7 +20,7 @@ export default function ProductAttributesSettingsPage() {
   const [newField, setNewField] = useState({ label: "", name: "", inputType: "SELECT", isRequired: false });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [newOptionValue, setNewOptionValue] = useState("");
-  const [addingOptionToId, setAddingOptionToId] = useState<number | null>(null);
+  const [addingOptionToId, setAddingOptionToId] = useState<string | number | null>(null);
 
   // Ideally, fetch categories from /api/categories
   const { data: categoriesResponse, isLoading: catsLoading } = useFetch<{ success: boolean, data: any[] }>("/categories");
@@ -39,10 +39,10 @@ export default function ProductAttributesSettingsPage() {
       setIsSubmitting(true);
       await fetchClient("/product-attributes/attributes", {
         method: "POST",
-        body: JSON.stringify({
+        data: {
           categoryId: selectedCategory.id,
           ...newField
-        })
+        }
       });
       toast.success("Field created successfully");
       setIsAddDialogOpen(false);
@@ -55,7 +55,7 @@ export default function ProductAttributesSettingsPage() {
     }
   };
 
-  const handleDeleteField = async (id: number) => {
+  const handleDeleteField = async (id: string | number) => {
     if (!confirm("Are you sure you want to delete this field? This might affect existing products.")) return;
     try {
       await fetchClient(`/product-attributes/attributes/${id}`, {
@@ -68,12 +68,12 @@ export default function ProductAttributesSettingsPage() {
     }
   };
 
-  const handleAddOption = async (attributeId: number) => {
+  const handleAddOption = async (attributeId: string | number) => {
     if (!newOptionValue.trim()) return toast.error("Option value cannot be empty");
     try {
       await fetchClient(`/product-attributes/attributes/${attributeId}/options`, {
         method: "POST",
-        body: JSON.stringify({ value: newOptionValue.trim() })
+        data: { value: newOptionValue.trim() }
       });
       toast.success("Option added");
       setNewOptionValue("");

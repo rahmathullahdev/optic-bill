@@ -84,7 +84,7 @@ export default function ProductsPage() {
 
     // Category
     if (state.categoryId !== "all") {
-      result = result.filter(p => p.categoryId.toString() === state.categoryId);
+      result = result.filter(p => p.categoryId?.toString() === state.categoryId);
     }
 
     // Status
@@ -104,14 +104,14 @@ export default function ProductsPage() {
       });
     }
 
-    // Price
+    // Price (filter values entered in rupees; stored sellingPrice is in paise)
     if (state.minPrice) {
-      const min = parseFloat(state.minPrice);
-      result = result.filter(p => (p.sellingPrice || 0) >= min);
+      const min = parseFloat(state.minPrice) * 100;
+      if (!Number.isNaN(min)) result = result.filter(p => (p.sellingPrice || 0) >= min);
     }
     if (state.maxPrice) {
-      const max = parseFloat(state.maxPrice);
-      result = result.filter(p => (p.sellingPrice || 0) <= max);
+      const max = parseFloat(state.maxPrice) * 100;
+      if (!Number.isNaN(max)) result = result.filter(p => (p.sellingPrice || 0) <= max);
     }
 
     // Custom Fields
@@ -164,7 +164,7 @@ export default function ProductsPage() {
     return acc;
   }, { total: 0, healthy: 0, lowStock: 0, outOfStock: 0 });
 
-  const handleDelete = async (id: number) => {
+  const handleDelete = async (id: string) => {
     try {
       await ProductService.deleteProduct(id);
       toast.success("Product deleted successfully");
@@ -176,7 +176,7 @@ export default function ProductsPage() {
   };
 
   const getSelectedProductIds = () => {
-    return Object.keys(rowSelection).filter(key => rowSelection[key]).map(Number);
+    return Object.keys(rowSelection).filter(key => rowSelection[key]).map(String);
   };
 
   const handleBulkAction = (action: ProductBulkActionType) => {
@@ -253,7 +253,7 @@ export default function ProductsPage() {
     }
   };
 
-  const handleBulkCategoryConfirm = async (categoryId: number) => {
+  const handleBulkCategoryConfirm = async (categoryId: string) => {
     const selectedIds = getSelectedProductIds();
     if (selectedIds.length === 0) return;
 
@@ -398,6 +398,10 @@ export default function ProductsPage() {
             onQuickStockUpdate={handleQuickStockUpdate}
             rowSelection={rowSelection}
             onRowSelectionChange={setRowSelection}
+            page={state.page}
+            pageSize={state.size}
+            onPageChange={(page) => updateState({ page })}
+            onPageSizeChange={(size) => updateState({ size, page: 0 })}
           />
         </div>
       )}
@@ -475,9 +479,10 @@ export default function ProductsPage() {
         isOpen={isExportModalOpen}
         onClose={() => setIsExportModalOpen(false)}
         products={filteredProducts}
-        selectedIds={Object.keys(rowSelection).filter(k => rowSelection[k]).map(Number)}
+        selectedIds={Object.keys(rowSelection).filter(k => rowSelection[k])}
         totalCount={products.length}
       />
     </PageContainer>
   );
 }
+

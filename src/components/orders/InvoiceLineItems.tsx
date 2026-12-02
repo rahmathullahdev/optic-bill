@@ -13,9 +13,9 @@ export interface InvoiceLineItem {
 
 interface InvoiceLineItemsProps {
   items: InvoiceLineItem[];
-  onChangeQuantity: (productId: number, newQuantity: number) => void;
-  onChangeDiscount?: (productId: number, discountPercent: number) => void;
-  onRemove: (productId: number) => void;
+  onChangeQuantity: (productId: string, newQuantity: number) => void;
+  onChangeDiscount?: (productId: string, discountPercent: number) => void;
+  onRemove: (productId: string) => void;
   disabled?: boolean;
 }
 
@@ -176,3 +176,4 @@ export function InvoiceLineItems({ items, onChangeQuantity, onChangeDiscount, on
     </div>
   );
 }
+

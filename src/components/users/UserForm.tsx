@@ -27,7 +27,7 @@ export function UserForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const editIdStr = searchParams.get("edit");
-  const editId = editIdStr ? parseInt(editIdStr, 10) : null;
+  const editId = editIdStr && editIdStr !== "undefined" ? editIdStr : null;
   
   const [isLoading, setIsLoading] = useState(editId !== null);
   const [isSaving, setIsSaving] = useState(false);
@@ -125,7 +125,9 @@ export function UserForm() {
         </div>
         
         <div className="space-y-2">
-          <label className="text-sm font-medium">Password {editId ? "(Leave empty to keep current)" : "<span className=\"text-destructive\">*</span>"}</label>
+          <label className="text-sm font-medium">
+            Password {editId ? "(Leave empty to keep current)" : <span className="text-destructive">*</span>}
+          </label>
           <Input 
             type="password"
             placeholder="********" 

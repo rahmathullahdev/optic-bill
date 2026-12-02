@@ -1,4 +1,4 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ApiProduct } from "@/services/product.service";
 import { ApiCategory } from "@/services/category.service";
@@ -16,9 +16,9 @@ interface StockTableProps {
   isLoading: boolean;
   searchQuery?: string;
   onAdjustStock: (product: ApiProduct) => void;
-  selectedIds?: Set<number>;
+  selectedIds?: Set<string>;
   onSelectAll?: (checked: boolean) => void;
-  onSelectRow?: (id: number, checked: boolean) => void;
+  onSelectRow?: (id: string, checked: boolean) => void;
 }
 
 export function StockTable({
@@ -106,7 +106,7 @@ export function StockTable({
         </TableHeader>
         <TableBody>
           {products.map((product) => {
-            const currentStock = (product as any).currentStock ?? 0;
+            const currentStock = Number((product as any).stockQuantity ?? (product as any).stock ?? 0);
             const reservedStock = 0; // Simulated for now since API doesn't provide it
             const availableStock = currentStock - reservedStock;
             
@@ -180,3 +180,5 @@ export function StockTable({
     </div>
   );
 }
+
+

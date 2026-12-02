@@ -1,4 +1,4 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -22,7 +22,7 @@ interface StockAdjustmentFormProps {
 }
 
 export function StockAdjustmentForm({ product, isOpen, onClose, onSuccess }: StockAdjustmentFormProps) {
-  const currentStock = (product as any).currentStock ?? 0;
+  const currentStock = Number((product as any).stockQuantity ?? (product as any).stock ?? 0);
   
   const [adjustmentType, setAdjustmentType] = useState<AdjustmentType>("add");
   const [quantityStr, setQuantityStr] = useState<string>("");
@@ -237,3 +237,4 @@ export function StockAdjustmentForm({ product, isOpen, onClose, onSuccess }: Sto
     </Dialog>
   );
 }
+

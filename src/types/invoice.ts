@@ -1,4 +1,4 @@
-export type InvoiceStatus = "DRAFT" | "COMPLETED" | "CANCELLED";
+﻿export type InvoiceStatus = "DRAFT" | "COMPLETED" | "CANCELLED" | "VOID";
 export type PaymentStatus = "PENDING" | "PARTIAL" | "PAID";
 export type PaymentMethod = "CASH" | "CARD" | "UPI" | "BANK_TRANSFER";
 
@@ -40,11 +40,11 @@ export interface Invoice {
 }
 
 export interface ApiInvoice {
-  id: number;
+  id: string;
   invoiceNumber: string;
-  customerId: number;
+  customerId?: string;
   customerName: string;
-  createdBy: number;
+  createdBy: string;
   subtotal: number;
   taxTotal: number;
   discountTotal: number;
@@ -68,7 +68,7 @@ export interface PaginatedApiInvoiceResponse {
 }
 
 export interface ApiInvoiceDetail {
-  id: number;
+  id: string;
   invoiceNumber: string;
   subtotal: number;
   taxTotal: number;
@@ -81,7 +81,7 @@ export interface ApiInvoiceDetail {
   createdAt: string;
   updatedAt: string;
   customer: {
-    id: number;
+    id: string;
     name: string;
     phone: string;
     email: string | null;
@@ -89,7 +89,7 @@ export interface ApiInvoiceDetail {
   } | null;
   lines: {
     id: string;
-    productId: number;
+    productId: string;
     productSku: string;
     productName: string;
     quantity: number;
@@ -105,7 +105,7 @@ export interface ApiInvoiceDetail {
     createdAt: string;
   }[];
   createdBy: {
-    id: number;
+    id: string;
     fullName: string;
     role: string;
   };

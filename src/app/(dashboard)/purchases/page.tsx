@@ -8,13 +8,50 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import Link from "next/link";
 import { useFetch } from "@/hooks/useApi";
 import { LensGridModal } from "@/components/purchases/LensGridModal";
+import { StockPagination } from "@/components/inventory/StockPagination";
+import { exportToCSV } from "@/lib/export";
+import { toast } from "sonner";
 
 export default function PurchasesHistoryPage() {
-  const { data: response, isLoading, error } = useFetch<{ success: boolean; data: any[] }>("/purchases");
+  const { data: response, isLoading, error, refetch } = useFetch<{ success: boolean; data: any[] }>("/purchases");
+  const { data: vendorsRes } = useFetch<{ success: boolean; data: any[] }>("/vendors");
   const purchases = response?.data || [];
+  const vendors = vendorsRes?.data || [];
+  const vendorNameMap = Object.fromEntries(vendors.map((v: any) => [String(v.id), v.name || v.companyName || String(v.id)]));
 
-  const [lensGridPurchaseId, setLensGridPurchaseId] = useState<number | null>(null);
-  const [refresh, setRefresh] = useState(0);
+  const [lensGridPurchaseId, setLensGridPurchaseId] = useState<string | number | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+
+  const totalPages = Math.max(1, Math.ceil(purchases.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedPurchases = purchases.slice((safePage - 1) * pageSize, safePage * pageSize);
+
+  const handleExport = () => {
+    if (purchases.length === 0) {
+      toast.info("No purchase bills to export");
+      return;
+    }
+    const rows = purchases.map((p: any) => ({
+      billNumber: p.billNumber || p.purchaseOrderNumber || "Draft",
+      supplier: p.vendorName || p.supplierName || vendorNameMap[String(p.vendorId || p.supplierId || "")] || p.vendorId || p.supplierId || "—",
+      date: new Date(p.purchaseDate || p.createdAt).toLocaleDateString(),
+      status: p.status || "COMPLETED",
+      netAmountRupees: (Number(p.netAmount ?? p.totalAmount ?? 0) / 100).toFixed(2),
+    }));
+    exportToCSV(
+      rows,
+      [
+        { header: "Bill / PO No", key: "billNumber" },
+        { header: "Supplier", key: "supplier" },
+        { header: "Date", key: "date" },
+        { header: "Status", key: "status" },
+        { header: "Total (INR)", key: "netAmountRupees" },
+      ],
+      `purchases_export_${new Date().toISOString().split("T")[0]}`
+    );
+    toast.success("Purchase bills exported");
+  };
 
   const STATUS_STYLE: Record<string, string> = {
     COMPLETED:            "bg-green-500/10 text-green-700 border-green-500/30",
@@ -34,7 +71,7 @@ export default function PurchasesHistoryPage() {
           <p className="text-sm text-muted-foreground mt-1">{purchases.length} record(s)</p>
         </div>
         <div className="flex items-center gap-3">
-          <Button variant="outline">
+          <Button variant="outline" onClick={handleExport}>
             <Download className="mr-2 h-4 w-4" />
             Export
           </Button>
@@ -73,14 +110,16 @@ export default function PurchasesHistoryPage() {
               </tr>
             </thead>
             <tbody className="bg-card divide-y divide-border">
-              {purchases.map((purchase) => (
+              {paginatedPurchases.map((purchase) => (
                 <tr key={purchase.id} className="hover:bg-muted/30 transition-colors">
                   <td className="px-4 py-3 text-sm font-medium font-mono">
-                    {purchase.billNumber || <span className="text-muted-foreground italic">Draft</span>}
+                    {purchase.billNumber || purchase.purchaseOrderNumber || <span className="text-muted-foreground italic">Draft</span>}
                   </td>
-                  <td className="px-4 py-3 text-sm text-muted-foreground">Supplier #{purchase.supplierId}</td>
                   <td className="px-4 py-3 text-sm text-muted-foreground">
-                    {new Date(purchase.createdAt).toLocaleDateString()}
+                    {purchase.vendorName || purchase.supplierName || vendorNameMap[String(purchase.vendorId || purchase.supplierId || "")] || (purchase.supplierId ? `Supplier #${purchase.supplierId}` : "—")}
+                  </td>
+                  <td className="px-4 py-3 text-sm text-muted-foreground">
+                    {new Date(purchase.purchaseDate || purchase.createdAt).toLocaleDateString()}
                   </td>
                   <td className="px-4 py-3">
                     <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium ${STATUS_STYLE[purchase.status] || "bg-muted text-muted-foreground border-border"}`}>
@@ -88,7 +127,7 @@ export default function PurchasesHistoryPage() {
                     </span>
                   </td>
                   <td className="px-4 py-3 text-sm text-right font-mono">
-                    ₹{(purchase.netAmount / 100).toFixed(2)}
+                    ₹{(Number(purchase.netAmount ?? purchase.totalAmount ?? 0) / 100).toFixed(2)}
                   </td>
                   <td className="px-4 py-3 text-right">
                     <Button
@@ -106,6 +145,14 @@ export default function PurchasesHistoryPage() {
               ))}
             </tbody>
           </table>
+          <StockPagination
+            currentPage={safePage}
+            totalPages={totalPages}
+            pageSize={pageSize}
+            totalItems={purchases.length}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={(size) => { setPageSize(size); setCurrentPage(1); }}
+          />
         </div>
       )}
 
@@ -115,7 +162,7 @@ export default function PurchasesHistoryPage() {
           purchaseId={lensGridPurchaseId}
           isOpen={true}
           onClose={() => setLensGridPurchaseId(null)}
-          onSuccess={() => setRefresh(r => r + 1)}
+          onSuccess={() => refetch()}
         />
       )}
     </PageContainer>

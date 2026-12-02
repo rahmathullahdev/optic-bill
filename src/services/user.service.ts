@@ -1,7 +1,7 @@
-import { fetchClient, ApiResponse } from "@/lib/api-client";
+﻿import { fetchClient, ApiResponse } from "@/lib/api-client";
 
 export interface User {
-  id: number;
+  id: string;
   fullName: string;
   email: string;
   role: 'ADMIN' | 'CASHIER' | 'OPTOMETRIST';
@@ -62,7 +62,7 @@ export class UserService {
     };
   }
 
-  static async getById(id: number): Promise<User> {
+  static async getById(id: string | number): Promise<User> {
     const response = await fetchClient<{ success: boolean; data: User }>(`/users/${id}`);
     if (!response.success) throw new Error("Failed to fetch user");
     return response.data;
@@ -77,7 +77,7 @@ export class UserService {
     return res.data;
   }
 
-  static async update(id: number, data: Partial<User> & { password?: string }): Promise<User> {
+  static async update(id: string | number, data: Partial<User> & { password?: string }): Promise<User> {
     const res = await fetchClient<{ success: boolean; data: User }>(`/users/${id}`, {
       method: "PUT",
       data,
@@ -86,7 +86,7 @@ export class UserService {
     return res.data;
   }
 
-  static async updateStatus(id: number, isActive: boolean): Promise<User> {
+  static async updateStatus(id: string | number, isActive: boolean): Promise<User> {
     const res = await fetchClient<{ success: boolean; data: User }>(`/users/${id}/status`, {
       method: "PATCH",
       data: { isActive },
@@ -95,3 +95,4 @@ export class UserService {
     return res.data;
   }
 }
+

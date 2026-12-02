@@ -34,10 +34,10 @@ export function InvoiceForm() {
 
   useEffect(() => {
     fetchClient<{ data: any[] }>("/customers?limit=100").then(res => {
-      if (res.data) setCustomers(res.data);
+      setCustomers(Array.isArray(res.data) ? res.data : (res as any).data?.data ?? []);
     });
     fetchClient<{ data: any[] }>("/offers").then(res => {
-      if (res.data) setOffers(res.data);
+      setOffers(Array.isArray(res.data) ? res.data : (res as any).data?.data ?? []);
     });
   }, []);
 
@@ -129,13 +129,13 @@ export function InvoiceForm() {
     setIsSubmitting(true);
     try {
       const payload = {
-        customerId: customerId !== "walkin" ? parseInt(customerId) : undefined,
+        customerId: customerId !== "walkin" ? customerId : undefined,
         locationId: activeBranch?.id ?? undefined,
         items: items.map(i => ({
-          productId: Number(i.productId),
+          productId: i.productId,
           quantity: i.quantity
         })),
-        offerId: offerId !== "none" ? parseInt(offerId) : undefined,
+        offerId: offerId !== "none" ? offerId : undefined,
         loyaltyPointsRedeemed: loyaltyPointsRedeemed > 0 ? loyaltyPointsRedeemed : undefined,
         payments: paymentAmount > 0 ? [{
           method: paymentMethod,

@@ -36,7 +36,7 @@ export default function InventoryOverviewPage() {
     let totalValueCents = 0;
 
     products.forEach(p => {
-      const currentStock = p.stock ?? (p as any).currentStock ?? 0;
+      const currentStock = p.stockQuantity ?? p.stock ?? (p as any).currentStock ?? 0;
       const { status } = calculateStockStatus(currentStock, p.minStockAlert);
       
       totalStockUnits += currentStock;
@@ -55,7 +55,7 @@ export default function InventoryOverviewPage() {
     };
   }, [products]);
 
-  const totalValueDisplay = `$${(totalValueCents / 100).toFixed(2)}`;
+  const totalValueDisplay = `₹${(totalValueCents / 100).toFixed(2)}`;
 
   if (productsError) {
     return (

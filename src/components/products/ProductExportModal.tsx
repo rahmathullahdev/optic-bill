@@ -17,7 +17,7 @@ interface ProductExportModalProps {
   isOpen: boolean;
   onClose: () => void;
   products: ApiProduct[]; // The full or filtered list
-  selectedIds: number[]; // For "selected" scope
+  selectedIds: string[]; // For "selected" scope
   totalCount: number; // For "all" scope info
 }
 
@@ -107,7 +107,7 @@ export function ProductExportModal({ isOpen, onClose, products, selectedIds, tot
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label>Export Scope</Label>
-              <Select value={scope} onValueChange={(v: any) => setScope(v)}>
+              <Select value={scope} onValueChange={(v) => { if (v) setScope(v as ExportScope); }}>
                 <SelectTrigger>
                   <SelectValue placeholder="Select scope" />
                 </SelectTrigger>
@@ -122,7 +122,7 @@ export function ProductExportModal({ isOpen, onClose, products, selectedIds, tot
             </div>
             <div className="space-y-2">
               <Label>Format</Label>
-              <Select value={format} onValueChange={(v: any) => setFormat(v)}>
+              <Select value={format} onValueChange={(v) => { if (v) setFormat(v as ExportFormat); }}>
                 <SelectTrigger>
                   <SelectValue placeholder="Select format" />
                 </SelectTrigger>

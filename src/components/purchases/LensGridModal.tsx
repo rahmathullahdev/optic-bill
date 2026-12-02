@@ -27,7 +27,7 @@ const CYL_STEPS = [
 ];
 
 interface LensGridModalProps {
-  purchaseId: number;
+  purchaseId: string | number;
   isOpen: boolean;
   onClose: () => void;
   onSuccess?: () => void;
@@ -35,17 +35,38 @@ interface LensGridModalProps {
 
 export function LensGridModal({ purchaseId, isOpen, onClose, onSuccess }: LensGridModalProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [selectedProductId, setSelectedProductId] = useState<number | null>(null);
-  const [locationId, setLocationId] = useState<number | null>(null);
+  const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
+  const [locationId, setLocationId] = useState<string | null>(null);
   const [defaultUnitCost, setDefaultUnitCost] = useState(0);
   const [gridQty, setGridQty] = useState<Record<string, number>>({});
   const [sphMin, setSphMin] = useState("-4.00");
   const [sphMax, setSphMax] = useState("+2.00");
 
   const { data: productsRes } = useFetch<{ success: boolean; data: any[] }>("/products?limit=200");
-  const products = (productsRes?.data || []).filter(
-    (p: any) => p.categoryName?.toLowerCase().includes("lens") || p.category?.name?.toLowerCase().includes("lens")
-  );
+  const { data: categoriesRes } = useFetch<{ success: boolean; data: any[] }>("/categories");
+  const categoryNameMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const c of categoriesRes?.data || []) {
+      map[String(c.id)] = String(c.name || "");
+    }
+    return map;
+  }, [categoriesRes?.data]);
+
+  const products = useMemo(() => {
+    return (productsRes?.data || []).filter((p: any) => {
+      const catName =
+        p.categoryName ||
+        p.category?.name ||
+        categoryNameMap[String(p.categoryId || "")] ||
+        "";
+      return (
+        p.productType === "LENS" ||
+        p.productType === "CONTACT_LENS" ||
+        catName.toLowerCase().includes("lens") ||
+        String(p.name || "").toLowerCase().includes("lens")
+      );
+    });
+  }, [productsRes?.data, categoryNameMap]);
 
   const { data: locationsRes } = useFetch<{ success: boolean; data: any[] }>("/locations");
   const locations = locationsRes?.data || [];
@@ -78,7 +99,7 @@ export function LensGridModal({ purchaseId, isOpen, onClose, onSuccess }: LensGr
 
     setIsSubmitting(true);
     try {
-      await fetchClient(`/purchases/${purchaseId}/lens-grid`, {
+      await fetchClient(`/purchases/${encodeURIComponent(String(purchaseId))}/lens-grid`, {
         method: "POST",
         data: { productId: selectedProductId, locationId, lensGrid },
       });
@@ -112,7 +133,7 @@ export function LensGridModal({ purchaseId, isOpen, onClose, onSuccess }: LensGr
               <Label className="text-xs">Lens Product *</Label>
               <select
                 value={selectedProductId || ""}
-                onChange={(e) => setSelectedProductId(e.target.value ? parseInt(e.target.value, 10) : null)}
+                onChange={(e) => setSelectedProductId(e.target.value || null)}
                 className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <option value="">— Select lens product —</option>
@@ -126,7 +147,7 @@ export function LensGridModal({ purchaseId, isOpen, onClose, onSuccess }: LensGr
               <Label className="text-xs">Receiving Location *</Label>
               <select
                 value={locationId || ""}
-                onChange={(e) => setLocationId(e.target.value ? parseInt(e.target.value, 10) : null)}
+                onChange={(e) => setLocationId(e.target.value || null)}
                 className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <option value="">— Select location —</option>

@@ -31,7 +31,7 @@ export default function OrdersListingPage() {
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
 
   // Selection
-  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   // Pagination
   const [currentPage, setCurrentPage] = useState(1);
@@ -68,7 +68,7 @@ export default function OrdersListingPage() {
   }, [currentPage, pageSize, searchQuery, statusFilter, paymentStatusFilter, deliveryStatusFilter, sortBy, sortDirection]);
 
   // Bulk Actions
-  const handleSelectToggle = (id: number) => {
+  const handleSelectToggle = (id: string) => {
     setSelectedIds(prev => 
       prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
     );
@@ -107,7 +107,7 @@ export default function OrdersListingPage() {
     }
   };
 
-  const handleDeleteSingle = async (id: number) => {
+  const handleDeleteSingle = async (id: string) => {
     if (!confirm("Are you sure you want to cancel/delete this order?")) return;
     try {
       await OrderService.voidOrder(id);
@@ -206,10 +206,10 @@ export default function OrdersListingPage() {
                 sortDirection={sortDirection}
                 onSort={handleSort}
               />
-              {orders.length > 0 && (
+              {totalItems > 0 && (
                 <StockPagination 
-                  currentPage={currentPage}
-                  totalPages={totalPages}
+                  currentPage={Math.min(currentPage, Math.max(1, totalPages))}
+                  totalPages={Math.max(1, totalPages)}
                   pageSize={pageSize}
                   totalItems={totalItems}
                   onPageChange={setCurrentPage}
@@ -223,3 +223,4 @@ export default function OrdersListingPage() {
     </PageContainer>
   );
 }
+

@@ -34,7 +34,7 @@ export default function PrescriptionDetailPage({ params }: { params: Promise<{ i
         setPrescription(data);
         
         if (data && data.customerId) {
-          const cust = await CustomerService.getCustomerById(Number(data.customerId));
+          const cust = await CustomerService.getCustomerById(data.customerId);
           setCustomer(cust);
           
           const history = await PrescriptionService.getPrescriptionsByCustomerId(data.customerId);
@@ -142,3 +142,4 @@ export default function PrescriptionDetailPage({ params }: { params: Promise<{ i
     </PageContainer>
   );
 }
+

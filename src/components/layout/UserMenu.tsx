@@ -1,37 +1,29 @@
-"use client";
+﻿"use client";
 
+import Link from "next/link";
 import { useAuth } from "@/lib/auth-context";
 import { LogOut, User as UserIcon } from "lucide-react";
-import { 
-  DropdownMenu, 
-  DropdownMenuContent, 
+import {
+  DropdownMenu,
+  DropdownMenuContent,
   DropdownMenuGroup,
-  DropdownMenuItem, 
-  DropdownMenuLabel, 
-  DropdownMenuSeparator, 
-  DropdownMenuTrigger 
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger
 } from "@/components/ui/dropdown-menu";
 import { Badge } from "@/components/ui/badge";
 
 export function UserMenu() {
   const { user, logout } = useAuth();
-
   if (!user) return null;
 
   const displayName = (user as any).name || (user as any).fullName || user.email || "Admin";
-  const initials = displayName
-    .split(" ")
-    .filter(Boolean)
-    .map((n: string) => n[0])
-    .join("")
-    .toUpperCase();
+  const initials = displayName.split(" ").filter(Boolean).map((n: string) => n[0]).join("").toUpperCase();
 
   return (
     <div className="flex items-center space-x-4">
-      <Badge variant="secondary" className="hidden sm:inline-flex">
-        {user.role}
-      </Badge>
-      
+      <Badge variant="secondary" className="hidden sm:inline-flex">{user.role}</Badge>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center text-sm font-medium text-primary hover:bg-primary/20 transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2">
@@ -47,9 +39,8 @@ export function UserMenu() {
               </div>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
-            <DropdownMenuItem className="cursor-pointer">
-              <UserIcon className="mr-2 h-4 w-4" />
-              <span>Profile Settings</span>
+            <DropdownMenuItem className="cursor-pointer" asChild>
+              <Link href="/settings"><UserIcon className="mr-2 h-4 w-4" /><span>Profile Settings</span></Link>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" className="cursor-pointer" onClick={logout}>

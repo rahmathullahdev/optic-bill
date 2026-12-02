@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Search, Download, ChevronDown, ChevronRight, CheckCircle2, XCircle } from "lucide-react";
 import { format } from "date-fns";
+import { StockPagination } from "@/components/inventory/StockPagination";
 
 export interface AuditLog {
   id: string;
@@ -32,11 +33,25 @@ interface AuditLogsTableProps {
   logs: AuditLog[];
   total: number;
   loading: boolean;
+  currentPage: number;
+  pageSize: number;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (size: number) => void;
   onFilterChange: (filters: any) => void;
   onExport: () => void;
 }
 
-export function AuditLogsTable({ logs, total, loading, onFilterChange, onExport }: AuditLogsTableProps) {
+export function AuditLogsTable({
+  logs,
+  total,
+  loading,
+  currentPage,
+  pageSize,
+  onPageChange,
+  onPageSizeChange,
+  onFilterChange,
+  onExport,
+}: AuditLogsTableProps) {
   const [expandedRow, setExpandedRow] = useState<string | null>(null);
   const [filters, setFilters] = useState({
     module: 'ALL',
@@ -202,9 +217,14 @@ export function AuditLogsTable({ logs, total, loading, onFilterChange, onExport 
         </Table>
       </div>
       
-      <div className="text-sm text-muted-foreground text-right">
-        Showing {logs.length} of {total} events
-      </div>
+      <StockPagination
+        currentPage={currentPage}
+        totalPages={Math.max(1, Math.ceil(total / pageSize))}
+        pageSize={pageSize}
+        totalItems={total}
+        onPageChange={onPageChange}
+        onPageSizeChange={onPageSizeChange}
+      />
     </div>
   );
 }

@@ -9,6 +9,7 @@ import { ExportHistoryTable, ExportRecord } from "@/components/reports/export/Ex
 import { DateRange } from "react-day-picker";
 import { toast } from "sonner";
 import { format } from "date-fns";
+import { ExportService } from "@/services/export.service";
 
 
 export default function UnifiedExportCenterPage() {
@@ -50,28 +51,37 @@ export default function UnifiedExportCenterPage() {
     return `${format(dateRange.from, "MMM d, yyyy")} - ${format(dateRange.to, "MMM d, yyyy")}`;
   };
 
+  const runRealExport = async (type: ReportType) => {
+    const start = dateRange?.from ? dateRange.from.toISOString().split("T")[0] : undefined;
+    const end = dateRange?.to ? dateRange.to.toISOString().split("T")[0] : undefined;
+    if (type === "sales") await ExportService.exportSalesCsv(start, end);
+    else if (type === "inventory") await ExportService.exportInventoryCsv();
+    else if (type === "customers") await ExportService.exportCustomersCsv(start, end);
+    else await ExportService.exportPaymentsCsv(start, end);
+  };
+
   const handleDownloadNow = async () => {
     setIsLoading(true);
-    
-    // Simulate API delay
-    await new Promise(resolve => setTimeout(resolve, 1500));
-    
-    const newRecord: ExportRecord = {
-      id: crypto.randomUUID(),
-      type: generateReportName(selectedReport),
-      format: formatSelection,
-      dateRange: getFormatDateRange(),
-      createdAt: new Date().toISOString(),
-      status: "completed",
-      size: formatSelection === "csv" ? "14.2 KB" : "1.4 MB"
-    };
-    
-    saveHistory([newRecord, ...history]);
-    setIsLoading(false);
-    toast.success(`Successfully generated ${formatSelection.toUpperCase()} report.`);
-    
-    // In a real app, we would trigger file download here
-    console.log("Mock triggering download of file...");
+    try {
+      await runRealExport(selectedReport);
+
+      const newRecord: ExportRecord = {
+        id: crypto.randomUUID(),
+        type: generateReportName(selectedReport),
+        format: formatSelection,
+        dateRange: getFormatDateRange(),
+        createdAt: new Date().toISOString(),
+        status: "completed",
+        size: "CSV"
+      };
+
+      saveHistory([newRecord, ...history]);
+      toast.success(`Downloaded ${generateReportName(selectedReport)}.`);
+    } catch {
+      toast.error("Failed to download report.");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleQueueExport = async () => {
@@ -123,10 +133,21 @@ export default function UnifiedExportCenterPage() {
     toast.success("Report removed from history.");
   };
 
-  const handleReDownload = (id: string) => {
+  const handleReDownload = async (id: string) => {
     const record = history.find(r => r.id === id);
-    if (record) {
-      toast.success(`Downloading ${record.type} (${record.format.toUpperCase()})...`);
+    if (!record) return;
+    const type: ReportType = record.type.includes("Sales")
+      ? "sales"
+      : record.type.includes("Inventory")
+        ? "inventory"
+        : record.type.includes("Customer")
+          ? "customers"
+          : "financial";
+    try {
+      await runRealExport(type);
+      toast.success(`Downloaded ${record.type}`);
+    } catch {
+      toast.error("Failed to download report");
     }
   };
 

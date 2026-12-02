@@ -1,43 +1,44 @@
-import { fetchClient } from "@/lib/api-client";
+﻿import { fetchClient } from "@/lib/api-client";
 
 export interface ApiProduct {
-  id: number;
-  categoryId: number;
+  id: string;
+  categoryId: string;
   sku: string;
   barcode: string;
   name: string;
   description: string;
   costPrice: number;
-  mrp?: number; // MRP / retail price (optional)
+  mrp?: number;
   sellingPrice: number;
   gstPercent: number;
   minStockAlert: number;
   stock?: number;
+  stockQuantity?: number;
   isActive: boolean;
-  productType?: string; // FRAME | LENS | CONTACT_LENS | SUNGLASSES | SOLUTION | OTHER
+  productType?: string;
   attributes: Record<string, any>;
   createdAt: string;
   updatedAt: string;
 }
 
 export interface GetProductsParams {
-  categoryId?: number;
+  categoryId?: string | number;
   search?: string;
 }
 
 export const ProductService = {
   getProducts: async (params?: GetProductsParams): Promise<ApiProduct[]> => {
     const query = new URLSearchParams();
-    if (params?.categoryId) query.append("categoryId", params.categoryId.toString());
+    if (params?.categoryId) query.append("categoryId", String(params.categoryId));
     if (params?.search) query.append("search", params.search);
-
     const queryString = query.toString();
     const endpoint = queryString ? `/products?${queryString}` : "/products";
-    
     const response = await fetchClient<{ success: boolean, data: any[] }>(endpoint);
-    return (response.data || []).map((p: any) => ({
+    const rows = Array.isArray(response.data) ? response.data : ((response as any).data?.data ?? []);
+    return rows.map((p: any) => ({
       ...p,
-      id: p.id,
+      id: String(p.id ?? p._id ?? ""),
+      categoryId: String(p.categoryId ?? ""),
       stock: Number(p.stock ?? p.stockQuantity ?? 0),
       stockQuantity: Number(p.stockQuantity ?? p.stock ?? 0),
       sellingPrice: Number(p.sellingPrice ?? 0),
@@ -45,28 +46,23 @@ export const ProductService = {
     }));
   },
 
-  getProductById: async (id: number): Promise<ApiProduct> => {
-    const response = await fetchClient<{ success: boolean, data: ApiProduct }>(`/products/${id}`);
-    return response.data;
+  getProductById: async (id: string | number): Promise<ApiProduct> => {
+    const response = await fetchClient<{ success: boolean, data: any }>(`/products/${encodeURIComponent(String(id))}`);
+    const p: any = (response as any).data ?? response;
+    return { ...p, id: String(p.id ?? p._id ?? id), categoryId: String(p.categoryId ?? ""), stock: Number(p.stock ?? p.stockQuantity ?? 0), stockQuantity: Number(p.stockQuantity ?? p.stock ?? 0) };
   },
 
   createProduct: async (data: Partial<ApiProduct>): Promise<ApiProduct> => {
-    const response = await fetchClient<{ success: boolean, data: ApiProduct }>("/products", {
-      method: "POST",
-      data,
-    });
+    const response = await fetchClient<{ success: boolean, data: ApiProduct }>("/products", { method: "POST", data });
     return response.data;
   },
 
-  updateProduct: async (id: number, data: Partial<ApiProduct>): Promise<ApiProduct> => {
-    const response = await fetchClient<{ success: boolean, data: ApiProduct }>(`/products/${id}`, {
-      method: "PUT",
-      data,
-    });
+  updateProduct: async (id: string | number, data: Partial<ApiProduct>): Promise<ApiProduct> => {
+    const response = await fetchClient<{ success: boolean, data: ApiProduct }>(`/products/${encodeURIComponent(String(id))}`, { method: "PUT", data });
     return response.data;
   },
 
-  deleteProduct: async (id: number): Promise<void> => {
-    await fetchClient(`/products/${id}`, { method: "DELETE" });
+  deleteProduct: async (id: string | number): Promise<void> => {
+    await fetchClient(`/products/${encodeURIComponent(String(id))}`, { method: "DELETE" });
   }
 };

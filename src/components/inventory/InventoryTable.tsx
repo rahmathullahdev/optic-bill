@@ -11,6 +11,7 @@ import { TransactionTypeBadge } from "./TransactionTypeBadge";
 import { InventoryFilters } from "./InventoryFilters";
 import { useRouter } from "next/navigation";
 import { handleRowClick } from "@/lib/table-utils";
+import { DataTablePagination } from "@/components/tables/DataTablePagination";
 
 type InventoryRow = any;
 interface InventoryTableProps { data: InventoryRow[]; }
@@ -90,29 +91,7 @@ export function InventoryTable({ data }: InventoryTableProps) {
         </Table>
       </div>
 
-      <div className="flex items-center justify-between">
-        <div className="text-sm text-muted-foreground">
-          Showing {table.getRowModel().rows.length} of {table.getFilteredRowModel().rows.length} transactions
-        </div>
-        <div className="flex items-center space-x-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => table.previousPage()}
-            disabled={!table.getCanPreviousPage()}
-          >
-            Previous
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => table.nextPage()}
-            disabled={!table.getCanNextPage()}
-          >
-            Next
-          </Button>
-        </div>
-      </div>
+      <DataTablePagination table={table} />
     </div>
   );
 }

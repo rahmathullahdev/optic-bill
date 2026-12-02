@@ -24,7 +24,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
   const { id } = use(params);
   const printRef = useRef<HTMLDivElement>(null);
 
-  const { data: response, isLoading, error } = useFetch<{ success: boolean, data: ApiInvoiceDetail }>(
+  const { data: response, isLoading, error, refetch } = useFetch<{ success: boolean, data: ApiInvoiceDetail }>(
     id && id !== "undefined" ? `/invoices/${id}` : "",
     { enabled: !!(id && id !== "undefined") }
   );
@@ -119,7 +119,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
     <>
       <div className="print:hidden">
         <PageContainer title="Invoice Details" description="View complete invoice details and history.">
-          <InvoiceHeader invoice={invoice} />
+          <InvoiceHeader invoice={invoice} onVoided={refetch} />
 
           <Tabs defaultValue="items" className="space-y-6">
             <TabsList>
@@ -149,8 +149,8 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
                             <div className="text-xs text-muted-foreground">{item.sku}</div>
                           </TableCell>
                           <TableCell className="text-right">{item.quantity}</TableCell>
-                          <TableCell className="text-right">${item.unitPrice.toFixed(2)}</TableCell>
-                          <TableCell className="text-right font-medium">${item.total.toFixed(2)}</TableCell>
+                          <TableCell className="text-right">₹{(item.unitPrice / 100).toFixed(2)}</TableCell>
+                          <TableCell className="text-right font-medium">₹{(item.total / 100).toFixed(2)}</TableCell>
                         </TableRow>
                       ))}
                     </TableBody>
@@ -187,7 +187,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
                           <TableCell>{payment.method}</TableCell>
                           <TableCell>{payment.referenceNumber || "—"}</TableCell>
                           <TableCell className="text-right font-medium text-primary">
-                            ${payment.amount.toFixed(2)}
+                            ₹{(payment.amount / 100).toFixed(2)}
                           </TableCell>
                         </TableRow>
                       ))

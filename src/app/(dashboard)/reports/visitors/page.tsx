@@ -57,11 +57,12 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { StockPagination } from "@/components/inventory/StockPagination";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 interface VisitorLog {
-  id: number;
+  id: string;
   logDate: string;
   count: number;
   notes: string | null;
@@ -178,8 +179,10 @@ export default function VisitorsLogPage() {
   const [isEditing, setIsEditing] = useState(false);
 
   // Delete dialog
-  const [deleteId, setDeleteId] = useState<number | null>(null);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [entriesPage, setEntriesPage] = useState(1);
+  const [entriesPageSize, setEntriesPageSize] = useState(10);
 
   const fetchLogs = useCallback(async () => {
     try {
@@ -471,7 +474,7 @@ export default function VisitorsLogPage() {
         <Card className="lg:col-span-2">
           <CardHeader className="pb-3">
             <CardTitle className="text-base">Recent Entries</CardTitle>
-            <CardDescription className="text-xs">Last 30 entries — click the pencil to edit</CardDescription>
+            <CardDescription className="text-xs">Showing {logs.length} recorded entr{logs.length === 1 ? "y" : "ies"} — click the pencil to edit</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="space-y-1.5">
@@ -481,7 +484,7 @@ export default function VisitorsLogPage() {
                   No entries yet. Log your first day above.
                 </div>
               ) : (
-                logs.slice(0, 30).map((log) => {
+                logs.slice((Math.min(entriesPage, Math.max(1, Math.ceil(logs.length / entriesPageSize))) - 1) * entriesPageSize, Math.min(entriesPage, Math.max(1, Math.ceil(logs.length / entriesPageSize))) * entriesPageSize).map((log) => {
                   const isToday = log.logDate.startsWith(todayStr);
                   const aboveAvg = monthAvg > 0 && log.count > monthAvg;
                   const isAuto = log.notes?.startsWith("Auto:");
@@ -553,6 +556,18 @@ export default function VisitorsLogPage() {
                 })
               )}
             </div>
+            {logs.length > entriesPageSize && (
+              <div className="mt-4">
+                <StockPagination
+                  currentPage={Math.min(entriesPage, Math.max(1, Math.ceil(logs.length / entriesPageSize)))}
+                  totalPages={Math.max(1, Math.ceil(logs.length / entriesPageSize))}
+                  pageSize={entriesPageSize}
+                  totalItems={logs.length}
+                  onPageChange={setEntriesPage}
+                  onPageSizeChange={(size) => { setEntriesPageSize(size); setEntriesPage(1); }}
+                />
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>

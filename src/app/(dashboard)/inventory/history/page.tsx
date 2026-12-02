@@ -8,6 +8,7 @@ import { HistoryFilters } from "@/components/inventory/HistoryFilters";
 import { StockPagination } from "@/components/inventory/StockPagination";
 import { InventoryService, InventoryLedgerRecord } from "@/services/inventory.service";
 import { toast } from "sonner";
+import { exportToCSV } from "@/lib/export";
 import { Button } from "@/components/ui/button";
 import { Download } from "lucide-react";
 
@@ -70,10 +71,31 @@ export default function StockHistoryPage() {
   const updateTypeFilter = (val: string) => { setTypeFilter(val); setCurrentPage(1); };
 
   const handleExport = () => {
-    toast.info("Exporting history report...");
-    setTimeout(() => {
-      toast.success("History exported successfully!");
-    }, 1500);
+    if (movements.length === 0) {
+      toast.info("No movement records to export.");
+      return;
+    }
+    const rows = movements.map(m => ({
+      date: new Date(m.createdAt).toLocaleString(),
+      product: m.product?.name || m.productId,
+      sku: m.product?.sku || "",
+      movementType: m.movementType,
+      quantityChange: m.quantityChange,
+      notes: m.notes || "",
+    }));
+    exportToCSV(
+      rows,
+      [
+        { header: "Date", key: "date" },
+        { header: "Product", key: "product" },
+        { header: "SKU", key: "sku" },
+        { header: "Movement Type", key: "movementType" },
+        { header: "Quantity", key: "quantityChange" },
+        { header: "Notes", key: "notes" },
+      ],
+      `stock_history_${new Date().toISOString().split("T")[0]}`
+    );
+    toast.success("History exported successfully!");
   };
 
   return (

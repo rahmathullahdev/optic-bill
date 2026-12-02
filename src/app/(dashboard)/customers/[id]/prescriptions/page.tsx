@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState, use } from "react";
 import { PageContainer } from "@/components/layout/PageContainer";
@@ -28,7 +28,7 @@ export default function CustomerPrescriptionsHistoryPage({ params }: { params: P
 
     async function loadData() {
       try {
-        const cust = await CustomerService.getCustomerById(Number(resolvedParams.id));
+        const cust = await CustomerService.getCustomerById(resolvedParams.id);
         setCustomer(cust);
         
         const history = await PrescriptionService.getPrescriptionsByCustomerId(resolvedParams.id);
@@ -79,3 +79,4 @@ export default function CustomerPrescriptionsHistoryPage({ params }: { params: P
     </PageContainer>
   );
 }
+

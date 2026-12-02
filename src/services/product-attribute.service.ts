@@ -3,15 +3,15 @@ import { fetchClient } from "@/lib/api-client";
 export type AttributeInputType = "SELECT" | "TEXT" | "NUMBER" | "BOOLEAN";
 
 export interface ApiAttributeOption {
-  id: number;
-  attributeDefinitionId: number;
+  id: string | number;
+  attributeDefinitionId: string | number;
   value: string;
   isActive: boolean;
 }
 
 export interface ApiAttributeDefinition {
-  id: number;
-  categoryId: number;
+  id: string | number;
+  categoryId: string | number;
   name: string;   // camelCase internal key, e.g. "frameColor"
   label: string;  // User-facing label, e.g. "Frame Color"
   inputType: AttributeInputType;
@@ -22,7 +22,7 @@ export interface ApiAttributeDefinition {
 
 export const ProductAttributeService = {
   /** Get all attribute definitions (with their options) for a given category */
-  getAttributesByCategory: async (categoryId: number): Promise<ApiAttributeDefinition[]> => {
+  getAttributesByCategory: async (categoryId: string | number): Promise<ApiAttributeDefinition[]> => {
     const response = await fetchClient<{ success: boolean; data: ApiAttributeDefinition[] }>(
       `/product-attributes/categories/${categoryId}/attributes`
     );
@@ -31,7 +31,7 @@ export const ProductAttributeService = {
 
   /** Create a new attribute definition for a category */
   createAttributeDefinition: async (data: {
-    categoryId: number;
+    categoryId: string | number;
     name: string;
     label: string;
     inputType: AttributeInputType;
@@ -47,7 +47,7 @@ export const ProductAttributeService = {
 
   /** Add a new option value to a SELECT-type attribute */
   createAttributeOption: async (
-    attributeDefinitionId: number,
+    attributeDefinitionId: string | number,
     value: string
   ): Promise<ApiAttributeOption> => {
     const response = await fetchClient<{ success: boolean; data: ApiAttributeOption }>(
@@ -58,12 +58,12 @@ export const ProductAttributeService = {
   },
 
   /** Delete an attribute definition and all its options */
-  deleteAttributeDefinition: async (id: number): Promise<void> => {
+  deleteAttributeDefinition: async (id: string | number): Promise<void> => {
     await fetchClient(`/product-attributes/attributes/${id}`, { method: "DELETE" });
   },
 
   /** Delete a specific attribute option */
-  deleteAttributeOption: async (optionId: number): Promise<void> => {
+  deleteAttributeOption: async (optionId: string | number): Promise<void> => {
     await fetchClient(`/product-attributes/options/${optionId}`, { method: "DELETE" });
   },
 };

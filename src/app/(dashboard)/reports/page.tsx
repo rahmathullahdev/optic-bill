@@ -1,9 +1,14 @@
+"use client";
+
+import { useState } from "react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { ProductHeader } from "@/components/products/ProductHeader";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Download } from "lucide-react";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
+import { ExportService } from "@/services/export.service";
+import { toast } from "sonner";
 
 import { SalesTab } from "@/components/reports/tabs/SalesTab";
 import { InventoryTab } from "@/components/reports/tabs/InventoryTab";
@@ -12,13 +17,31 @@ import { CustomersTab } from "@/components/reports/tabs/CustomersTab";
 import { CategoriesTab } from "@/components/reports/tabs/CategoriesTab";
 
 export default function ReportsDashboardPage() {
+  const [exporting, setExporting] = useState(false);
+
+  const handleExportAll = async () => {
+    setExporting(true);
+    try {
+      await Promise.all([
+        ExportService.exportSalesCsv(),
+        ExportService.exportInventoryCsv(),
+        ExportService.exportCustomersCsv(),
+      ]);
+      toast.success("Exported Sales, Inventory, and Customer reports.");
+    } catch {
+      toast.error("Failed to export one or more reports.");
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <ProtectedRoute allowedRoles={["ADMIN", "OPTOMETRIST"]}>
       <PageContainer title="Reports & Analytics" description="View business performance and generate reports.">
         <ProductHeader title="Analytics Dashboard">
-          <Button variant="outline">
+          <Button variant="outline" onClick={handleExportAll} disabled={exporting}>
             <Download className="mr-2 h-4 w-4" />
-            Export All
+            {exporting ? "Exporting..." : "Export All"}
           </Button>
         </ProductHeader>
 

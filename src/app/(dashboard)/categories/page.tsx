@@ -9,18 +9,20 @@ import { Plus } from "lucide-react";
 import Link from "next/link";
 import { useFetch } from "@/hooks/useApi";
 import { CategoryService, ApiCategory } from "@/services/category.service";
+import { toast } from "sonner";
 
 export default function CategoriesPage() {
   const { data: response, isLoading, refetch } = useFetch<{ success: boolean, data: ApiCategory[] }>("/categories");
   const categories = response?.data || [];
 
-  const handleDelete = async (id: number) => {
+  const handleDelete = async (id: string) => {
     try {
       await CategoryService.deleteCategory(id);
+      toast.success("Category deleted");
       refetch();
     } catch (error) {
       console.error("Failed to delete category", error);
-      alert("Failed to delete category. It may be in use.");
+      toast.error("Failed to delete category. It may be in use.");
     }
   };
 

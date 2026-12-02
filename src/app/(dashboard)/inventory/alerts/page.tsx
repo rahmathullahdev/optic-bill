@@ -14,6 +14,7 @@ import { calculateAlertSeverity, AlertSeverity } from "@/lib/alerts";
 import { useFetch } from "@/hooks/useApi";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AlertTriangle, AlertOctagon, AlertCircle, BellRing, Box } from "lucide-react";
+import { StockPagination } from "@/components/inventory/StockPagination";
 import { toast } from "sonner";
 
 export default function LowStockAlertsPage() {
@@ -27,7 +28,9 @@ export default function LowStockAlertsPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [severityFilter, setSeverityFilter] = useState("all");
-  const [reviewedProductIds, setReviewedProductIds] = useState<Set<number>>(new Set());
+  const [reviewedProductIds, setReviewedProductIds] = useState<Set<string>>(new Set());
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
 
   // Quick Edit State
   const [stockUpdateProduct, setStockUpdateProduct] = useState<ApiProduct | null>(null);
@@ -35,7 +38,7 @@ export default function LowStockAlertsPage() {
   // Filter to only items that trigger an alert
   const alertProducts = useMemo(() => {
     return products.map(product => {
-      const stock = (product as any).stock ?? 0;
+      const stock = Number((product as any).stockQuantity ?? (product as any).stock ?? 0);
       const { severity, isAlert } = calculateAlertSeverity(stock, product.minStockAlert);
       return { ...product, currentStock: stock, severity, isAlert };
     }).filter(p => p.isAlert && !reviewedProductIds.has(p.id));
@@ -67,7 +70,7 @@ export default function LowStockAlertsPage() {
     }
 
     if (categoryFilter !== "all") {
-      result = result.filter(p => p.categoryId.toString() === categoryFilter);
+      result = result.filter(p => p.categoryId?.toString() === categoryFilter);
     }
 
     if (severityFilter !== "all") {
@@ -80,6 +83,10 @@ export default function LowStockAlertsPage() {
       return sevMap[b.severity] - sevMap[a.severity];
     });
   }, [alertProducts, searchQuery, categoryFilter, severityFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(displayedAlerts.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedAlerts = displayedAlerts.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   const handleMarkReviewed = (product: ApiProduct) => {
     setReviewedProductIds(prev => {
@@ -132,11 +139,11 @@ export default function LowStockAlertsPage() {
       <div className="bg-card border border-border rounded-lg shadow-sm p-6">
         <InventoryAlertFilters 
           searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
+          onSearchChange={(val) => { setSearchQuery(val); setCurrentPage(1); }}
           categoryFilter={categoryFilter}
-          onCategoryFilterChange={setCategoryFilter}
+          onCategoryFilterChange={(val) => { setCategoryFilter(val); setCurrentPage(1); }}
           severityFilter={severityFilter}
-          onSeverityFilterChange={setSeverityFilter}
+          onSeverityFilterChange={(val) => { setSeverityFilter(val); setCurrentPage(1); }}
           categories={categories}
         />
 
@@ -199,7 +206,7 @@ export default function LowStockAlertsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {displayedAlerts.map((product) => {
+                {paginatedAlerts.map((product) => {
                   const category = categories.find(c => c.id === product.categoryId);
                   
                   return (
@@ -240,6 +247,14 @@ export default function LowStockAlertsPage() {
                 })}
               </TableBody>
             </Table>
+            <StockPagination
+              currentPage={safePage}
+              totalPages={totalPages}
+              pageSize={pageSize}
+              totalItems={displayedAlerts.length}
+              onPageChange={setCurrentPage}
+              onPageSizeChange={(size) => { setPageSize(size); setCurrentPage(1); }}
+            />
           </div>
         )}
       </div>
@@ -258,3 +273,4 @@ export default function LowStockAlertsPage() {
     </PageContainer>
   );
 }
+

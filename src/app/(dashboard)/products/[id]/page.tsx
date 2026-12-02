@@ -26,12 +26,12 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
   const resolvedParams = use(params);
   const router = useRouter();
   
-  const isValidId = resolvedParams.id && resolvedParams.id !== "undefined";
-  const productId = isValidId ? parseInt(resolvedParams.id, 10) : NaN;
+  const isValidId = Boolean(resolvedParams.id) && resolvedParams.id !== "undefined";
+  const productId = resolvedParams.id;
   
   const { data: response, isLoading, error, refetch } = useFetch<{ success: boolean, data: ApiProduct }>(
-    isValidId && !isNaN(productId) ? `/products/${productId}` : "",
-    { enabled: !!(isValidId && !isNaN(productId)) }
+    isValidId ? `/products/${encodeURIComponent(productId)}` : "",
+    { enabled: isValidId }
   );
   const [categories, setCategories] = useState<ApiCategory[]>([]);
   const [customFields, setCustomFields] = useState<CustomField[]>([]);

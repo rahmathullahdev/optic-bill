@@ -31,7 +31,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { InvoiceUrlState } from "@/hooks/useInvoiceUrlState";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { fetchClient } from "@/lib/api-client";
 import { handleRowClick } from "@/lib/table-utils";
+import { StockPagination } from "@/components/inventory/StockPagination";
+import { toast } from "sonner";
 
 interface InvoiceTableProps {
   data: ApiInvoice[];
@@ -39,10 +43,24 @@ interface InvoiceTableProps {
   totalItems: number;
   state: InvoiceUrlState;
   updateState: (updates: Partial<InvoiceUrlState>) => void;
+  onVoided?: () => void;
 }
 
-export function InvoiceTable({ data, isLoading, totalItems, state, updateState }: InvoiceTableProps) {
+export function InvoiceTable({ data, isLoading, totalItems, state, updateState, onVoided }: InvoiceTableProps) {
   const router = useRouter();
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const cancelInvoice = async (id: string) => {
+    if (!window.confirm("Cancel this invoice? This will reverse stock where applicable.")) return;
+    setCancellingId(id);
+    try {
+      await fetchClient(`/invoices/${encodeURIComponent(id)}/void`, { method: "POST", data: { reason: "Cancelled from invoice list" } });
+      toast.success("Invoice cancelled");
+      onVoided?.();
+      router.refresh();
+    } catch (error: any) {
+      toast.error(error.message || "Failed to cancel invoice");
+    } finally { setCancellingId(null); }
+  };
   
   const handleSort = (field: string) => {
     const currentField = state.sort.split("-")[0];
@@ -108,7 +126,7 @@ export function InvoiceTable({ data, isLoading, totalItems, state, updateState }
         const amount = Number(row.getValue("grandTotal")) / 100;
         const formatted = new Intl.NumberFormat("en-US", {
           style: "currency",
-          currency: "USD",
+          currency: "INR",
         }).format(amount);
         return <div className="font-medium">{formatted}</div>;
       },
@@ -144,16 +162,16 @@ export function InvoiceTable({ data, isLoading, totalItems, state, updateState }
                     View details
                   </Link>
                 </DropdownMenuItem>
-                <DropdownMenuItem>
+                <DropdownMenuItem onClick={() => window.open(`/invoices/${encodeURIComponent(invoice.id)}`, "_blank")}>
                   <Printer className="mr-2 h-4 w-4" />
                   Print
                 </DropdownMenuItem>
-                {invoice.status !== "CANCELLED" && (
+                {invoice.status !== "CANCELLED" && invoice.status !== "VOID" && (
                   <>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem variant="destructive">
+                    <DropdownMenuItem variant="destructive" disabled={cancellingId === invoice.id} onClick={() => cancelInvoice(invoice.id)}>
                       <XCircle className="mr-2 h-4 w-4" />
-                      Cancel Invoice
+                      {cancellingId === invoice.id ? "Cancelling..." : "Cancel Invoice"}
                     </DropdownMenuItem>
                   </>
                 )}
@@ -172,9 +190,8 @@ export function InvoiceTable({ data, isLoading, totalItems, state, updateState }
     // Pagination and sorting are handled server-side now
   });
 
-  const totalPages = Math.ceil(totalItems / state.size);
-  const isFirstPage = state.page === 0;
-  const isLastPage = state.page >= totalPages - 1;
+  const totalPages = Math.max(1, Math.ceil(totalItems / state.size));
+  const currentPage = Math.min(state.page + 1, totalPages);
 
   return (
     <div className="space-y-4">
@@ -226,29 +243,15 @@ export function InvoiceTable({ data, isLoading, totalItems, state, updateState }
         </Table>
       </div>
 
-      <div className="flex items-center justify-between">
-        <div className="text-sm text-muted-foreground">
-          Showing {data.length > 0 ? state.page * state.size + 1 : 0} to {Math.min((state.page + 1) * state.size, totalItems)} of {totalItems} invoices
-        </div>
-        <div className="flex items-center space-x-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => updateState({ page: state.page - 1 })}
-            disabled={isFirstPage || isLoading}
-          >
-            Previous
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => updateState({ page: state.page + 1 })}
-            disabled={isLastPage || isLoading}
-          >
-            Next
-          </Button>
-        </div>
-      </div>
+      <StockPagination
+        currentPage={currentPage}
+        totalPages={totalPages}
+        pageSize={state.size}
+        totalItems={totalItems}
+        onPageChange={(page) => updateState({ page: Math.max(0, page - 1) })}
+        onPageSizeChange={(size) => updateState({ size, page: 0 })}
+      />
     </div>
   );
 }
+

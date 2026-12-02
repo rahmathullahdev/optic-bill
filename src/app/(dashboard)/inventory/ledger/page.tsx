@@ -18,7 +18,7 @@ export default function InventoryLedgerPage() {
     async function fetchLedger() {
       try {
         setLoading(true);
-        const res = await InventoryService.getHistory({ limit: 100 });
+        const res = await InventoryService.getHistory({ limit: 1000 });
         setData(res.records);
       } catch (error) {
         console.error(error);
@@ -37,7 +37,7 @@ export default function InventoryLedgerPage() {
           <Link href="/inventory">Back to Overview</Link>
         </Button>
         <Button asChild>
-          <Link href="/inventory/adjustments/new">New Adjustment</Link>
+          <Link href="/inventory/stock">New Adjustment</Link>
         </Button>
       </ProductHeader>
       
@@ -51,3 +51,4 @@ export default function InventoryLedgerPage() {
     </PageContainer>
   );
 }
+

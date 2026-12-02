@@ -8,9 +8,10 @@ import { Loader2, Users, Trophy, Handshake, ArrowRight, Gift } from "lucide-reac
 import { toast } from "sonner";
 import { format } from "date-fns";
 import Link from "next/link";
+import { StockPagination } from "@/components/inventory/StockPagination";
 
 interface Referrer {
-  id: number;
+  id: string;
   fullName: string;
   phone: string;
   email: string | null;
@@ -22,10 +23,12 @@ interface Referrer {
 export default function ReferralsPage() {
   const [referrers, setReferrers] = useState<Referrer[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   const fetchReferrers = async () => {
     try {
-      const res = await fetchClient<{ success: boolean; data: Referrer[] }>("/customers/reports/referrals?limit=50");
+      const res = await fetchClient<{ success: boolean; data: Referrer[] }>("/customers/reports/referrals?limit=100");
       setReferrers(res.data || []);
     } catch (error) {
       toast.error("Failed to load referral network");
@@ -48,6 +51,9 @@ export default function ReferralsPage() {
   }
 
   const totalReferrals = referrers.reduce((acc, r) => acc + r.referralCount, 0);
+  const totalPages = Math.max(1, Math.ceil(referrers.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedReferrers = referrers.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">
@@ -81,16 +87,18 @@ export default function ReferralsPage() {
                   <p className="text-sm">When you create a customer, set the &quot;Referred By&quot; field.</p>
                 </div>
               ) : (
-                referrers.map((referrer, index) => (
+                paginatedReferrers.map((referrer, idx) => {
+                  const rank = (safePage - 1) * pageSize + idx;
+                  return (
                   <div key={referrer.id} className="p-4 flex items-center justify-between hover:bg-muted/30 transition-colors group">
                     <div className="flex items-center gap-4">
                       <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm shrink-0 ${
-                        index === 0 ? 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-400' :
-                        index === 1 ? 'bg-slate-200 text-slate-700 dark:bg-slate-600/30 dark:text-slate-300' :
-                        index === 2 ? 'bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-400' :
+                        rank === 0 ? 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-400' :
+                        rank === 1 ? 'bg-slate-200 text-slate-700 dark:bg-slate-600/30 dark:text-slate-300' :
+                        rank === 2 ? 'bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-400' :
                         'bg-primary/10 text-primary'
                       }`}>
-                        #{index + 1}
+                        #{rank + 1}
                       </div>
                       <div>
                         <div className="font-semibold text-foreground group-hover:text-primary transition-colors">
@@ -118,9 +126,20 @@ export default function ReferralsPage() {
                       )}
                     </div>
                   </div>
-                ))
+                  );
+                })
               )}
             </div>
+            {referrers.length > pageSize && (
+              <StockPagination
+                currentPage={safePage}
+                totalPages={totalPages}
+                pageSize={pageSize}
+                totalItems={referrers.length}
+                onPageChange={setCurrentPage}
+                onPageSizeChange={(size) => { setPageSize(size); setCurrentPage(1); }}
+              />
+            )}
           </CardContent>
         </Card>
 

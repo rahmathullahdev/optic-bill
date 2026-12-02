@@ -52,7 +52,7 @@ export async function POST(req: Request) {
         data: {
           isValid: false,
           discountAmount: 0,
-          message: `Minimum order amount of ₹${minSpend} required to apply this offer`,
+          message: `Minimum order amount of ₹${(minSpend / 100).toFixed(2)} required to apply this offer`,
         },
       });
     }

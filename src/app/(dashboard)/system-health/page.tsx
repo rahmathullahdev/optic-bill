@@ -113,7 +113,7 @@ export default function SystemHealthPage() {
 
   // Compute Overall Status
   let overallStatus: 'Healthy' | 'Warning' | 'Critical' = 'Healthy';
-  if (data.database.status !== 'Connected' || data.storage.availableBytes < 1024 * 1024 * 100) {
+  if ((data.database.status !== 'HEALTHY' && data.database.status !== 'Connected') || data.storage.availableBytes < 1024 * 1024 * 100) {
     overallStatus = 'Critical';
   } else if (data.backups.status.includes('Warning') || data.storage.availableBytes < 1024 * 1024 * 1024) {
     overallStatus = 'Warning';

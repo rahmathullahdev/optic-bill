@@ -1,7 +1,7 @@
-export type OfferType = 'PERCENTAGE' | 'FLAT_AMOUNT';
+﻿export type OfferType = 'PERCENTAGE' | 'FLAT_AMOUNT';
 
 export interface Offer {
-  id: number;
+  id: string;
   name: string;
   code?: string | null;
   type: OfferType;
@@ -9,8 +9,8 @@ export interface Offer {
   minOrderValue: number;
   startDate?: string | null;
   endDate?: string | null;
-  applicableProducts?: number[] | null;
-  applicableCategories?: number[] | null;
+  applicableProducts?: string[] | null;
+  applicableCategories?: string[] | null;
   conditions?: any | null;
   isActive: boolean;
   createdAt: string;
@@ -25,8 +25,8 @@ export interface CreateOfferPayload {
   minOrderValue?: number;
   startDate?: string | null;
   endDate?: string | null;
-  applicableProducts?: number[] | null;
-  applicableCategories?: number[] | null;
+  applicableProducts?: string[] | null;
+  applicableCategories?: string[] | null;
   conditions?: any | null;
   isActive?: boolean;
 }
@@ -35,3 +35,4 @@ export interface ValidateOfferResult {
   discountTotal: number;
   offer: Offer;
 }
+

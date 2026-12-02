@@ -4,20 +4,20 @@ import { format } from "date-fns";
 import { fetchClient } from '@/lib/api-client';
 
 interface AuditLog {
-  id: number;
+  id: string;
   action: string;
   oldValues: any;
   newValues: any;
   createdAt: string;
   user: {
-    id: number;
+    id: string;
     firstName: string;
     lastName: string;
   } | null;
 }
 
 interface Props {
-  prescriptionId: number;
+  prescriptionId: string | number;
 }
 
 export function PrescriptionHistoryTimeline({ prescriptionId }: Props) {
@@ -28,9 +28,11 @@ export function PrescriptionHistoryTimeline({ prescriptionId }: Props) {
     async function fetchHistory() {
       try {
         setLoading(true);
-        const res = await fetchClient<{ success: boolean; data: AuditLog[] }>(`/prescriptions/${prescriptionId}/history`);
+        const res = await fetchClient<{ success: boolean; data: AuditLog[] }>(
+          `/audit-logs?search=${encodeURIComponent(String(prescriptionId))}`
+        );
         if (res.success) {
-          setLogs(res.data);
+          setLogs(Array.isArray(res.data) ? res.data : []);
         }
       } catch (error) {
         console.error("Failed to fetch prescription history", error);

@@ -6,6 +6,7 @@ import { useFetch } from "@/hooks/useApi";
 import { fetchClient } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { StockPagination } from "@/components/inventory/StockPagination";
 import {
   Boxes,
   Upload,
@@ -81,6 +82,8 @@ function StatusBadge({ job, onUpdated }: { job: any; onUpdated: () => void }) {
 export default function LabJobsPage() {
   const [statusFilter, setStatusFilter] = useState("");
   const [refresh, setRefresh] = useState(0);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
 
   const queryString = statusFilter ? `?status=${statusFilter}&_r=${refresh}` : `?_r=${refresh}`;
   const { data: response, isLoading, error } = useFetch<{ success: boolean; data: any[] }>(
@@ -88,6 +91,9 @@ export default function LabJobsPage() {
   );
 
   const labJobs = response?.data || [];
+  const totalPages = Math.max(1, Math.ceil(labJobs.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedLabJobs = labJobs.slice((safePage - 1) * pageSize, safePage * pageSize);
   const triggerRefresh = useCallback(() => setRefresh(r => r + 1), []);
 
   return (
@@ -124,7 +130,7 @@ export default function LabJobsPage() {
         {["", ...Object.keys(STATUS_CONFIG)].map((s) => (
           <button
             key={s}
-            onClick={() => setStatusFilter(s)}
+            onClick={() => { setStatusFilter(s); setCurrentPage(1); }}
             className={`rounded-full px-3 py-1 text-xs font-medium border transition-colors ${
               statusFilter === s
                 ? "bg-primary text-primary-foreground border-primary"
@@ -172,7 +178,7 @@ export default function LabJobsPage() {
               </tr>
             </thead>
             <tbody className="bg-card divide-y divide-border">
-              {labJobs.map((job) => (
+              {paginatedLabJobs.map((job) => (
                 <tr key={job.id} className="hover:bg-muted/30 transition-colors">
                   <td className="px-4 py-3">
                     <div className="font-medium text-sm">{job.jobTitle}</div>
@@ -222,6 +228,14 @@ export default function LabJobsPage() {
               ))}
             </tbody>
           </table>
+          <StockPagination
+            currentPage={safePage}
+            totalPages={totalPages}
+            pageSize={pageSize}
+            totalItems={labJobs.length}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={(size) => { setPageSize(size); setCurrentPage(1); }}
+          />
         </div>
       )}
     </PageContainer>

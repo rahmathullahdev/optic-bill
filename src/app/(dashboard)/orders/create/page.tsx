@@ -40,14 +40,14 @@ export default function CreateOrderPage() {
   const [settings, setSettings] = useState<ApiSettings | null>(null);
 
   // Form State
-  const [customerId, setCustomerId] = useState<number | undefined>(undefined);
+  const [customerId, setCustomerId] = useState<string | undefined>(undefined);
   const [customer, setCustomer] = useState<ApiCustomer | null>(null);
   const [lineItems, setLineItems] = useState<InvoiceLineItem[]>([]);
   const [deliveryDate, setDeliveryDate] = useState<string>("");
   const [salespersonId, setSalespersonId] = useState<string | undefined>(undefined);
   
   // Load users for salesperson dropdown
-  const { data: usersResponse } = useFetch<{ success: boolean; data: { id: number; fullName: string; role: string }[] }>('/users');
+  const { data: usersResponse } = useFetch<{ success: boolean; data: { id: string; fullName: string; role: string }[] }>('/users');
   const staffUsers = usersResponse?.data || [];
   
   // Payment State
@@ -57,7 +57,7 @@ export default function CreateOrderPage() {
 
   // Offers State
   const [availableOffers, setAvailableOffers] = useState<Offer[]>([]);
-  const [selectedOfferId, setSelectedOfferId] = useState<number | undefined>();
+  const [selectedOfferId, setSelectedOfferId] = useState<string | undefined>();
 
 
   const [isLoaded, setIsLoaded] = useState(false);
@@ -86,8 +86,8 @@ export default function CreateOrderPage() {
         const urlParams = new URLSearchParams(window.location.search);
         const queryCustomerId = urlParams.get('customerId');
         if (queryCustomerId) {
-          const id = parseInt(queryCustomerId, 10);
-          if (!isNaN(id)) {
+          const id = queryCustomerId;
+          if (id) {
             setCustomerId(id);
             CustomerService.getCustomerById(id).then(c => {
               if (c) setCustomer(c);
@@ -274,15 +274,15 @@ export default function CreateOrderPage() {
   // Attach the global scanner listener
   useBarcodeScanner({ onScan: handleBarcodeScan, disabled: isSubmitting });
 
-  const handleUpdateQuantity = (productId: number, qty: number) => {
+  const handleUpdateQuantity = (productId: string, qty: number) => {
     setLineItems((prev) => prev.map(i => i.product.id === productId ? { ...i, quantity: qty } : i));
   };
 
-  const handleRemoveProduct = (productId: number) => {
+  const handleRemoveProduct = (productId: string) => {
     setLineItems((prev) => prev.filter(i => i.product.id !== productId));
   };
 
-  const handleUpdateDiscount = (productId: number, discountPercent: number) => {
+  const handleUpdateDiscount = (productId: string, discountPercent: number) => {
     setLineItems(prev => prev.map(i => i.product.id === productId ? { ...i, discountPercent } : i));
   };
 
@@ -676,7 +676,7 @@ export default function CreateOrderPage() {
                   <CardTitle className="text-lg">Payment</CardTitle>
                   <CardDescription>Record immediate payment for this order.</CardDescription>
                 </div>
-                {grandTotal > 0 && amountPaid !== grandTotal && (
+                {grandTotal > 0 && Math.round(amountPaid * 100) !== grandTotal && (
                   <Button variant="secondary" size="sm" onClick={handleAutoFillPayment} disabled={isSubmitting}>
                     Fill Full Amount
                   </Button>
@@ -786,3 +786,5 @@ export default function CreateOrderPage() {
     </PageContainer>
   );
 }
+
+

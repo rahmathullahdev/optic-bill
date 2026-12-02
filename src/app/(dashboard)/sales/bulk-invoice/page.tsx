@@ -6,12 +6,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Plus, Trash2, Save, Users, PackageSearch } from 'lucide-react';
 import { fetchClient } from '@/lib/api-client';
+import { formatCurrency } from '@/lib/utils';
 import { toast } from 'sonner';
 import { useRouter } from 'next/navigation';
 
 interface BulkRow {
   id: string;
-  productId: number | '';
+  productId: string;
   productSearch: string;
   employeeName: string;
   quantity: number;
@@ -19,28 +20,38 @@ interface BulkRow {
 }
 
 export default function BulkInvoicePage() {
-  const [customerId, setCustomerId] = useState<number | ''>('');
+  const [customerId, setCustomerId] = useState<string>('');
   const [customerSearch, setCustomerSearch] = useState('');
   const [customers, setCustomers] = useState<any[]>([]);
   const [products, setProducts] = useState<any[]>([]);
-  
+  const [activeProductRowId, setActiveProductRowId] = useState<string | null>(null);
+
   const [rows, setRows] = useState<BulkRow[]>([
     { id: '1', productId: '', productSearch: '', employeeName: '', quantity: 1, unitPrice: 0 }
   ]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const router = useRouter();
 
-  // Basic fetchers (simplified for bulk UI)
   useEffect(() => {
-    if (customerSearch.length > 2) {
-      fetchClient<{ data: any[] }>(`/customers?search=${customerSearch}`).then(res => setCustomers(res.data));
-    }
+    if (customerSearch.length <= 2) return;
+    let active = true;
+    fetchClient<{ data: any[] }>(`/customers?search=${encodeURIComponent(customerSearch)}`)
+      .then(res => { if (active) setCustomers(res.data || []); })
+      .catch(() => { if (active) setCustomers([]); });
+    return () => { active = false; };
   }, [customerSearch]);
 
-  const searchProducts = async (query: string, rowIndex: number) => {
-    if (query.length > 2) {
-      const res = await fetchClient<{ data: any[] }>(`/products?search=${query}`);
-      setProducts(res.data);
+  const searchProducts = async (query: string, rowId: string) => {
+    setActiveProductRowId(rowId);
+    if (query.length > 1) {
+      try {
+        const res = await fetchClient<{ data: any[] }>(`/products?search=${encodeURIComponent(query)}`);
+        setProducts(res.data || []);
+      } catch {
+        setProducts([]);
+      }
+    } else {
+      setProducts([]);
     }
   };
 
@@ -56,16 +67,15 @@ export default function BulkInvoicePage() {
   const updateRow = (index: number, field: keyof BulkRow, value: any) => {
     const newRows = [...rows];
     newRows[index] = { ...newRows[index], [field]: value };
-    
-    // Auto-fill price if product selected
+
     if (field === 'productId' && value) {
-      const product = products.find(p => p.id === value);
+      const product = products.find(p => String(p.id) === String(value));
       if (product) {
-        newRows[index].unitPrice = product.sellingPrice;
-        newRows[index].productSearch = product.name; // Keep name for display
+        newRows[index].unitPrice = Number(product.sellingPrice || 0);
+        newRows[index].productSearch = product.name;
       }
     }
-    
+
     setRows(newRows);
   };
 
@@ -94,16 +104,16 @@ export default function BulkInvoicePage() {
           quantity: r.quantity,
           employeeName: r.employeeName || undefined
         })),
-        payments: [] // Bulk invoices are usually unpaid/credit initially
+        payments: []
       };
 
-      const res = await fetchClient<{ invoiceId: number }>('/bulk-invoices', {
+      const res = await fetchClient<{ invoiceId: string; data?: { invoiceId: string } }>('/bulk-invoices', {
         method: 'POST',
-        body: JSON.stringify(payload),
+        data: payload,
       });
 
       toast.success("Invoices processed successfully");
-      router.push(`/sales/invoices/${res.invoiceId}`);
+      router.push(`/invoices/${res.invoiceId || res.data?.invoiceId}`);
     } catch (error: any) {
       toast.error(error instanceof Error ? error.message : "Failed to process invoices");
     } finally {
@@ -124,19 +134,23 @@ export default function BulkInvoicePage() {
         </CardHeader>
         <CardContent>
           <div className="max-w-md">
-            <Input 
-              placeholder="Search customer by name or phone..." 
+            <Input
+              placeholder="Search customer by name or phone..."
               value={customerSearch}
-              onChange={(e) => setCustomerSearch(e.target.value)}
+              onChange={(e) => {
+                const val = e.target.value;
+                setCustomerSearch(val);
+                if (val.length <= 2) setCustomers([]);
+              }}
               className="mb-2"
             />
             {customers.length > 0 && !customerId && (
               <div className="border rounded-md shadow-sm max-h-40 overflow-y-auto">
                 {customers.map(c => (
-                  <div 
-                    key={c.id} 
+                  <div
+                    key={c.id}
                     className="p-2 hover:bg-gray-50 cursor-pointer text-sm"
-                    onClick={() => { setCustomerId(c.id); setCustomerSearch(c.fullName); setCustomers([]); }}
+                    onClick={() => { setCustomerId(String(c.id)); setCustomerSearch(c.fullName); setCustomers([]); }}
                   >
                     <span className="font-medium">{c.fullName}</span> - {c.phone}
                   </div>
@@ -178,26 +192,30 @@ export default function BulkInvoicePage() {
                     <td className="p-3 text-gray-500">{index + 1}</td>
                     <td className="p-3">
                       <div className="relative">
-                        <Input 
+                        <Input
                           placeholder="Search product..."
                           value={row.productSearch}
                           onChange={(e) => {
-                            updateRow(index, 'productSearch', e.target.value);
-                            searchProducts(e.target.value, index);
+                            const val = e.target.value;
+                            setRows((prev) =>
+                              prev.map((r, i) => (i === index ? { ...r, productSearch: val, productId: '' } : r))
+                            );
+                            searchProducts(val, row.id);
                           }}
                         />
-                        {products.length > 0 && row.productSearch.length > 2 && !row.productId && (
+                        {activeProductRowId === row.id && products.length > 0 && row.productSearch.length > 1 && !row.productId && (
                           <div className="absolute z-10 w-full mt-1 bg-white border rounded-md shadow-lg max-h-40 overflow-y-auto">
                             {products.map(p => (
-                              <div 
-                                key={p.id} 
+                              <div
+                                key={p.id}
                                 className="p-2 hover:bg-gray-50 cursor-pointer text-sm border-b last:border-0"
                                 onClick={() => {
-                                  updateRow(index, 'productId', p.id);
-                                  setProducts([]); // clear search
+                                  updateRow(index, 'productId', String(p.id));
+                                  setProducts([]);
+                                  setActiveProductRowId(null);
                                 }}
                               >
-                                {p.name} - ₹{p.sellingPrice} (Stock: {p.stockCount})
+                                {p.name} - {formatCurrency(p.sellingPrice || 0)} (Stock: {p.stockQuantity ?? p.stock ?? 0})
                               </div>
                             ))}
                           </div>
@@ -205,25 +223,25 @@ export default function BulkInvoicePage() {
                       </div>
                     </td>
                     <td className="p-3">
-                      <Input 
+                      <Input
                         placeholder="e.g. John Doe"
                         value={row.employeeName}
                         onChange={(e) => updateRow(index, 'employeeName', e.target.value)}
                       />
                     </td>
                     <td className="p-3">
-                      <Input 
+                      <Input
                         type="number"
                         min="1"
                         value={row.quantity}
-                        onChange={(e) => updateRow(index, 'quantity', parseInt(e.target.value) || 1)}
+                        onChange={(e) => updateRow(index, 'quantity', Math.max(1, parseInt(e.target.value, 10) || 1))}
                       />
                     </td>
                     <td className="p-3">
-                      ₹{row.unitPrice}
+                      {formatCurrency(row.unitPrice)}
                     </td>
                     <td className="p-3 font-medium">
-                      ₹{row.unitPrice * row.quantity}
+                      {formatCurrency(row.unitPrice * row.quantity)}
                     </td>
                     <td className="p-3">
                       <Button variant="ghost" size="icon" className="text-red-500 hover:text-red-700" onClick={() => removeRow(row.id)} disabled={rows.length === 1}>
@@ -239,7 +257,7 @@ export default function BulkInvoicePage() {
         <CardFooter className="flex justify-between bg-gray-50 pt-6">
           <div className="text-lg">
             <span className="text-gray-500 mr-2">Estimated Grand Total:</span>
-            <span className="font-bold text-xl">₹{calculateTotal().toLocaleString()}</span>
+            <span className="font-bold text-xl">{formatCurrency(calculateTotal())}</span>
           </div>
           <Button onClick={handleSubmit} disabled={isSubmitting || !customerId} className="min-w-[200px]">
             {isSubmitting ? "Processing..." : <><Save className="w-4 h-4 mr-2" /> Generate Bulk Invoice</>}

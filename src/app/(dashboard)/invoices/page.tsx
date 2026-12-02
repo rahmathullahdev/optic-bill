@@ -51,7 +51,7 @@ export default function InvoicesPage() {
   }
 
   const invoicesUrl = `/invoices?${queryParams.toString()}`;
-  const { data: response, isLoading, error } = useFetch<{ success: boolean, data: ApiInvoice[], meta: any }>(invoicesUrl);
+  const { data: response, isLoading, error, refetch } = useFetch<{ success: boolean, data: ApiInvoice[], meta: any }>(invoicesUrl);
   
   const invoices = response?.data || [];
   const totalItems = response?.meta?.totalRecords || 0;
@@ -164,6 +164,7 @@ export default function InvoicesPage() {
               totalItems={totalItems}
               state={state}
               updateState={updateState}
+              onVoided={refetch}
             />
           )}
         </div>

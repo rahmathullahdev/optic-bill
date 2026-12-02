@@ -27,6 +27,7 @@ import { TableSkeleton } from "@/components/shared/LoadingSkeletons";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { FolderTree, MoreHorizontal, Search, Trash, Pencil } from "lucide-react";
 import { ProductStatusBadge } from "@/components/products/ProductStatusBadge";
+import { DataTablePagination } from "@/components/tables/DataTablePagination";
 import Link from "next/link";
 import {
   DropdownMenu,
@@ -53,11 +54,11 @@ import { RequireRole } from "@/components/auth/RequireRole";
 interface CategoryTableProps {
   data: ApiCategory[];
   isLoading?: boolean;
-  onDelete?: (id: number) => void;
+  onDelete?: (id: string) => void;
   className?: string;
 }
 
-function CategoryActionsCell({ category, onDelete }: { category: ApiCategory, onDelete?: (id: number) => void }) {
+function CategoryActionsCell({ category, onDelete }: { category: ApiCategory, onDelete?: (id: string) => void }) {
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
 
@@ -175,7 +176,7 @@ export function CategoryTable({
       accessorKey: "parentId",
       header: "Parent Category",
       cell: ({ row }) => {
-        const parentId = row.getValue<number>("parentId");
+        const parentId = row.getValue<string>("parentId");
         if (!parentId) return <span className="text-muted-foreground">-</span>;
         const parent = data.find(c => c.id === parentId);
         return <Badge variant="outline">{parent?.name || "Unknown"}</Badge>;
@@ -285,29 +286,8 @@ export function CategoryTable({
         </div>
       )}
 
-      <div className="flex items-center justify-between">
-        <div className="text-sm text-muted-foreground">
-          Showing {table.getRowModel().rows.length} of {table.getFilteredRowModel().rows.length} categories.
-        </div>
-        <div className="flex items-center space-x-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => table.previousPage()}
-            disabled={!table.getCanPreviousPage()}
-          >
-            Previous
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => table.nextPage()}
-            disabled={!table.getCanNextPage()}
-          >
-            Next
-          </Button>
-        </div>
-      </div>
+      <DataTablePagination table={table} />
     </div>
   );
 }
+

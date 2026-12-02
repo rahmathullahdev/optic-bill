@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { ProductHeader } from "@/components/products/ProductHeader";
 import { ReportService, CategoryReportData } from "@/services/report.service";
-import { ExportService } from "@/services/export.service";
+import { exportToCSV } from "@/lib/export";
 import { DateRange } from "react-day-picker";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -49,10 +49,27 @@ export default function CategoryReportPage() {
   }, [dateRange]);
 
   const handleExportCsv = async () => {
-    toast.info("Exporting functionality coming soon");
-    // TODO: Implement export
+    const rows = (reportData?.categoryBreakdown || []).map((c: any) => ({
+      category: c.categoryName || c.name || "Uncategorized",
+      itemsSold: c.itemsSold ?? c.unitsSold ?? 0,
+      revenueRupees: ((Number(c.revenue) || 0) / 100).toFixed(2),
+    }));
+    if (rows.length === 0) {
+      toast.info("No category analytics data to export.");
+      return;
+    }
+    exportToCSV(
+      rows,
+      [
+        { header: "Category", key: "category" },
+        { header: "Items Sold", key: "itemsSold" },
+        { header: "Revenue (INR)", key: "revenueRupees" },
+      ],
+      `category_report_${new Date().toISOString().split("T")[0]}`
+    );
+    toast.success("Category CSV exported");
   };
-  const handleExportPdf = () => toast.info("Exporting PDF...");
+  const handleExportPdf = () => window.print();
   const handlePrint = () => window.print();
 
   return (

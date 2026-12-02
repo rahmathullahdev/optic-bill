@@ -18,7 +18,7 @@ export default function PrescriptionListPage() {
   useEffect(() => {
     async function loadPrescriptions() {
       try {
-        const response = await PrescriptionService.getPrescriptions({ limit: 100 });
+        const response = await PrescriptionService.getPrescriptions({ limit: 1000 });
         setPrescriptions(response.data);
       } catch (error) {
         console.error("Failed to load prescriptions:", error);

@@ -1,10 +1,10 @@
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+﻿import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatCurrency } from "@/lib/utils";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 
 export interface TopCustomer {
-  id: number;
+  id: string;
   name: string;
   orderCount: number;
   totalSpent: number;
@@ -58,3 +58,5 @@ export function TopCustomersTable({ customers }: { customers: TopCustomer[] }) {
     </Card>
   );
 }
+
+

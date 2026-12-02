@@ -1,15 +1,23 @@
 "use client";
 
+import { useState } from "react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { useFetch } from "@/hooks/useApi";
 import { Button } from "@/components/ui/button";
 import { Users, Upload } from "lucide-react";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { StockPagination } from "@/components/inventory/StockPagination";
 import Link from "next/link";
 
 export default function VendorsPage() {
   const { data: response, isLoading, error } = useFetch<{ success: boolean, data: any[] }>("/vendors");
   const vendors = response?.data || [];
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+
+  const totalPages = Math.max(1, Math.ceil(vendors.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedVendors = vendors.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   return (
     <PageContainer title="Vendors" description="Manage your lab suppliers and manufacturers.">
@@ -53,7 +61,7 @@ export default function VendorsPage() {
               </tr>
             </thead>
             <tbody className="bg-card divide-y divide-border">
-              {vendors.map((vendor) => (
+              {paginatedVendors.map((vendor) => (
                 <tr key={vendor.id}>
                   <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">{vendor.name}</td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm">{vendor.contactPerson || '-'}</td>
@@ -62,6 +70,14 @@ export default function VendorsPage() {
               ))}
             </tbody>
           </table>
+          <StockPagination
+            currentPage={safePage}
+            totalPages={totalPages}
+            pageSize={pageSize}
+            totalItems={vendors.length}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={(size) => { setPageSize(size); setCurrentPage(1); }}
+          />
         </div>
       )}
     </PageContainer>

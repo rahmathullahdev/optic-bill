@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+﻿import { useState, useEffect, useMemo } from "react";
 import { Check, ChevronsUpDown, User, Search, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -22,9 +22,9 @@ import { CustomerQuickAddModal } from "./CustomerQuickAddModal";
 import { PlusCircle } from "lucide-react";
 
 interface CustomerSelectorProps {
-  value: number | undefined;
+  value: string | number | undefined;
   customer?: ApiCustomer | null;
-  onChange: (customerId: number | undefined, customer: ApiCustomer | null) => void;
+  onChange: (customerId: string | undefined, customer: ApiCustomer | null) => void;
   error?: boolean;
   disabled?: boolean;
 }
@@ -204,3 +204,4 @@ export function CustomerSelector({ value, customer, onChange, error, disabled }:
     </>
   );
 }
+

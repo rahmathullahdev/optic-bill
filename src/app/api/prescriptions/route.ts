@@ -9,6 +9,10 @@ export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
     const customerId = searchParams.get('customerId');
+    const search = (searchParams.get('search') || '').trim().toLowerCase();
+    const sortBy = searchParams.get('sortBy') || 'date';
+    const page = Math.max(1, Number(searchParams.get('page')) || 1);
+    const limit = Math.min(1000, Math.max(1, Number(searchParams.get('limit')) || 50));
 
     let filter = '';
     const params: Record<string, any> = {};
@@ -18,8 +22,32 @@ export async function GET(req: Request) {
       params.customerId = customerId;
     }
 
-    const prescriptions = await SanityStore.fetchAll('prescription', filter, params);
-    return NextResponse.json({ success: true, data: prescriptions });
+    let prescriptions = await SanityStore.fetchAll('prescription', filter, params);
+    if (search) {
+      prescriptions = prescriptions.filter((p: any) =>
+        [p.prescriptionNumber, p.patientName, p.doctorName, p.notes].some((v) =>
+          String(v || '').toLowerCase().includes(search)
+        )
+      );
+    }
+
+    if (sortBy === 'patient') {
+      prescriptions.sort((a: any, b: any) => String(a.patientName || '').localeCompare(String(b.patientName || '')));
+    } else {
+      prescriptions.sort((a: any, b: any) =>
+        String(b.prescriptionDate || b.createdAt || '').localeCompare(String(a.prescriptionDate || a.createdAt || ''))
+      );
+    }
+
+    const totalRecords = prescriptions.length;
+    const totalPages = Math.max(1, Math.ceil(totalRecords / limit));
+    const paged = prescriptions.slice((page - 1) * limit, page * limit);
+
+    return NextResponse.json({
+      success: true,
+      data: paged,
+      meta: { totalRecords, totalPages, currentPage: page, pageSize: limit },
+    });
   } catch (error: any) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });
   }

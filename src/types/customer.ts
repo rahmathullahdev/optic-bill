@@ -1,7 +1,7 @@
-import { Prescription } from "./prescription";
+﻿import { Prescription } from "./prescription";
 
 export interface ApiCustomer {
-  id: number;
+  id: string;
   fullName: string;
   phone: string;
   email: string | null;
@@ -14,7 +14,7 @@ export interface ApiCustomer {
   isDnd: boolean;
   labels: string[];
   loyaltyPoints: number;
-  referredBy?: number | null;
+  referredBy?: string | null;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -46,3 +46,4 @@ export interface Customer {
   };
   customFields?: Record<string, any>;
 }
+

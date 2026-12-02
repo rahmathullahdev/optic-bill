@@ -1,4 +1,4 @@
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+﻿import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ApiInvoice } from "@/types/order";
 import { OrderStatusBadge } from "./OrderStatusBadge";
 import { PaymentStatusBadge } from "./PaymentStatusBadge";
@@ -46,10 +46,10 @@ function SortableHeader({ column, label, align = "left", onSort }: SortableHeade
 
 interface OrderTableProps {
   orders: ApiInvoice[];
-  onDelete?: (id: number) => void;
-  onDeliveryStatusChange?: (id: number, status: "PENDING" | "READY" | "DELIVERED") => void;
-  selectedIds?: number[];
-  onSelectToggle?: (id: number) => void;
+  onDelete?: (id: string) => void;
+  onDeliveryStatusChange?: (id: string, status: "PENDING" | "READY" | "DELIVERED") => void;
+  selectedIds?: string[];
+  onSelectToggle?: (id: string) => void;
   onSelectAll?: (checked: boolean) => void;
   sortBy: string;
   sortDirection: "asc" | "desc";
@@ -245,3 +245,4 @@ export function OrderTable({
     </div>
   );
 }
+

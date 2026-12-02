@@ -41,7 +41,7 @@ interface ProductListTableProps {
   data: ApiProduct[];
   categories?: ApiCategory[];
   isLoading?: boolean;
-  onDelete?: (id: number) => void;
+  onDelete?: (id: string) => void;
   onQuickStockUpdate?: (product: ApiProduct) => void;
   onCategoryFilterChange?: (categoryId: string) => void;
   selectedCategoryId?: string;
@@ -52,6 +52,10 @@ interface ProductListTableProps {
   onStockFilterChange?: (filter: string) => void;
   rowSelection?: Record<string, boolean>;
   onRowSelectionChange?: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
+  page?: number;
+  pageSize?: number;
+  onPageChange?: (page: number) => void;
+  onPageSizeChange?: (size: number) => void;
 }
 
 export function ProductListTable({ 
@@ -68,7 +72,11 @@ export function ProductListTable({
   stockFilter = "all",
   onStockFilterChange,
   rowSelection = {},
-  onRowSelectionChange
+  onRowSelectionChange,
+  page,
+  pageSize,
+  onPageChange,
+  onPageSizeChange,
 }: ProductListTableProps) {
   const router = useRouter();
   const [sorting, setSorting] = useState<SortingState>([]);
@@ -206,18 +214,40 @@ export function ProductListTable({
     },
   ], [categories, onDelete, onQuickStockUpdate]);
 
+  const [internalPagination, setInternalPagination] = useState({ pageIndex: 0, pageSize: 10 });
+  const isControlledPagination = page !== undefined && pageSize !== undefined && !!onPageChange && !!onPageSizeChange;
+  const activePageSize = isControlledPagination ? pageSize : internalPagination.pageSize;
+  const maxPageIndex = Math.max(0, Math.ceil(data.length / activePageSize) - 1);
+  const activePageIndex = Math.min(isControlledPagination ? page : internalPagination.pageIndex, maxPageIndex);
+
   const table = useReactTable({
     data,
     columns,
+    getRowId: (row) => String(row.id),
     getCoreRowModel: getCoreRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
     onSortingChange: setSorting,
     getSortedRowModel: getSortedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
     onRowSelectionChange: setActiveRowSelection,
+    onPaginationChange: (updater) => {
+      const next = typeof updater === "function"
+        ? updater({ pageIndex: activePageIndex, pageSize: activePageSize })
+        : updater;
+      if (isControlledPagination) {
+        if (next.pageSize !== activePageSize) onPageSizeChange(next.pageSize);
+        else if (next.pageIndex !== activePageIndex) onPageChange(next.pageIndex);
+      } else {
+        setInternalPagination(next);
+      }
+    },
     state: {
       sorting,
       rowSelection: activeRowSelection,
+      pagination: {
+        pageIndex: activePageIndex,
+        pageSize: activePageSize,
+      },
     },
   });
 
@@ -370,3 +400,4 @@ export function ProductListTable({
     </div>
   );
 }
+

@@ -1,12 +1,12 @@
-import { fetchClient, ApiResponse } from "@/lib/api-client";
+﻿import { fetchClient, ApiResponse } from "@/lib/api-client";
 import { PaymentMethod } from "@/types/order";
 
 export interface ApiPayment {
-  id: number;
-  invoiceId: number;
+  id: string;
+  invoiceId: string;
   invoiceNumber: string;
   customer?: {
-    id: number;
+    id: string;
     name: string;
     phone: string;
   } | null;
@@ -48,3 +48,4 @@ export class PaymentService {
     };
   }
 }
+

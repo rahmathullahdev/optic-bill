@@ -17,7 +17,7 @@ export function PosShortcuts() {
   const [isAdding, setIsAdding] = useState(false);
 
   const [newKey, setNewKey] = useState("");
-  const [newProductId, setNewProductId] = useState<number | "">("");
+  const [newProductId, setNewProductId] = useState<string>("");
 
   const loadData = async () => {
     try {
@@ -55,13 +55,13 @@ export function PosShortcuts() {
       toast.success("Shortcut added successfully");
       loadData(); // refresh to get product name
     } catch (error: any) {
-      toast.error(error.response?.data?.message || "Failed to add shortcut");
+      toast.error(error?.data?.message || error?.message || "Failed to add shortcut");
     } finally {
       setIsAdding(false);
     }
   };
 
-  const handleDelete = async (id: number) => {
+  const handleDelete = async (id: string) => {
     try {
       await ShortcutService.deleteShortcut(id);
       setShortcuts(shortcuts.filter(s => s.id !== id));
@@ -96,7 +96,7 @@ export function PosShortcuts() {
             <select 
               className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
               value={newProductId}
-              onChange={(e) => setNewProductId(Number(e.target.value))}
+              onChange={(e) => setNewProductId(e.target.value)}
             >
               <option value="" disabled>Select a product...</option>
               {products.map(p => (
@@ -153,3 +153,4 @@ export function PosShortcuts() {
     </SettingsSection>
   );
 }
+

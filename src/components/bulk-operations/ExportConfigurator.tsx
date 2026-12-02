@@ -6,15 +6,61 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { DownloadCloud, FileText, LayoutList } from "lucide-react";
+import { fetchClient } from "@/lib/api-client";
+import { exportToCSV, exportToXLSX, ExportColumn } from "@/lib/export";
+import { toast } from "sonner";
 
 export function ExportConfigurator() {
   const [entity, setEntity] = useState("PRODUCTS");
   const [format, setFormat] = useState("CSV");
+  const [isExporting, setIsExporting] = useState(false);
 
-  const handleExport = () => {
-    console.log(`Mock exporting ${entity} as ${format}`);
-    // Simulate download
-    alert(`Exporting ${entity} data to ${format}...`);
+  const handleExport = async () => {
+    setIsExporting(true);
+    try {
+      let endpoint = "/products?limit=500";
+      let columns: ExportColumn[] = [
+        { header: "SKU", key: "sku" },
+        { header: "Name", key: "name" },
+        { header: "Selling Price (Paise)", key: "sellingPrice" },
+        { header: "Stock", key: "stockQuantity" },
+      ];
+      if (entity === "CUSTOMERS") {
+        endpoint = "/customers?limit=500";
+        columns = [
+          { header: "Code", key: "customerCode" },
+          { header: "Name", key: "fullName" },
+          { header: "Phone", key: "phone" },
+          { header: "Email", key: "email" },
+          { header: "Loyalty Points", key: "loyaltyPoints" },
+        ];
+      } else if (entity === "INVOICES") {
+        endpoint = "/invoices?limit=100";
+        columns = [
+          { header: "Invoice #", key: "invoiceNumber" },
+          { header: "Customer", key: "customerName" },
+          { header: "Status", key: "status" },
+          { header: "Payment Status", key: "paymentStatus" },
+          { header: "Grand Total (Paise)", key: "grandTotal" },
+        ];
+      }
+
+      const res = await fetchClient<{ data: any[] }>(endpoint);
+      const rows = Array.isArray(res?.data) ? res.data : [];
+      if (rows.length === 0) {
+        toast.info(`No ${entity.toLowerCase()} records found to export.`);
+        return;
+      }
+
+      const filename = `${entity.toLowerCase()}_export_${new Date().toISOString().split("T")[0]}`;
+      if (format === "XLSX") exportToXLSX(rows, columns, filename);
+      else exportToCSV(rows, columns, filename);
+      toast.success(`Exported ${rows.length} ${entity.toLowerCase()} record(s).`);
+    } catch {
+      toast.error(`Failed to export ${entity.toLowerCase()}.`);
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   return (
@@ -92,9 +138,9 @@ export function ExportConfigurator() {
           </div>
 
           <div className="pt-4 border-t border-border">
-            <Button className="w-full" size="lg" onClick={handleExport}>
+            <Button className="w-full" size="lg" onClick={handleExport} disabled={isExporting}>
               <DownloadCloud className="mr-2 h-5 w-5" />
-              Generate Export
+              {isExporting ? "Generating..." : "Generate Export"}
             </Button>
             <p className="text-xs text-center text-muted-foreground mt-3">
               Large exports may take a few moments to prepare.

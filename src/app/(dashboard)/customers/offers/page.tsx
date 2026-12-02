@@ -67,7 +67,7 @@ export default function OffersPage() {
     }
   };
 
-  const handleDelete = async (id: number) => {
+  const handleDelete = async (id: string) => {
     if (!confirm("Are you sure you want to delete this offer?")) return;
     try {
       await OfferService.deleteOffer(id);
@@ -178,7 +178,7 @@ export default function OffersPage() {
                   options={(products || []).map(p => ({ label: `${p.name} (${p.sku || 'No SKU'})`, value: p.id.toString() }))}
                   selected={(editingOffer.applicableProducts || []).map(id => id.toString())}
                   onChange={(selected) => {
-                    setEditingOffer({ ...editingOffer, applicableProducts: selected.map(id => parseInt(id)) });
+                    setEditingOffer({ ...editingOffer, applicableProducts: selected.map(id => String(id)) });
                   }}
                   placeholder="Select products..."
                 />
@@ -189,7 +189,7 @@ export default function OffersPage() {
                   options={(categories || []).map(c => ({ label: c.name, value: c.id.toString() }))}
                   selected={(editingOffer.applicableCategories || []).map(id => id.toString())}
                   onChange={(selected) => {
-                    setEditingOffer({ ...editingOffer, applicableCategories: selected.map(id => parseInt(id)) });
+                    setEditingOffer({ ...editingOffer, applicableCategories: selected.map(id => String(id)) });
                   }}
                   placeholder="Select categories..."
                 />
@@ -274,3 +274,5 @@ export default function OffersPage() {
     </div>
   );
 }
+
+

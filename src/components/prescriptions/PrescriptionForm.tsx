@@ -47,7 +47,7 @@ const prescriptionTestSchema = z.object({
 });
 
 const prescriptionSchema = z.object({
-  customerId: z.coerce.number().min(1, "Customer is required"),
+  customerId: z.string().min(1, "Customer is required"),
   patientName: z.string().min(1, "Patient name is required"),
   patientMobile: z.string().optional(),
   patientEmail: z.string().email().optional().or(z.literal("")),
@@ -59,6 +59,7 @@ const prescriptionSchema = z.object({
   countInRecords: z.boolean(),
   
   lensTypes: z.array(z.string()),
+  lensRecommendations: z.array(z.string()).optional(),
   notes: z.string().optional().nullable(),
   
   tests: z.array(prescriptionTestSchema),
@@ -86,29 +87,23 @@ const TEST_TYPES = [
 export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
   const router = useRouter();
   const [customers, setCustomers] = useState<ApiCustomer[]>([]);
+  const [customerSearch, setCustomerSearch] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [activeTestTab, setActiveTestTab] = useState<string>("SPECTACLE");
-
-  useEffect(() => {
-    async function loadCustomers() {
-      try {
-        const data = await CustomerService.getCustomers();
-        setCustomers(data);
-      } catch (error) {
-        toast.error("Failed to load customers");
-      }
-    }
-    loadCustomers();
-  }, []);
 
   const form = useForm<PrescriptionValues>({
     resolver: zodResolver(prescriptionSchema),
     defaultValues: {
-      customerId: initialData?.customerId || 0,
-      patientName: "",
+      customerId: initialData?.customerId ? String(initialData.customerId) : "",
+      patientName: (initialData as any)?.patientName || "",
+      patientMobile: (initialData as any)?.patientMobile || "",
+      patientEmail: (initialData as any)?.patientEmail || "",
+      patientDob: (initialData as any)?.patientDob || "",
+      doctorName: (initialData as any)?.doctorName || "",
       prescriptionType: initialData?.prescriptionType || "EYEWEAR",
       countInRecords: initialData?.countInRecords ?? true,
       lensTypes: initialData?.lensTypes || [],
+      lensRecommendations: (initialData as any)?.lensRecommendations || [],
       tests: initialData?.tests?.length ? initialData.tests : [
         { testType: "SPECTACLE" },
         { testType: "OLD_LENS" },
@@ -117,6 +112,54 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
       ],
     },
   });
+
+  const applyCustomerToPatient = useCallback((cust: ApiCustomer) => {
+    form.setValue("customerId", String(cust.id), { shouldValidate: true });
+    if (!form.getValues("patientName")) form.setValue("patientName", cust.fullName || "", { shouldValidate: true });
+    if (!form.getValues("patientMobile")) form.setValue("patientMobile", cust.phone || "");
+    if (!form.getValues("patientEmail") && cust.email) form.setValue("patientEmail", cust.email);
+    if (!form.getValues("patientDob") && cust.dateOfBirth) {
+      form.setValue("patientDob", String(cust.dateOfBirth).split("T")[0]);
+    }
+  }, [form]);
+
+  useEffect(() => {
+    async function loadCustomers() {
+      try {
+        const data = await CustomerService.getCustomers();
+        setCustomers(data);
+        const queryCustomerId = new URLSearchParams(window.location.search).get("customerId");
+        const targetId = queryCustomerId || (initialData?.customerId ? String(initialData.customerId) : "");
+        if (targetId) {
+          const matched = data.find((c) => String(c.id) === String(targetId));
+          if (matched) applyCustomerToPatient(matched);
+        }
+      } catch (error) {
+        toast.error("Failed to load customers");
+      }
+    }
+    loadCustomers();
+  }, [applyCustomerToPatient, initialData?.customerId]);
+
+  const handleCustomerSearch = () => {
+    const q = customerSearch.trim().toLowerCase();
+    if (!q) {
+      toast.info("Enter a mobile number or customer name to search.");
+      return;
+    }
+    const found = customers.find(
+      (c) =>
+        (c.phone || "").toLowerCase().includes(q) ||
+        (c.fullName || "").toLowerCase().includes(q) ||
+        String(c.id).toLowerCase() === q
+    );
+    if (found) {
+      applyCustomerToPatient(found);
+      toast.success(`Selected ${found.fullName}`);
+    } else {
+      toast.error("No matching customer found.");
+    }
+  };
 
   const { fields: testFields } = useFieldArray({
     control: form.control,
@@ -156,12 +199,20 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
         t.rightEyeDv?.sph || t.leftEyeDv?.sph || t.rightEyeNv?.sph || t.leftEyeNv?.sph
       ) || [];
       
-      const payload = {
+      const payload: Record<string, any> = {
         customerId: values.customerId,
+        patientName: values.patientName,
+        patientMobile: values.patientMobile,
+        patientEmail: values.patientEmail,
+        patientDob: values.patientDob,
+        patientGender: values.patientGender,
+        doctorName: values.doctorName,
+        referralCode: values.referralCode,
         prescriptionType: values.prescriptionType,
         cardDescription: values.cardDescription,
         countInRecords: values.countInRecords,
         lensTypes: values.lensTypes,
+        lensRecommendations: values.lensRecommendations,
         notes: values.notes,
         tests: activeTests,
       };
@@ -193,13 +244,27 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
         <div className="space-y-2">
           <Label>Mobile No 1 <span className="text-destructive">*</span></Label>
           <div className="flex gap-2">
-            <Input placeholder="Search Customer" className="flex-1" />
-            <Button type="button" variant="secondary">Search</Button>
+            <Input
+              placeholder="Search Customer"
+              className="flex-1"
+              value={customerSearch}
+              onChange={(e) => setCustomerSearch(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleCustomerSearch(); } }}
+            />
+            <Button type="button" variant="secondary" onClick={handleCustomerSearch}>Search</Button>
           </div>
         </div>
         <div className="space-y-2">
           <Label>Customer <span className="text-destructive">*</span></Label>
-          <Select value={form.watch("customerId") ? form.watch("customerId").toString() : ""} onValueChange={(v: string | null) => v && form.setValue("customerId", parseInt(v))}>
+          <Select
+            value={form.watch("customerId") || ""}
+            onValueChange={(v: string | null) => {
+              if (!v) return;
+              const matched = customers.find((c) => String(c.id) === v);
+              if (matched) applyCustomerToPatient(matched);
+              else form.setValue("customerId", v, { shouldValidate: true });
+            }}
+          >
             <SelectTrigger className={form.formState.errors.customerId ? "border-destructive" : ""}>
               <SelectValue placeholder="Select Customer Profile" />
             </SelectTrigger>
@@ -237,7 +302,20 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
           </div>
           <div className="space-y-2">
             <Label>Patient Age</Label>
-            <Input type="number" readOnly className="bg-muted" placeholder="Auto-calculated" />
+            <Input
+              type="number"
+              readOnly
+              className="bg-muted"
+              placeholder="Auto-calculated"
+              value={(() => {
+                const dob = form.watch("patientDob");
+                if (!dob) return "";
+                const birth = new Date(dob);
+                if (Number.isNaN(birth.getTime())) return "";
+                const diff = Date.now() - birth.getTime();
+                return Math.max(0, Math.floor(diff / (365.25 * 24 * 60 * 60 * 1000))).toString();
+              })()}
+            />
           </div>
           <div className="space-y-2">
             <Label>Patient Gender</Label>
@@ -311,7 +389,7 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
         <div className="space-y-2">
           <Label>Doctor / Optometrist Name</Label>
           <div className="flex gap-2">
-            <Select>
+            <Select onValueChange={(v: string | null) => { if (v) form.setValue("doctorName", v === "dr_smith" ? "Dr. Smith" : v); }}>
               <SelectTrigger><SelectValue placeholder="Select Doctor" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="dr_smith">Dr. Smith</SelectItem>
@@ -488,7 +566,15 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
             <div className="grid grid-cols-2 gap-3">
               {LENS_RECOMMENDATIONS.map(rec => (
                 <div key={rec} className="flex items-center space-x-2">
-                  <Checkbox id={`rec-${rec}`} />
+                  <Checkbox
+                    id={`rec-${rec}`}
+                    checked={(form.watch("lensRecommendations") || []).includes(rec)}
+                    onCheckedChange={(checked) => {
+                      const current = form.getValues("lensRecommendations") || [];
+                      const updated = checked ? [...current, rec] : current.filter(r => r !== rec);
+                      form.setValue("lensRecommendations", updated);
+                    }}
+                  />
                   <Label htmlFor={`rec-${rec}`} className="font-normal">{rec}</Label>
                 </div>
               ))}

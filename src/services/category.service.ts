@@ -1,10 +1,10 @@
-import { fetchClient } from "@/lib/api-client";
+﻿import { fetchClient } from "@/lib/api-client";
 
 export interface ApiCategory {
-  id: number;
+  id: string;
   name: string;
   description: string;
-  parentId?: number | null;
+  parentId?: string | null;
   attributeSchema?: any;
   isActive: boolean;
   productCount?: number;
@@ -14,32 +14,23 @@ export interface ApiCategory {
 
 export const CategoryService = {
   getCategories: async (): Promise<ApiCategory[]> => {
-    const response = await fetchClient<{ success: boolean, data: ApiCategory[] }>("/categories");
-    return response.data;
+    const response = await fetchClient<{ success: boolean, data: any[] }>("/categories");
+    const rows = Array.isArray(response.data) ? response.data : ((response as any).data?.data ?? []);
+    return rows.map((c: any) => ({ ...c, id: String(c.id ?? c._id ?? ""), parentId: c.parentId ? String(c.parentId) : null }));
   },
-
   createCategory: async (data: Partial<ApiCategory>): Promise<ApiCategory> => {
-    const response = await fetchClient<{ success: boolean, data: ApiCategory }>("/categories", {
-      method: "POST",
-      data,
-    });
+    const response = await fetchClient<{ success: boolean, data: ApiCategory }>("/categories", { method: "POST", data });
     return response.data;
   },
-
-  updateCategory: async (id: number, data: Partial<ApiCategory>): Promise<ApiCategory> => {
-    const response = await fetchClient<{ success: boolean, data: ApiCategory }>(`/categories/${id}`, {
-      method: "PUT",
-      data,
-    });
+  updateCategory: async (id: string | number, data: Partial<ApiCategory>): Promise<ApiCategory> => {
+    const response = await fetchClient<{ success: boolean, data: ApiCategory }>(`/categories/${encodeURIComponent(String(id))}`, { method: "PUT", data });
     return response.data;
   },
-
-  getCategory: async (id: number): Promise<ApiCategory> => {
-    const response = await fetchClient<{ success: boolean, data: ApiCategory }>(`/categories/${id}`);
+  getCategory: async (id: string | number): Promise<ApiCategory> => {
+    const response = await fetchClient<{ success: boolean, data: ApiCategory }>(`/categories/${encodeURIComponent(String(id))}`);
     return response.data;
   },
-
-  deleteCategory: async (id: number): Promise<void> => {
-    await fetchClient(`/categories/${id}`, { method: "DELETE" });
+  deleteCategory: async (id: string | number): Promise<void> => {
+    await fetchClient(`/categories/${encodeURIComponent(String(id))}`, { method: "DELETE" });
   }
 };

@@ -7,9 +7,10 @@ import { Loader2, Gift, Medal, ArrowRight, User } from "lucide-react";
 import { toast } from "sonner";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { StockPagination } from "@/components/inventory/StockPagination";
 
 interface Customer {
-  id: number;
+  id: string;
   fullName: string;
   phone: string;
   email: string | null;
@@ -19,10 +20,18 @@ interface Customer {
 export default function LoyaltyPage() {
   const { data: res, isLoading, error } = useFetch<{ success: boolean; data: Customer[] }>("/customers/reports/loyalty?limit=100");
   const customers = res?.data || [];
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
-  if (error) {
-    toast.error("Failed to load loyalty leaderboard");
-  }
+  const totalPages = Math.max(1, Math.ceil(customers.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedCustomers = customers.slice((safePage - 1) * pageSize, safePage * pageSize);
+
+  useEffect(() => {
+    if (error) {
+      toast.error("Failed to load loyalty leaderboard");
+    }
+  }, [error]);
 
   if (isLoading) {
     return (
@@ -66,16 +75,18 @@ export default function LoyaltyPage() {
                   <p className="text-sm mt-1">Points are automatically awarded during checkout.</p>
                 </div>
               ) : (
-                customers.map((customer, index) => (
+                paginatedCustomers.map((customer, idx) => {
+                  const rank = (safePage - 1) * pageSize + idx;
+                  return (
                   <div key={customer.id} className="p-4 flex items-center justify-between hover:bg-muted/30 transition-colors group">
                     <div className="flex items-center gap-4">
                       <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm shrink-0 ${
-                        index === 0 ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-400' :
-                        index === 1 ? 'bg-slate-200 text-slate-700 dark:bg-slate-600/30 dark:text-slate-300' :
-                        index === 2 ? 'bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-400' :
+                        rank === 0 ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-400' :
+                        rank === 1 ? 'bg-slate-200 text-slate-700 dark:bg-slate-600/30 dark:text-slate-300' :
+                        rank === 2 ? 'bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-400' :
                         'bg-primary/10 text-primary'
                       }`}>
-                        #{index + 1}
+                        #{rank + 1}
                       </div>
                       <div>
                         <div className="font-semibold text-foreground group-hover:text-primary transition-colors">
@@ -97,9 +108,20 @@ export default function LoyaltyPage() {
                       </div>
                     </div>
                   </div>
-                ))
+                  );
+                })
               )}
             </div>
+            {customers.length > pageSize && (
+              <StockPagination
+                currentPage={safePage}
+                totalPages={totalPages}
+                pageSize={pageSize}
+                totalItems={customers.length}
+                onPageChange={setCurrentPage}
+                onPageSizeChange={(size) => { setPageSize(size); setCurrentPage(1); }}
+              />
+            )}
           </CardContent>
         </Card>
 

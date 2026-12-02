@@ -29,7 +29,7 @@ const baseCustomerSchema = z.object({
   anniversaryDate: z.string().optional(),
   isDnd: z.boolean().default(false),
   labels: z.string().optional(), // We'll parse this to array on submit
-  referredBy: z.number().optional(),
+  referredBy: z.string().optional(),
   isActive: z.boolean().default(true),
   customFields: z.record(z.any()).optional(),
 });
@@ -176,13 +176,11 @@ function CustomerFormInner({ initialData, customFields }: CustomerFormInnerProps
             <Input {...form.register("labels")} placeholder="VIP, Retail, Wholesale (comma separated)" />
           </div>
           <div className="space-y-2">
-            <Label>Referred By (Customer ID)</Label>
+            <Label>Referred By (Customer ID / Code)</Label>
             <Input 
-              {...form.register("referredBy", { 
-                setValueAs: v => v === "" ? undefined : parseInt(v, 10) 
-              })} 
-              type="number" 
-              placeholder="123" 
+              {...form.register("referredBy")} 
+              type="text" 
+              placeholder="Customer ID or code" 
             />
           </div>
         </div>

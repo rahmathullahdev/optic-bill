@@ -21,7 +21,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (!parsed.success) return NextResponse.json({ success: false, message: 'Invalid payment payload' }, { status: 400 });
     const body = parsed.data;
 
-    const invoice: any = await SanityStore.fetchOne('invoice', id);
+    let invoice: any = await SanityStore.fetchOne('invoice', id);
+    if (!invoice) { const matches = await SanityStore.fetchAll('invoice', 'invoiceNumber == $invoiceNumber', { invoiceNumber: id }); invoice = matches[0] || null; }
     if (!invoice) return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
     if (['VOID', 'DRAFT'].includes(String(invoice.status))) {
       return NextResponse.json({ success: false, message: `Cannot add payment to ${invoice.status} invoice` }, { status: 409 });
@@ -70,7 +71,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     await SanityStore.create('payment', {
       direction: 'INFLOW',
       sourceType: 'INVOICE',
-      sourceId: id,
+      sourceId: invoice.id,
       customerId: invoice.customerId,
       amount: body.amount,
       method: body.paymentMethod,
@@ -84,3 +85,4 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });
   }
 }
+

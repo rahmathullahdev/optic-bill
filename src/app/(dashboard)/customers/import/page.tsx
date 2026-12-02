@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState, useEffect } from "react";
 import { PageContainer } from "@/components/layout/PageContainer";
@@ -15,7 +15,6 @@ import { SettingsService } from "@/services/settings.service";
 import { CustomerService } from "@/services/customer.service";
 import { exportToCSV } from "@/lib/export";
 import { useRouter } from "next/navigation";
-import Papa from "papaparse";
 import { fetchClient } from "@/lib/api-client";
 
 type ImportWizardStep = "upload" | "map" | "preview" | "importing" | "summary";
@@ -86,29 +85,16 @@ export default function CustomerImportPage() {
     const invalidCount = mappedData.length - validRows.length;
 
     try {
-      // 1. Convert valid rows to CSV string matching backend expected headers
-      const csvString = Papa.unparse(validRows);
-      const blob = new Blob([csvString], { type: 'text/csv' });
-      const file = new File([blob], 'customers_import.csv', { type: 'text/csv' });
-
-      // 2. Prepare FormData
-      const formData = new FormData();
-      formData.append('file', file);
-
-      // 3. Send to bulk endpoint
-      const response = await fetchClient<{ success: boolean; data: { imported: number; skipped: number; errors: string[] } }>("/customers/bulk", {
+      const response = await fetchClient<{ success: boolean; data: { created: number; failed: number; errors: string[] } }>("/customers/bulk", {
         method: "POST",
-        data: formData,
-        headers: {
-          'Content-Type': 'multipart/form-data'
-        }
+        data: { rows: validRows },
       });
 
       if (response.success) {
         setImportResult({
-          successCount: response.data.imported,
-          invalidCount: invalidCount + response.data.skipped,
-          failedRows: response.data.errors.map((e, i) => ({ index: i + 1, reason: e }))
+          successCount: response.data.created || 0,
+          invalidCount: invalidCount + (response.data.failed || 0),
+          failedRows: (response.data.errors || []).map((e, i) => ({ index: i + 1, reason: e }))
         });
       } else {
         setImportResult({
@@ -207,3 +193,4 @@ export default function CustomerImportPage() {
     </PageContainer>
   );
 }
+

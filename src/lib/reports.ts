@@ -28,9 +28,18 @@ export function dayKey(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
+function parseDateParam(raw: string): Date {
+  const trimmed = raw.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return new Date(`${trimmed}T00:00:00`);
+  }
+  const parsed = new Date(trimmed);
+  return Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+}
+
 /**
- * Reads `startDate`/`endDate` (YYYY-MM-DD) or a `range` preset from the query
- * string. Defaults to the last 30 days.
+ * Reads `date`, `startDate`/`endDate` (YYYY-MM-DD or ISO), or a `range` preset
+ * from the query string. Defaults to the last 30 days.
  */
 export function parseRange(url: string): DateRange {
   const params = new URL(url).searchParams;
@@ -45,15 +54,16 @@ export function parseRange(url: string): DateRange {
     '365d': 365,
   };
 
-  const endParam = params.get('endDate');
-  const startParam = params.get('startDate');
+  const singleDate = params.get('date');
+  const endParam = params.get('endDate') || singleDate;
+  const startParam = params.get('startDate') || singleDate;
 
   const end = endParam
-    ? endOfDay(new Date(`${endParam}T00:00:00`))
+    ? endOfDay(parseDateParam(endParam))
     : endOfDay(new Date());
 
   const start = startParam
-    ? startOfDay(new Date(`${startParam}T00:00:00`))
+    ? startOfDay(parseDateParam(startParam))
     : startOfDay(new Date(end.getTime() - (presetDays[preset] ?? 30) * MS_PER_DAY + MS_PER_DAY));
 
   const days: string[] = [];

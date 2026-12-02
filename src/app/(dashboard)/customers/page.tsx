@@ -99,7 +99,7 @@ export default function CustomersPage() {
     }
   };
 
-  const handleDelete = async (id: number) => {
+  const handleDelete = async (id: string) => {
     try {
       await fetchClient(`/customers/${id}`, { method: "DELETE" });
       toast.success("Customer deleted successfully.");

@@ -1,13 +1,13 @@
-export type PaymentStatus = "UNPAID" | "PARTIAL" | "PAID";
+﻿export type PaymentStatus = "UNPAID" | "PARTIAL" | "PAID";
 export type PaymentMethod = "CASH" | "CARD" | "UPI" | "BANK_TRANSFER";
-export type OrderStatus = "DRAFT" | "COMPLETED" | "CANCELLED" | "REFUNDED";
+export type OrderStatus = "DRAFT" | "COMPLETED" | "CANCELLED" | "REFUNDED" | "VOID";
 export type DeliveryStatus = "PENDING" | "READY" | "DELIVERED";
 
 export interface ApiInvoiceLine {
   id: string;
-  productId: number;
-  productName?: string; // Appended by frontend/mock
-  productSku?: string; // Appended by frontend/mock
+  productId: string;
+  productName?: string;
+  productSku?: string;
   quantity: number;
   unitPrice: number;
   subtotal: number;
@@ -15,8 +15,8 @@ export interface ApiInvoiceLine {
 }
 
 export interface ApiPayment {
-  id?: number;
-  invoiceId: number;
+  id?: string;
+  invoiceId: string;
   amount: number;
   paymentMethod: PaymentMethod;
   referenceNumber?: string;
@@ -26,33 +26,33 @@ export interface ApiPayment {
 import { Offer } from "./offer";
 
 export interface ApiInvoice {
-  id: number;
+  id: string;
   invoiceNumber: string;
   requestId?: string;
-  customerId?: number;
-  customerName?: string; // Appended by frontend/mock
-  createdBy: number;
+  customerId?: string;
+  customerName?: string;
+  createdBy: string;
   subtotal: number;
   taxTotal: number;
   discountTotal: number;
   grandTotal: number;
   amountPaid: number;
+  paidAmount?: number;
+  balanceAmount?: number;
   paymentStatus: PaymentStatus;
   deliveryStatus?: DeliveryStatus;
-  status?: OrderStatus; // Added by frontend for module completeness
+  status?: OrderStatus;
   notes?: string;
   createdAt: string;
   updatedAt: string;
-  dueDate?: string; // Mocked
-  itemCount?: number; // Mocked
-  offerId?: number;
+  dueDate?: string;
+  itemCount?: number;
+  offerId?: string;
   offer?: Offer;
   lines?: ApiInvoiceLine[];
+  items?: ApiInvoiceLine[];
   payments?: ApiPayment[];
-  /** Expected delivery/pickup date */
   deliveryDate?: string;
-  /** ID of the staff member who handled this sale */
-  salespersonId?: number;
-  /** ID of the linked prescription (if any) */
-  prescriptionId?: number;
+  salespersonId?: string;
+  prescriptionId?: string;
 }

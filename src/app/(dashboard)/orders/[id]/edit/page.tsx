@@ -31,7 +31,7 @@ export default function EditOrderPage() {
   const [pendingNavigation, setPendingNavigation] = useState<string | null>(null);
 
   // Form State
-  const [customerId, setCustomerId] = useState<number | undefined>(undefined);
+  const [customerId, setCustomerId] = useState<string | undefined>(undefined);
   const [customer, setCustomer] = useState<ApiCustomer | null>(null);
   const [lineItems, setLineItems] = useState<InvoiceLineItem[]>([]);
   const [notes, setNotes] = useState("");
@@ -56,7 +56,7 @@ export default function EditOrderPage() {
         if (draftJson) {
           try {
             const draft = JSON.parse(draftJson);
-            setCustomerId(draft.customerId);
+            setCustomerId(draft.customerId ? String(draft.customerId) : undefined);
             setCustomer(draft.customer);
             setNotes(draft.notes !== undefined ? draft.notes : "");
             setDueDate(draft.dueDate !== undefined ? draft.dueDate : "");
@@ -70,9 +70,9 @@ export default function EditOrderPage() {
 
         if (!hasDraft) {
           // Populate local state from backend ONLY if no draft exists
-          setCustomerId(invoiceData.customerId);
+          setCustomerId(invoiceData.customerId ? String(invoiceData.customerId) : undefined);
           setNotes(invoiceData.notes || "");
-          setDueDate(invoiceData.dueDate || "");
+          setDueDate(invoiceData.dueDate ? new Date(invoiceData.dueDate).toISOString().split('T')[0] : "");
           setDeliveryStatus(invoiceData.deliveryStatus || "PENDING");
 
           // Fetch Customer
@@ -174,7 +174,7 @@ export default function EditOrderPage() {
         deliveryStatus,
       };
 
-      await OrderService.updateOrder(parseInt(id), payload);
+      await OrderService.updateOrder(id, payload);
       localStorage.removeItem(`order_edit_draft_${id}`);
       toast.success("Order updated successfully");
       router.push(`/orders/${id}`);
@@ -289,3 +289,4 @@ export default function EditOrderPage() {
     </PageContainer>
   );
 }
+

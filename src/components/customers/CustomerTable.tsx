@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 import React from "react";
 import { 
   flexRender, 
@@ -60,10 +60,10 @@ interface CustomerTableProps {
   updateState: (updates: Partial<CustomerUrlState>) => void;
   rowSelection: RowSelectionState;
   setRowSelection: OnChangeFn<RowSelectionState>;
-  onDelete: (id: number) => void;
+  onDelete: (id: string) => void;
 }
 
-function CustomerRowActions({ row, onDelete }: { row: ApiCustomer; onDelete: (id: number) => void }) {
+function CustomerRowActions({ row, onDelete }: { row: ApiCustomer; onDelete: (id: string) => void }) {
   const { user } = useAuth();
   const isAdmin = user?.role === "ADMIN";
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = React.useState(false);
@@ -371,3 +371,4 @@ export function CustomerTable({
     </div>
   );
 }
+

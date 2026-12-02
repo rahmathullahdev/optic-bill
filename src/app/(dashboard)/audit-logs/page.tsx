@@ -15,12 +15,17 @@ export default function AuditLogsPage() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [filters, setFilters] = useState<Record<string, string>>({});
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
   
-  const fetchLogs = async (currentFilters: Record<string, string>) => {
+  const fetchLogs = async (currentFilters: Record<string, string>, page: number, limit: number) => {
     await Promise.resolve(); // yield to event loop before any setState
     try {
       setLoading(true);
-      const queryParams = new URLSearchParams();
+      const queryParams = new URLSearchParams({
+        page: String(page),
+        limit: String(limit),
+      });
       
       Object.entries(currentFilters).forEach(([key, value]) => {
         if (value) {
@@ -28,9 +33,9 @@ export default function AuditLogsPage() {
         }
       });
       
-      const response = await fetchClient(`/audit-logs?${queryParams.toString()}`) as { data: AuditLog[]; total: number };
-      setLogs(response.data);
-      setTotal(response.total);
+      const response = await fetchClient(`/audit-logs?${queryParams.toString()}`) as { data: AuditLog[]; total?: number; meta?: { totalRecords?: number } };
+      setLogs(response.data || []);
+      setTotal(response.total ?? response.meta?.totalRecords ?? response.data?.length ?? 0);
     } catch (error) {
       console.error(error);
       toast.error("Failed to load audit logs");
@@ -41,12 +46,13 @@ export default function AuditLogsPage() {
 
   useEffect(() => {
     Promise.resolve().then(() => {
-      void fetchLogs(filters);
+      void fetchLogs(filters, currentPage, pageSize);
     });
-  }, [filters]);
+  }, [filters, currentPage, pageSize]);
 
   const handleFilterChange = (newFilters: Record<string, string>) => {
     setFilters(newFilters);
+    setCurrentPage(1);
   };
 
   const handleExport = async () => {
@@ -90,6 +96,10 @@ export default function AuditLogsPage() {
             logs={logs} 
             total={total} 
             loading={loading} 
+            currentPage={currentPage}
+            pageSize={pageSize}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={(size) => { setPageSize(size); setCurrentPage(1); }}
             onFilterChange={handleFilterChange}
             onExport={handleExport}
           />

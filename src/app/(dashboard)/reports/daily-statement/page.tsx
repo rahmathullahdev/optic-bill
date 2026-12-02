@@ -65,7 +65,7 @@ export default function DailyStatementPage() {
         <div className="text-center mb-8 border-b pb-4">
           <h2 className="text-3xl font-bold uppercase tracking-wider">Billing Optics</h2>
           <p className="text-gray-600 mt-1">Daily Financial Statement</p>
-          <p className="text-sm font-medium mt-2">Date: {format(new Date(date), 'PPP')}</p>
+          <p className="text-sm font-medium mt-2">Date: {format(new Date(`${date}T00:00:00`), 'PPP')}</p>
         </div>
 
         <div className="grid grid-cols-2 gap-6">

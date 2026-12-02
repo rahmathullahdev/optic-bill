@@ -48,7 +48,7 @@ export function CustomerPagination({ table, totalItems }: CustomerPaginationProp
           <Select
             value={`${pageSize}`}
             onValueChange={(value) => {
-              table.setPageSize(Number(value));
+              if (value) table.setPageSize(Number(value));
             }}
           >
             <SelectTrigger className="h-8 w-[70px]">

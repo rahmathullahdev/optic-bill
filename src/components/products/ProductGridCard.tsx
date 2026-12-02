@@ -12,7 +12,7 @@ import { formatCurrency } from "@/lib/utils";
 interface ProductGridCardProps {
   product: ApiProduct;
   category?: ApiCategory;
-  onDelete?: (id: number) => void;
+  onDelete?: (id: string) => void;
   onQuickStockUpdate?: (product: ApiProduct) => void;
   isSelected?: boolean;
   onToggleSelection?: (selected: boolean) => void;

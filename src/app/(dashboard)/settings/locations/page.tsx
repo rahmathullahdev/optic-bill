@@ -18,7 +18,7 @@ import { Badge } from "@/components/ui/badge";
 export default function LocationsSettingsPage() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
   
   const [formData, setFormData] = useState({
     name: "",
@@ -28,8 +28,8 @@ export default function LocationsSettingsPage() {
     isActive: true
   });
 
-  const { data: response, isLoading, error, refetch } = useFetch<{ success: boolean; data: { data: any[] } }>("/locations");
-  const locations = response?.data?.data || [];
+  const { data: response, isLoading, error, refetch } = useFetch<{ success: boolean; data: any[] }>("/locations");
+  const locations = response?.data || [];
 
   const handleOpenDialog = (location?: any) => {
     if (location) {
@@ -77,7 +77,7 @@ export default function LocationsSettingsPage() {
     }
   };
 
-  const handleDelete = async (id: number) => {
+  const handleDelete = async (id: string) => {
     if (!confirm("Are you sure you want to delete this branch?")) return;
     try {
       await locationService.deleteLocation(id);
@@ -238,3 +238,4 @@ export default function LocationsSettingsPage() {
     </PageContainer>
   );
 }
+

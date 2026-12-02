@@ -36,7 +36,7 @@ export default function ActivationPage() {
       
       if (res.success) {
         toast.success(res.message);
-        router.push("/dashboard");
+        router.push("/");
       }
     } catch (err: any) {
       setError(err.message || "Failed to activate license.");
@@ -116,3 +116,4 @@ export default function ActivationPage() {
     </div>
   );
 }
+

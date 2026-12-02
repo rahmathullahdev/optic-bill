@@ -70,7 +70,7 @@ export default function CustomerProfilePage({ params }: { params: Promise<{ id: 
         />
         <CustomerStatsCard 
           title="Lifetime Value" 
-          value={`$${(lifetimeValue).toFixed(2)}`} 
+          value={`₹${(lifetimeValue / 100).toFixed(2)}`} 
           icon={<DollarSign className="h-4 w-4" />} 
         />
         <CustomerStatsCard 

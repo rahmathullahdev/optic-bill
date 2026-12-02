@@ -11,7 +11,7 @@ import { use } from "react";
 
 export default function EditCategoryPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params);
-  const categoryId = parseInt(resolvedParams.id, 10);
+  const categoryId = resolvedParams.id;
   const [category, setCategory] = useState<ApiCategory | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
