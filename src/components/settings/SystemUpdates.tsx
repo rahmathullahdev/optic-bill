@@ -55,7 +55,7 @@ export function SystemUpdates() {
           return { success: true };
         },
         installUpdate: () => {
-          toast.success("Mock: Restarting application...");
+          toast.success("Restarting application to apply update...");
           setTimeout(() => window.location.reload(), 1500);
         }
       };

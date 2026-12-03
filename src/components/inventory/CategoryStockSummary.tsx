@@ -12,14 +12,14 @@ interface CategoryStockSummaryProps {
 export function CategoryStockSummary({ products, categories, isLoading }: CategoryStockSummaryProps) {
   // Compute category breakdown
   const categoryStats = categories.map(cat => {
-    const catProducts = products.filter(p => p.categoryId === cat.id);
-    const totalStock = catProducts.reduce((sum, p) => sum + (p.stock ?? (p as any).currentStock ?? 0), 0);
-    const value = catProducts.reduce((sum, p) => sum + ((p.stock ?? (p as any).currentStock ?? 0) * (p.costPrice || 0)), 0);
+    const catProducts = products.filter(p => String(p.categoryId) === String(cat.id));
+    const totalStock = catProducts.reduce((sum, p) => sum + ((p as any).stockQuantity ?? p.stock ?? (p as any).currentStock ?? 0), 0);
+    const value = catProducts.reduce((sum, p) => sum + (((p as any).stockQuantity ?? p.stock ?? (p as any).currentStock ?? 0) * (p.costPrice || 0)), 0);
     return {
       ...cat,
       productCount: catProducts.length,
       totalStock,
-      value: value / 100 // Convert from cents
+      value: value / 100 // Convert from paise
     };
   }).filter(stat => stat.productCount > 0)
     .sort((a, b) => b.totalStock - a.totalStock); // Sort by highest stock
@@ -61,9 +61,9 @@ export function CategoryStockSummary({ products, categories, isLoading }: Catego
                 <div key={stat.id} className="space-y-2">
                   <div className="flex items-center justify-between text-sm">
                     <span className="font-medium">{stat.name}</span>
-                    <div className="flex gap-4 text-muted-foreground text-xs">
+                    <div className="flex gap-4 text-muted-foreground text-xs shrink-0">
                       <span className="font-semibold text-foreground">{stat.totalStock} units</span>
-                      <span className="w-16 text-right">${stat.value.toFixed(2)}</span>
+                      <span className="min-w-16 text-right tabular-nums">₹{stat.value.toFixed(2)}</span>
                     </div>
                   </div>
                   <div className="h-2 w-full bg-secondary rounded-full overflow-hidden">

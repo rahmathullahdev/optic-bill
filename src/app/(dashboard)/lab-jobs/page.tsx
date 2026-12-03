@@ -97,19 +97,11 @@ export default function LabJobsPage() {
   const triggerRefresh = useCallback(() => setRefresh(r => r + 1), []);
 
   return (
-    <PageContainer title="Lab Jobs" description="Track the manufacturing and fitting status of customer orders.">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-            <FlaskConical className="h-6 w-6 text-primary" />
-            Lab Jobs
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            {labJobs.length} job{labJobs.length !== 1 ? "s" : ""} total
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
+    <PageContainer
+      title="Lab Jobs"
+      description={`Track the manufacturing and fitting status of customer orders (${labJobs.length} job${labJobs.length === 1 ? "" : "s"}).`}
+      action={
+        <>
           <Button variant="outline" asChild>
             <Link href="/lab-jobs/import">
               <Upload className="mr-2 h-4 w-4" />
@@ -122,8 +114,9 @@ export default function LabJobsPage() {
               New Lab Job
             </Link>
           </Button>
-        </div>
-      </div>
+        </>
+      }
+    >
 
       {/* Status filter chips */}
       <div className="flex flex-wrap gap-2 mb-5">

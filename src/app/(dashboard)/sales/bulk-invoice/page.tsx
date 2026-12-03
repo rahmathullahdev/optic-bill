@@ -9,6 +9,7 @@ import { fetchClient } from '@/lib/api-client';
 import { formatCurrency } from '@/lib/utils';
 import { toast } from 'sonner';
 import { useRouter } from 'next/navigation';
+import { PageContainer } from '@/components/layout/PageContainer';
 
 interface BulkRow {
   id: string;
@@ -122,12 +123,11 @@ export default function BulkInvoicePage() {
   };
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">Create Bulk Invoice</h1>
-        <p className="text-gray-500">Rapidly generate a single invoice for multiple corporate employees.</p>
-      </div>
-
+    <PageContainer
+      title="Create Bulk Invoice"
+      description="Rapidly generate a single invoice for multiple corporate employees."
+    >
+      <div className="space-y-6">
       <Card>
         <CardHeader>
           <CardTitle className="text-lg flex items-center gap-2"><Users className="w-5 h-5"/> Corporate Customer</CardTitle>
@@ -145,11 +145,11 @@ export default function BulkInvoicePage() {
               className="mb-2"
             />
             {customers.length > 0 && !customerId && (
-              <div className="border rounded-md shadow-sm max-h-40 overflow-y-auto">
+              <div className="border border-border rounded-md shadow-sm max-h-40 overflow-y-auto bg-popover">
                 {customers.map(c => (
                   <div
                     key={c.id}
-                    className="p-2 hover:bg-gray-50 cursor-pointer text-sm"
+                    className="p-2 hover:bg-muted cursor-pointer text-sm"
                     onClick={() => { setCustomerId(String(c.id)); setCustomerSearch(c.fullName); setCustomers([]); }}
                   >
                     <span className="font-medium">{c.fullName}</span> - {c.phone}
@@ -158,9 +158,9 @@ export default function BulkInvoicePage() {
               </div>
             )}
             {customerId && (
-              <div className="mt-2 text-sm text-green-600 font-medium flex items-center gap-2">
-                ✓ Selected Customer ID: {customerId}
-                <Button variant="link" size="sm" onClick={() => { setCustomerId(''); setCustomerSearch(''); }} className="text-red-500 h-auto p-0">Clear</Button>
+              <div className="mt-2 text-sm text-green-600 dark:text-green-400 font-medium flex items-center gap-2">
+                ✓ Selected Customer: {customerSearch || customerId}
+                <Button variant="link" size="sm" onClick={() => { setCustomerId(''); setCustomerSearch(''); }} className="text-destructive h-auto p-0">Clear</Button>
               </div>
             )}
           </div>
@@ -175,7 +175,7 @@ export default function BulkInvoicePage() {
         <CardContent>
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-left">
-              <thead className="bg-gray-50 text-gray-600">
+              <thead className="bg-muted/50 text-muted-foreground">
                 <tr>
                   <th className="p-3 font-medium w-12">#</th>
                   <th className="p-3 font-medium w-1/3">Product Search</th>
@@ -186,10 +186,10 @@ export default function BulkInvoicePage() {
                   <th className="p-3 font-medium w-12"></th>
                 </tr>
               </thead>
-              <tbody className="divide-y">
+              <tbody className="divide-y divide-border">
                 {rows.map((row, index) => (
                   <tr key={row.id}>
-                    <td className="p-3 text-gray-500">{index + 1}</td>
+                    <td className="p-3 text-muted-foreground">{index + 1}</td>
                     <td className="p-3">
                       <div className="relative">
                         <Input
@@ -204,11 +204,11 @@ export default function BulkInvoicePage() {
                           }}
                         />
                         {activeProductRowId === row.id && products.length > 0 && row.productSearch.length > 1 && !row.productId && (
-                          <div className="absolute z-10 w-full mt-1 bg-white border rounded-md shadow-lg max-h-40 overflow-y-auto">
+                          <div className="absolute z-10 w-full mt-1 bg-popover text-popover-foreground border border-border rounded-md shadow-lg max-h-40 overflow-y-auto">
                             {products.map(p => (
                               <div
                                 key={p.id}
-                                className="p-2 hover:bg-gray-50 cursor-pointer text-sm border-b last:border-0"
+                                className="p-2 hover:bg-muted cursor-pointer text-sm border-b border-border last:border-0"
                                 onClick={() => {
                                   updateRow(index, 'productId', String(p.id));
                                   setProducts([]);
@@ -244,7 +244,7 @@ export default function BulkInvoicePage() {
                       {formatCurrency(row.unitPrice * row.quantity)}
                     </td>
                     <td className="p-3">
-                      <Button variant="ghost" size="icon" className="text-red-500 hover:text-red-700" onClick={() => removeRow(row.id)} disabled={rows.length === 1}>
+                      <Button variant="ghost" size="icon" className="text-destructive hover:text-destructive" onClick={() => removeRow(row.id)} disabled={rows.length === 1}>
                         <Trash2 className="w-4 h-4" />
                       </Button>
                     </td>
@@ -254,9 +254,9 @@ export default function BulkInvoicePage() {
             </table>
           </div>
         </CardContent>
-        <CardFooter className="flex justify-between bg-gray-50 pt-6">
+        <CardFooter className="flex justify-between bg-muted/30 border-t border-border pt-6">
           <div className="text-lg">
-            <span className="text-gray-500 mr-2">Estimated Grand Total:</span>
+            <span className="text-muted-foreground mr-2">Estimated Grand Total:</span>
             <span className="font-bold text-xl">{formatCurrency(calculateTotal())}</span>
           </div>
           <Button onClick={handleSubmit} disabled={isSubmitting || !customerId} className="min-w-[200px]">
@@ -264,6 +264,7 @@ export default function BulkInvoicePage() {
           </Button>
         </CardFooter>
       </Card>
-    </div>
+      </div>
+    </PageContainer>
   );
 }

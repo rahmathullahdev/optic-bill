@@ -456,7 +456,7 @@ export default function ProductsPage() {
               <label htmlFor="stockValue" className="text-sm font-medium">New Stock Quantity</label>
               <Input 
                 id="stockValue"
-                type="NUMBER"
+                type="number"
                 min="0"
                 value={newStockValue}
                 onChange={(e) => setNewStockValue(e.target.value)}

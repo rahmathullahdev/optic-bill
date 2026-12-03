@@ -7,25 +7,25 @@ export function ExportStatusBadge({ status }: { status: ExportStatus }) {
   switch (status) {
     case "pending":
       return (
-        <Badge variant="outline" className="text-muted-foreground bg-gray-50 border-gray-200">
+        <Badge variant="outline" className="text-muted-foreground bg-muted/50 border-border">
           <Clock className="mr-1 h-3 w-3" /> Pending
         </Badge>
       );
     case "processing":
       return (
-        <Badge variant="secondary" className="text-blue-600 bg-blue-50 hover:bg-blue-50">
+        <Badge variant="secondary" className="text-blue-600 dark:text-blue-400 bg-blue-500/10 hover:bg-blue-500/15">
           <Loader2 className="mr-1 h-3 w-3 animate-spin" /> Processing
         </Badge>
       );
     case "completed":
       return (
-        <Badge variant="outline" className="text-emerald-600 bg-emerald-50 border-emerald-200">
+        <Badge variant="outline" className="text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/20">
           <CheckCircle2 className="mr-1 h-3 w-3" /> Completed
         </Badge>
       );
     case "failed":
       return (
-        <Badge variant="destructive" className="bg-red-50 text-red-600 border-red-200 hover:bg-red-50">
+        <Badge variant="destructive" className="bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20 hover:bg-red-500/15">
           <AlertCircle className="mr-1 h-3 w-3" /> Failed
         </Badge>
       );

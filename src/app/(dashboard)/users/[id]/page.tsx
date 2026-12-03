@@ -40,15 +40,18 @@ export default function UserDetailPage({ params }: { params: Promise<{ id: strin
   }
 
   return (
-    <PageContainer title="User Profile" description="View and manage staff member details.">
-      <div className="mb-6">
-        <Button variant="ghost" asChild className="-ml-4 text-muted-foreground hover:text-foreground">
+    <PageContainer
+      title="User Profile"
+      description="View and manage staff member details."
+      action={
+        <Button variant="outline" asChild>
           <Link href="/users">
             <ArrowLeft className="mr-2 h-4 w-4" />
             Back to Users
           </Link>
         </Button>
-      </div>
+      }
+    >
 
       <div className="flex justify-between items-start mb-6">
         <div className="flex items-center gap-4">

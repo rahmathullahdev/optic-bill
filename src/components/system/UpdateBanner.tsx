@@ -55,7 +55,7 @@ export default function UpdateBanner() {
   if (status === 'IDLE') return null;
 
   return (
-    <div className="fixed bottom-6 right-6 z-50 w-96 bg-white dark:bg-slate-800 rounded-xl shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden transform transition-all duration-300 ease-in-out">
+    <div className="fixed bottom-6 right-6 z-50 w-96 bg-card text-card-foreground rounded-xl shadow-2xl border border-border overflow-hidden transform transition-all duration-300 ease-in-out">
       <div className="p-4 flex items-start gap-4">
         {status === 'AVAILABLE' && <DownloadCloud className="text-blue-500 w-6 h-6 flex-shrink-0 mt-1" />}
         {status === 'DOWNLOADING' && <RefreshCw className="text-blue-500 w-6 h-6 animate-spin flex-shrink-0 mt-1" />}

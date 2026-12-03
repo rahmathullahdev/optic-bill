@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useState } from "react";
 import { PageContainer } from "@/components/layout/PageContainer";
@@ -107,15 +107,18 @@ export default function LabJobImportPage() {
   ];
 
   return (
-    <PageContainer title="Import Lab Jobs" description="Bulk upload lab jobs via CSV or XLSX.">
-      <div className="flex items-center space-x-2 mb-6">
-        <Button variant="outline" size="icon" asChild>
+    <PageContainer
+      title="Import Lab Jobs"
+      description="Bulk upload lab jobs via CSV or XLSX."
+      action={
+        <Button variant="outline" asChild>
           <Link href="/lab-jobs">
-            <ArrowLeft className="h-4 w-4" />
+            <ArrowLeft className="mr-2 h-4 w-4" />
+            Back to Lab Jobs
           </Link>
         </Button>
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground">Bulk Import Lab Jobs</h1>
-      </div>
+      }
+    >
 
       <div className="mb-8">
         <div className="flex items-center justify-between border-b pb-4">

@@ -8,6 +8,13 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { CustomerSelector } from "@/components/orders/CustomerSelector";
 import { ProductOrderSelector } from "@/components/orders/ProductOrderSelector";
 import { InvoiceLineItems, InvoiceLineItem } from "@/components/orders/InvoiceLineItems";
@@ -558,22 +565,27 @@ export default function CreateOrderPage() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="salesperson" className="flex items-center gap-1.5">
+                  <Label htmlFor="salesperson-select" className="flex items-center gap-1.5">
                     <UserCheck className="h-4 w-4 text-muted-foreground" />
                     Salesperson
                   </Label>
-                  <select
-                    id="salesperson-select"
-                    value={salespersonId ?? ""}
-                    onChange={(e) => setSalespersonId(e.target.value ? String(e.target.value) : undefined)}
+                  <Select
+                    value={salespersonId ? String(salespersonId) : "__none__"}
+                    onValueChange={(val) => setSalespersonId(!val || val === "__none__" ? undefined : val)}
                     disabled={isSubmitting}
-                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
                   >
-                    <option value="">— Not assigned —</option>
-                    {staffUsers.map(u => (
-                      <option key={u.id} value={u.id}>{u.fullName}</option>
-                    ))}
-                  </select>
+                    <SelectTrigger id="salesperson-select" className="w-full h-10">
+                      <SelectValue placeholder="Not assigned" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none__">— Not assigned —</SelectItem>
+                      {staffUsers.map((u) => (
+                        <SelectItem key={u.id} value={String(u.id)}>
+                          {u.fullName}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
               </div>
             </CardContent>

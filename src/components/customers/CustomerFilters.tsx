@@ -2,6 +2,13 @@
 
 import { CustomerUrlState } from "@/hooks/useCustomerUrlState";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 interface CustomerFiltersProps {
   state: CustomerUrlState;
@@ -13,42 +20,45 @@ export function CustomerFilters({ state, updateState }: CustomerFiltersProps) {
     <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 rounded-md border border-border bg-card/50 mt-4 animate-in fade-in slide-in-from-top-2">
       <div className="space-y-1.5">
         <Label className="text-xs font-medium text-muted-foreground">Status</Label>
-        <select 
-          className="flex h-9 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          value={state.status}
-          onChange={(e) => updateState({ status: e.target.value })}
-        >
-          <option value="all">All Statuses</option>
-          <option value="active">Active Only</option>
-          <option value="inactive">Inactive Only</option>
-        </select>
+        <Select value={state.status} onValueChange={(val) => updateState({ status: val || "all" })}>
+          <SelectTrigger className="w-full h-9">
+            <SelectValue placeholder="All Statuses" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Statuses</SelectItem>
+            <SelectItem value="active">Active Only</SelectItem>
+            <SelectItem value="inactive">Inactive Only</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
 
       <div className="space-y-1.5">
         <Label className="text-xs font-medium text-muted-foreground">Date Joined</Label>
-        <select 
-          className="flex h-9 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          value={state.date}
-          onChange={(e) => updateState({ date: e.target.value })}
-        >
-          <option value="all">All Time</option>
-          <option value="today">Today</option>
-          <option value="thisWeek">This Week</option>
-          <option value="thisMonth">This Month</option>
-        </select>
+        <Select value={state.date} onValueChange={(val) => updateState({ date: val || "all" })}>
+          <SelectTrigger className="w-full h-9">
+            <SelectValue placeholder="All Time" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Time</SelectItem>
+            <SelectItem value="today">Today</SelectItem>
+            <SelectItem value="thisWeek">This Week</SelectItem>
+            <SelectItem value="thisMonth">This Month</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
 
       <div className="space-y-1.5">
         <Label className="text-xs font-medium text-muted-foreground">Has Custom Fields</Label>
-        <select 
-          className="flex h-9 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          value={state.hasFields}
-          onChange={(e) => updateState({ hasFields: e.target.value })}
-        >
-          <option value="all">All Customers</option>
-          <option value="yes">Yes</option>
-          <option value="no">No</option>
-        </select>
+        <Select value={state.hasFields} onValueChange={(val) => updateState({ hasFields: val || "all" })}>
+          <SelectTrigger className="w-full h-9">
+            <SelectValue placeholder="All Customers" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Customers</SelectItem>
+            <SelectItem value="yes">Yes</SelectItem>
+            <SelectItem value="no">No</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
     </div>
   );

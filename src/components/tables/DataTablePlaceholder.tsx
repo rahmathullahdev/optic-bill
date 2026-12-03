@@ -23,7 +23,7 @@ export function DataTablePlaceholder() {
                   </span>
                 </td>
                 <td className="px-4 py-3 text-muted-foreground">Oct {10 + i}, 2023</td>
-                <td className="px-4 py-3 text-right font-medium text-foreground">${(i * 125.50).toFixed(2)}</td>
+                <td className="px-4 py-3 text-right font-medium text-foreground">₹{(i * 125.50).toFixed(2)}</td>
               </tr>
             ))}
           </tbody>

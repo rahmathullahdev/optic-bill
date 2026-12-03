@@ -118,10 +118,11 @@ export default function NewPurchasePage() {
   };
 
   return (
-    <PageContainer title="New Purchase" description="Create a new draft or log an incoming challan.">
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold tracking-tight">Purchase Intake</h1>
-        <div className="flex items-center gap-3">
+    <PageContainer
+      title="New Purchase"
+      description="Create a new draft or log an incoming challan."
+      action={
+        <>
           <Button variant="outline" onClick={() => handleSave("DRAFT")} disabled={isSaving}>
             Save as Draft
           </Button>
@@ -129,9 +130,9 @@ export default function NewPurchasePage() {
             {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
             Save Purchase
           </Button>
-        </div>
-      </div>
-
+        </>
+      }
+    >
       <div className="grid gap-6">
         <Card>
           <CardHeader>

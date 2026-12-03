@@ -38,7 +38,7 @@ export function InventoryFilterBar({
 }: InventoryFilterBarProps) {
   
   return (
-    <div className="flex flex-col md:flex-row gap-3 items-end md:items-center justify-between bg-white p-4 rounded-lg border shadow-sm mb-6">
+    <div className="flex flex-col md:flex-row gap-3 items-end md:items-center justify-between bg-card p-4 rounded-lg border border-border shadow-sm mb-6">
       <div className="flex flex-col sm:flex-row gap-3 items-center w-full md:w-auto">
         
         <Popover>

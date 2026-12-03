@@ -24,24 +24,24 @@ export function CategoryBreakdownChart({ data }: { data: CategoryBreakdownData[]
           ) : (
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={data} layout="vertical" margin={{ top: 5, right: 30, left: 20, bottom: 5 }}>
-                <CartesianGrid strokeDasharray="3 3" horizontal={true} vertical={false} />
+                <CartesianGrid strokeDasharray="3 3" horizontal={true} vertical={false} className="stroke-border" />
                 <XAxis type="number" hide />
                 <YAxis 
                   dataKey="category" 
                   type="category" 
                   axisLine={false} 
                   tickLine={false} 
-                  tick={{ fontSize: 12, fill: '#6b7280' }} 
+                  tick={{ fontSize: 12, fill: 'var(--color-muted-foreground)' }} 
                   width={100}
                 />
                 <Tooltip
-                  cursor={{ fill: '#f3f4f6' }}
+                  cursor={{ fill: 'var(--color-muted)', fillOpacity: 0.4 }}
                   content={({ active, payload, label }: any) => {
                     if (active && payload && payload.length) {
                       return (
-                        <div className="bg-white border p-2 rounded shadow-sm text-sm">
+                        <div className="bg-popover text-popover-foreground border border-border p-2 rounded shadow-sm text-sm">
                           <p className="font-semibold">{label}</p>
-                          <p className="text-blue-600">{payload[0].value} items in stock</p>
+                          <p className="text-blue-600 dark:text-blue-400">{payload[0].value} items in stock</p>
                         </div>
                       );
                     }

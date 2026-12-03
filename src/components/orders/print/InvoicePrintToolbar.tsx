@@ -52,7 +52,7 @@ export function InvoicePrintToolbar({ printRef, receiptRef, invoiceNumber, invoi
           <DialogHeader>
             <DialogTitle>Print Preview: {invoiceNumber}</DialogTitle>
           </DialogHeader>
-          <div className="mt-4 border rounded-md p-4 bg-gray-100 flex justify-center overflow-x-auto">
+          <div className="mt-4 border border-border rounded-md p-4 bg-muted/50 flex justify-center overflow-x-auto">
             {/* We clone the printRef's content here for a visual preview if possible, 
                 but React refs don't clone automatically. 
                 Instead, we rely on the consumer of this toolbar to render the PrintableInvoice 

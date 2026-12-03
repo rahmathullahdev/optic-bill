@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { PageContainer } from "@/components/layout/PageContainer";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -248,17 +249,10 @@ export default function MarketingDashboard() {
   const dndCount    = [...birthdays, ...anniversaries].filter((c) => c.isDnd).length;
 
   return (
-    <div className="p-6 max-w-6xl mx-auto space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Marketing Hub</h1>
-          <p className="text-muted-foreground mt-1">
-            Reach out to customers on their special days and boost retention.
-          </p>
-        </div>
-
-        {/* Month Navigator */}
+    <PageContainer
+      title="Marketing Hub"
+      description="Reach out to customers on their special days and boost retention."
+      action={
         <div className="flex items-center gap-2 bg-muted rounded-lg px-3 py-1.5">
           <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => changeMonth(-1)}>
             <ChevronLeft className="h-4 w-4" />
@@ -280,8 +274,8 @@ export default function MarketingDashboard() {
             </Button>
           )}
         </div>
-      </div>
-
+      }
+    >
       {/* Stat Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <Card className="border-none bg-gradient-to-br from-violet-500/10 to-violet-500/5">
@@ -447,6 +441,6 @@ export default function MarketingDashboard() {
           </>
         )}
       </Tabs>
-    </div>
+    </PageContainer>
   );
 }

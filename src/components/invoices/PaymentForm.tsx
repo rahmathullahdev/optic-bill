@@ -50,9 +50,9 @@ export function PaymentForm({
         <div className="space-y-2">
           <label className="text-sm font-medium">Amount Paid</label>
           <div className="relative">
-            <span className="absolute left-2.5 top-2.5 text-muted-foreground text-sm">$</span>
+            <span className="absolute left-2.5 top-2.5 text-muted-foreground text-sm">₹</span>
             <Input 
-              type="NUMBER" 
+              type="number" 
               step="0.01" 
               className="pl-6" 
               value={amount} 
@@ -63,7 +63,7 @@ export function PaymentForm({
             <button 
               type="button"
               className="text-xs font-medium text-primary hover:underline"
-              onClick={() => onAmountChange(grandTotal)}
+              onClick={() => onAmountChange(Number(grandTotal.toFixed(2)))}
             >
               Pay Full Amount
             </button>
@@ -71,7 +71,7 @@ export function PaymentForm({
               "text-xs font-semibold",
               (grandTotal - amount) > 0.01 ? "text-destructive" : "text-green-600"
             )}>
-              Balance: ${(Math.max(0, grandTotal - amount)).toFixed(2)}
+              Balance: ₹{(Math.max(0, grandTotal - amount)).toFixed(2)}
             </span>
           </div>
         </div>

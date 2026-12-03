@@ -25,7 +25,7 @@ export function OrderAnalyticsFilters({
   onExport
 }: OrderAnalyticsFiltersProps) {
   return (
-    <div className="flex flex-col sm:flex-row gap-3 items-end sm:items-center justify-between bg-white p-4 rounded-lg border shadow-sm mb-6">
+    <div className="flex flex-col sm:flex-row gap-3 items-end sm:items-center justify-between bg-card p-4 rounded-lg border border-border shadow-sm mb-6">
       <div className="flex flex-col sm:flex-row gap-3 items-center w-full sm:w-auto">
         <Popover>
           <PopoverTrigger asChild>

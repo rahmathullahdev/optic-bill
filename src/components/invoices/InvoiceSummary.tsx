@@ -10,7 +10,7 @@ interface InvoiceSummaryProps {
 }
 
 export function InvoiceSummary({ subtotal, gstTotal, discountTotal, grandTotal, amountPaid = 0, className }: InvoiceSummaryProps) {
-  const format = (val: number) => `$${val.toFixed(2)}`;
+  const format = (val: number) => `₹${val.toFixed(2)}`;
   const balanceDue = Math.max(0, grandTotal - amountPaid);
 
   return (

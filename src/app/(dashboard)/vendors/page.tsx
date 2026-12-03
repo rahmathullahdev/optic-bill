@@ -20,10 +20,11 @@ export default function VendorsPage() {
   const paginatedVendors = vendors.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   return (
-    <PageContainer title="Vendors" description="Manage your lab suppliers and manufacturers.">
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold tracking-tight">Vendors</h1>
-        <div className="flex items-center gap-3">
+    <PageContainer
+      title="Vendors"
+      description="Manage your lab suppliers and manufacturers."
+      action={
+        <>
           <Button variant="outline" asChild>
             <Link href="/vendors/import">
               <Upload className="mr-2 h-4 w-4" />
@@ -33,8 +34,9 @@ export default function VendorsPage() {
           <Button asChild>
             <Link href="/vendors/new">Add Vendor</Link>
           </Button>
-        </div>
-      </div>
+        </>
+      }
+    >
 
       {isLoading ? (
         <div>Loading vendors...</div>

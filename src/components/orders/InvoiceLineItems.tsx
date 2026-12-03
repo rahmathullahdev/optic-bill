@@ -98,7 +98,7 @@ export function InvoiceLineItems({ items, onChangeQuantity, onChangeDiscount, on
                     <Minus className="h-3 w-3" />
                   </Button>
                   <Input
-                    type="NUMBER"
+                    type="number"
                     value={quantity}
                     className="h-7 w-12 text-center text-sm p-1 hide-arrows"
                     min={1}
@@ -130,7 +130,7 @@ export function InvoiceLineItems({ items, onChangeQuantity, onChangeDiscount, on
                 <span className="sm:hidden text-xs text-muted-foreground">Discount %:</span>
                 <div className="flex items-center gap-1">
                   <Input
-                    type="NUMBER"
+                    type="number"
                     value={discountPercent || ""}
                     placeholder="0"
                     className="h-7 w-14 text-center text-sm p-1 hide-arrows"

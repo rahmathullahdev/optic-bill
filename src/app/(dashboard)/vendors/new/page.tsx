@@ -44,16 +44,18 @@ export default function CreateVendorPage() {
   };
 
   return (
-    <PageContainer title="Vendors" description="Add a new lab supplier to your records.">
-      <div className="flex items-center space-x-4 mb-6">
-        <Button variant="ghost" size="icon" asChild>
+    <PageContainer
+      title="Create Vendor"
+      description="Add a new lab supplier to your records."
+      action={
+        <Button variant="outline" asChild>
           <Link href="/vendors">
-            <ArrowLeft className="h-4 w-4" />
+            <ArrowLeft className="mr-2 h-4 w-4" />
+            Back to Vendors
           </Link>
         </Button>
-        <h1 className="text-2xl font-bold tracking-tight">Create Vendor</h1>
-      </div>
-
+      }
+    >
       <SectionCard className="max-w-2xl">
         <form onSubmit={onSubmit} className="space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

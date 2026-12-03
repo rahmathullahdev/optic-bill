@@ -51,18 +51,18 @@ export function CartTable({ items, onUpdateQuantity, onUpdatePrice, onRemove }: 
               </TableCell>
               <TableCell>
                 <Input 
-                  type="NUMBER" 
+                  type="number" 
                   min="1" 
                   value={item.quantity} 
-                  onChange={(e) => onUpdateQuantity(item.id, Number(e.target.value) || 1)}
+                  onChange={(e) => onUpdateQuantity(item.id, Math.max(1, Number(e.target.value) || 1))}
                   className="h-8"
                 />
               </TableCell>
               <TableCell>
                 <div className="relative">
-                  <span className="absolute left-2.5 top-1.5 text-muted-foreground text-sm">$</span>
+                  <span className="absolute left-2.5 top-1.5 text-muted-foreground text-sm">₹</span>
                   <Input 
-                    type="NUMBER" 
+                    type="number" 
                     step="0.01" 
                     value={item.unitPrice} 
                     onChange={(e) => onUpdatePrice(item.id, Number(e.target.value) || 0)}
@@ -71,7 +71,7 @@ export function CartTable({ items, onUpdateQuantity, onUpdatePrice, onRemove }: 
                 </div>
               </TableCell>
               <TableCell className="text-right font-medium">
-                ${item.total.toFixed(2)}
+                ₹{item.total.toFixed(2)}
               </TableCell>
               <TableCell>
                 <Button 

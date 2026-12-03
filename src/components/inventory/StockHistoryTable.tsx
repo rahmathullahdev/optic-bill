@@ -92,8 +92,8 @@ export function StockHistoryTable({ movements, isLoading }: StockHistoryTablePro
                   ) : null}
                   <span className={cn(
                     "font-medium", 
-                    movement.quantityChange > 0 ? "text-emerald-600" : 
-                    movement.quantityChange < 0 ? "text-red-600" : "text-gray-600"
+                    movement.quantityChange > 0 ? "text-emerald-600 dark:text-emerald-400" : 
+                    movement.quantityChange < 0 ? "text-red-600 dark:text-red-400" : "text-muted-foreground"
                   )}>
                     {movement.quantityChange > 0 ? "+" : ""}{movement.quantityChange}
                   </span>

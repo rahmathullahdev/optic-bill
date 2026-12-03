@@ -5,6 +5,13 @@ import { SettingsSection } from "./SettingsSection";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Shortcut, ShortcutService } from "@/services/shortcut.service";
 import { ProductService, ApiProduct } from "@/services/product.service";
 import { toast } from "sonner";
@@ -93,16 +100,18 @@ export function PosShortcuts() {
           </div>
           <div className="space-y-2">
             <Label>Map to Product</Label>
-            <select 
-              className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-              value={newProductId}
-              onChange={(e) => setNewProductId(e.target.value)}
-            >
-              <option value="" disabled>Select a product...</option>
-              {products.map(p => (
-                <option key={p.id} value={p.id}>{p.name} {p.sku ? `(${p.sku})` : ''}</option>
-              ))}
-            </select>
+            <Select value={newProductId} onValueChange={(val) => setNewProductId(val || "")}>
+              <SelectTrigger className="w-full h-10">
+                <SelectValue placeholder="Select a product..." />
+              </SelectTrigger>
+              <SelectContent>
+                {products.map((p) => (
+                  <SelectItem key={p.id} value={String(p.id)}>
+                    {p.name} {p.sku ? `(${p.sku})` : ""}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
           <Button onClick={handleAdd} disabled={isAdding}>
             {isAdding ? <Loader2 className="h-4 w-4 animate-spin" /> : "Add Shortcut"}
