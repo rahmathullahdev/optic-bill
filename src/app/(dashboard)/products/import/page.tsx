@@ -82,8 +82,8 @@ export default function ProductImportPage() {
             const isPast = steps.findIndex(s => s.id === currentStep) > index;
             
             return (
-              <div key={step.id} className="flex flex-col items-center w-1/4">
-                <div className={`text-sm font-medium ${isActive ? 'text-primary' : isPast ? 'text-muted-foreground' : 'text-muted-foreground/50'}`}>
+              <div key={step.id} className="flex flex-col items-center flex-1 min-w-0 px-0.5 text-center">
+                <div className={`text-xs sm:text-sm font-medium leading-tight ${isActive ? 'text-primary' : isPast ? 'text-muted-foreground' : 'text-muted-foreground/50'}`}>
                   {step.name}
                 </div>
                 <div className={`h-1 w-full mt-2 rounded-full ${isActive ? 'bg-primary' : isPast ? 'bg-primary/50' : 'bg-secondary'}`} />

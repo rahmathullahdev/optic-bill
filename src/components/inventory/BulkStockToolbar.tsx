@@ -17,19 +17,19 @@ export function BulkStockToolbar({
 }: BulkStockToolbarProps) {
   return (
     <div className={cn(
-      "fixed bottom-6 left-1/2 -translate-x-1/2 z-50",
+      "fixed inset-x-3 bottom-4 sm:inset-x-auto sm:bottom-6 sm:left-1/2 sm:-translate-x-1/2 z-50",
       "transition-all duration-300 ease-in-out",
       selectedCount > 0 ? "translate-y-0 opacity-100" : "translate-y-16 opacity-0 pointer-events-none"
     )}>
-      <div className="bg-primary text-primary-foreground shadow-lg rounded-full px-6 py-3 flex items-center space-x-6 border border-primary/20 backdrop-blur-md">
-        <div className="flex items-center space-x-2 border-r border-primary-foreground/20 pr-4">
+      <div className="bg-primary text-primary-foreground shadow-lg rounded-2xl sm:rounded-full px-3 sm:px-6 py-2.5 sm:py-3 flex flex-wrap items-center justify-center gap-2 sm:gap-6 border border-primary/20 backdrop-blur-md">
+        <div className="flex items-center gap-2 border-r border-primary-foreground/20 pr-3 sm:pr-4">
           <span className="bg-primary-foreground text-primary text-xs font-bold px-2 py-0.5 rounded-full">
             {selectedCount}
           </span>
           <span className="font-medium text-sm">Selected</span>
         </div>
         
-        <div className="flex items-center space-x-2">
+        <div className="flex items-center gap-1 sm:gap-2">
           <Button 
             variant="ghost" 
             size="sm" 

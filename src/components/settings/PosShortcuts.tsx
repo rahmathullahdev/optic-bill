@@ -118,8 +118,8 @@ export function PosShortcuts() {
           </Button>
         </div>
 
-        <div className="rounded-md border">
-          <table className="w-full text-sm text-left">
+        <div className="rounded-md border overflow-x-auto">
+          <table className="w-full min-w-[480px] text-sm text-left">
             <thead className="bg-muted text-muted-foreground border-b">
               <tr>
                 <th className="px-4 py-3 font-medium">Shortcut Key</th>

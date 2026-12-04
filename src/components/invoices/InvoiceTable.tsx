@@ -33,7 +33,7 @@ import { InvoiceUrlState } from "@/hooks/useInvoiceUrlState";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { fetchClient } from "@/lib/api-client";
-import { handleRowClick } from "@/lib/table-utils";
+import { getColumnLabel, handleRowClick } from "@/lib/table-utils";
 import { StockPagination } from "@/components/inventory/StockPagination";
 import { toast } from "sonner";
 
@@ -196,7 +196,7 @@ export function InvoiceTable({ data, isLoading, totalItems, state, updateState, 
   return (
     <div className="space-y-4">
       <div className="rounded-md border border-border bg-card">
-        <Table>
+        <Table className="responsive-table">
           <TableHeader className="bg-muted/50">
             {table.getHeaderGroups().map((headerGroup) => (
               <TableRow key={headerGroup.id}>
@@ -226,7 +226,7 @@ export function InvoiceTable({ data, isLoading, totalItems, state, updateState, 
                   onKeyDown={(e) => handleRowClick(e, router, `/invoices/${row.original.id}`)}
                 >
                   {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id}>
+                    <TableCell key={cell.id} data-label={getColumnLabel(cell.column)}>
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}
                     </TableCell>
                   ))}

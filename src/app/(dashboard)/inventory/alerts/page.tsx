@@ -136,7 +136,7 @@ export default function LowStockAlertsPage() {
         />
       </div>
 
-      <div className="bg-card border border-border rounded-lg shadow-sm p-6">
+      <div className="bg-card border border-border rounded-lg shadow-sm p-4 sm:p-6">
         <InventoryAlertFilters 
           searchQuery={searchQuery}
           onSearchChange={(val) => { setSearchQuery(val); setCurrentPage(1); }}
@@ -194,7 +194,7 @@ export default function LowStockAlertsPage() {
           </div>
         ) : (
           <div className="rounded-md border overflow-hidden">
-            <Table>
+            <Table className="responsive-table">
               <TableHeader>
                 <TableRow className="bg-muted/50 hover:bg-muted/50">
                   <TableHead>Product Info</TableHead>
@@ -211,13 +211,13 @@ export default function LowStockAlertsPage() {
                   
                   return (
                     <TableRow key={product.id} className="hover:bg-muted/50 transition-colors">
-                      <TableCell>
+                      <TableCell data-label="Product">
                         <div className="flex flex-col">
                           <span className="font-medium text-foreground">{product.name}</span>
                           <span className="text-xs text-muted-foreground">{product.sku}</span>
                         </div>
                       </TableCell>
-                      <TableCell>
+                      <TableCell data-label="Category">
                         {category ? (
                           <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-secondary text-secondary-foreground">
                             {category.name}
@@ -226,16 +226,16 @@ export default function LowStockAlertsPage() {
                           <span className="text-xs text-muted-foreground">Uncategorized</span>
                         )}
                       </TableCell>
-                      <TableCell className="text-right font-bold text-foreground">
+                      <TableCell className="text-right font-bold text-foreground" data-label="Stock">
                         {product.currentStock}
                       </TableCell>
-                      <TableCell className="text-right text-muted-foreground text-sm">
+                      <TableCell className="text-right text-muted-foreground text-sm" data-label="Threshold">
                         {product.minStockAlert || 0}
                       </TableCell>
-                      <TableCell>
+                      <TableCell data-label="Severity">
                         <AlertSeverityBadge severity={product.severity} />
                       </TableCell>
-                      <TableCell className="text-right pr-4">
+                      <TableCell className="text-right pr-4" data-label="Actions">
                         <AlertActionDropdown 
                           product={product} 
                           onAdjustStock={setStockUpdateProduct}

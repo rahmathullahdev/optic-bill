@@ -1,4 +1,26 @@
 import React from "react";
+import type { Column } from "@tanstack/react-table";
+
+/**
+ * Returns a human-readable label for a column, used as the data-label shown
+ * when tables collapse into cards on small screens.
+ */
+export function getColumnLabel<TData, TValue>(
+  column: Column<TData, TValue>
+): string {
+  const metaLabel = (column.columnDef.meta as { label?: string } | undefined)
+    ?.label;
+  if (metaLabel) return metaLabel;
+
+  const header = column.columnDef.header;
+  if (typeof header === "string") return header;
+  if (column.id === "select") return "Select";
+  if (column.id === "actions") return "Actions";
+
+  return column.id
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/^./, (char) => char.toUpperCase());
+}
 
 /**
  * Handles row clicks in a data table, preventing navigation if the click originated

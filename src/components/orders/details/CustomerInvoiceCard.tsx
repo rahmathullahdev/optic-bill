@@ -45,9 +45,9 @@ export function CustomerInvoiceCard({
         )}
         
         {customer?.email && (
-          <div className="flex items-center gap-3">
-            <MailIcon className="h-5 w-5 text-muted-foreground" />
-            <p className="text-sm text-muted-foreground">{customer.email}</p>
+          <div className="flex items-center gap-3 min-w-0">
+            <MailIcon className="h-5 w-5 text-muted-foreground shrink-0" />
+            <p className="text-sm text-muted-foreground break-all min-w-0">{customer.email}</p>
           </div>
         )}
         

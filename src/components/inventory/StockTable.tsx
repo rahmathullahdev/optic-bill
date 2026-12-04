@@ -82,7 +82,7 @@ export function StockTable({
 
   return (
     <div className="rounded-md border bg-card overflow-hidden">
-      <Table>
+      <Table className="responsive-table">
         <TableHeader>
           <TableRow className="bg-muted/50 hover:bg-muted/50">
             <TableHead className="w-12 px-4">
@@ -127,7 +127,7 @@ export function StockTable({
                 onClick={(e) => handleRowClick(e, router, `/products/${product.id}`)}
                 onKeyDown={(e) => handleRowClick(e, router, `/products/${product.id}`)}
               >
-                <TableCell className="px-4">
+                <TableCell className="px-4" data-label="Select">
                   {onSelectRow && (
                     <Checkbox 
                       checked={selectedIds.has(product.id)}
@@ -136,13 +136,13 @@ export function StockTable({
                     />
                   )}
                 </TableCell>
-                <TableCell>
+                <TableCell data-label="Product">
                   <div className="flex flex-col">
                     <span className="font-medium text-foreground">{product.name}</span>
                     <span className="text-xs text-muted-foreground">{product.sku}</span>
                   </div>
                 </TableCell>
-                <TableCell>
+                <TableCell data-label="Category">
                   {category ? (
                     <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-secondary text-secondary-foreground">
                       {category.name}
@@ -151,22 +151,22 @@ export function StockTable({
                     <span className="text-xs text-muted-foreground">Uncategorized</span>
                   )}
                 </TableCell>
-                <TableCell className="text-right font-medium">
+                <TableCell className="text-right font-medium" data-label="Current Stock">
                   {currentStock}
                 </TableCell>
-                <TableCell className="text-right text-muted-foreground text-sm">
+                <TableCell className="text-right text-muted-foreground text-sm" data-label="Reserved">
                   {reservedStock}
                 </TableCell>
-                <TableCell className="text-right font-bold text-primary">
+                <TableCell className="text-right font-bold text-primary" data-label="Available">
                   {availableStock}
                 </TableCell>
-                <TableCell>
+                <TableCell data-label="Status">
                   <StockStatusBadge status={status as StockStatus} />
                 </TableCell>
-                <TableCell className="text-sm text-muted-foreground">
+                <TableCell className="text-sm text-muted-foreground" data-label="Last Updated">
                   {dateStr}
                 </TableCell>
-                <TableCell className="text-right pr-4">
+                <TableCell className="text-right pr-4" data-label="Actions">
                   <StockActionsDropdown 
                     product={product} 
                     onAdjustStock={onAdjustStock}

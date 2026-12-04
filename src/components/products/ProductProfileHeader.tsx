@@ -22,15 +22,15 @@ export function ProductProfileHeader({
 }: ProductProfileHeaderProps) {
   return (
     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-      <div className="flex items-center gap-4">
-        <Button variant="outline" size="icon" asChild>
+      <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+        <Button variant="outline" size="icon" asChild className="shrink-0">
           <Link href="/products">
             <ArrowLeft className="h-4 w-4" />
           </Link>
         </Button>
-        <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">{name}</h1>
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground break-words">{name}</h1>
             <ProductStatusBadge type="active" isActive={isActive} />
           </div>
           <p className="text-sm text-muted-foreground mt-1">
@@ -39,7 +39,7 @@ export function ProductProfileHeader({
         </div>
       </div>
       
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Button variant="outline" onClick={onQuickStockUpdate}>
           <PackagePlus className="mr-2 h-4 w-4" />
           Update Stock

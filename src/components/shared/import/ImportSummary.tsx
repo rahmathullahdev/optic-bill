@@ -22,7 +22,7 @@ export function ImportSummary({
   const totalAttempted = result.successCount + result.failedRows.length;
 
   return (
-    <div className="p-8 max-w-3xl mx-auto">
+    <div className="p-4 sm:p-8 max-w-3xl mx-auto">
       <div className="text-center mb-8">
         <div className={`mx-auto w-16 h-16 rounded-full flex items-center justify-center mb-4 ${hasErrors ? (result.successCount > 0 ? "bg-amber-100 text-amber-600" : "bg-red-100 text-red-600") : "bg-green-100 text-green-600"}`}>
           {hasErrors ? (
@@ -37,7 +37,7 @@ export function ImportSummary({
         </p>
       </div>
 
-      <div className="grid grid-cols-3 gap-4 mb-8">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
         <div className="bg-card border rounded-lg p-4 text-center shadow-sm">
           <div className="text-3xl font-bold text-green-600 mb-1">{result.successCount}</div>
           <div className="text-sm font-medium text-muted-foreground">Successful</div>

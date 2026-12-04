@@ -50,6 +50,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { ShieldAlert } from "lucide-react";
 import { RequireRole } from "@/components/auth/RequireRole";
+import { getColumnLabel } from "@/lib/table-utils";
 
 interface CategoryTableProps {
   data: ApiCategory[];
@@ -219,14 +220,14 @@ export function CategoryTable({
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <div className="flex items-center space-x-2">
-          <div className="relative">
+        <div className="flex items-center space-x-2 w-full sm:w-auto">
+          <div className="relative w-full sm:w-auto">
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input
               placeholder="Search categories..."
               value={globalFilter ?? ""}
               onChange={(event) => setGlobalFilter(event.target.value)}
-              className="pl-8 w-[250px] lg:w-[300px]"
+              className="pl-8 w-full sm:w-[250px] lg:w-[300px]"
             />
           </div>
         </div>
@@ -244,7 +245,7 @@ export function CategoryTable({
         />
       ) : (
         <div className="rounded-md border border-border bg-card">
-          <Table>
+          <Table className="responsive-table">
             <TableHeader className="bg-muted/50">
               {table.getHeaderGroups().map((headerGroup) => (
                 <TableRow key={headerGroup.id}>
@@ -268,7 +269,7 @@ export function CategoryTable({
                 table.getRowModel().rows.map((row) => (
                   <TableRow key={row.id} className="hover:bg-muted/50">
                     {row.getVisibleCells().map((cell) => (
-                      <TableCell key={cell.id}>
+                      <TableCell key={cell.id} data-label={getColumnLabel(cell.column)}>
                         {flexRender(cell.column.columnDef.cell, cell.getContext())}
                       </TableCell>
                     ))}

@@ -102,7 +102,7 @@ function CustomerCard({
   return (
     <div
       className={cn(
-        "flex items-center justify-between p-4 rounded-xl border transition-all duration-200",
+        "flex flex-col gap-3 p-4 rounded-xl border transition-all duration-200 sm:flex-row sm:items-center sm:justify-between",
         isToday
           ? "border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-700"
           : isSoon
@@ -110,7 +110,7 @@ function CustomerCard({
           : "border-border bg-card hover:bg-muted/50"
       )}
     >
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-4 min-w-0">
         {/* Avatar */}
         <div
           className={cn(
@@ -122,8 +122,8 @@ function CustomerCard({
         </div>
 
         {/* Info */}
-        <div>
-          <div className="flex items-center gap-2">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold text-foreground">{customer.fullName}</span>
             {isToday && (
               <Badge className="bg-amber-500 text-white text-xs px-1.5 py-0">
@@ -141,13 +141,13 @@ function CustomerCard({
               </Badge>
             )}
           </div>
-          <div className="flex items-center gap-3 mt-0.5 text-sm text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-0.5 text-sm text-muted-foreground">
             <span className="flex items-center gap-1">
-              <Phone className="h-3 w-3" /> {customer.phone}
+              <Phone className="h-3 w-3 shrink-0" /> {customer.phone}
             </span>
             {customer.email && (
-              <span className="flex items-center gap-1">
-                <Mail className="h-3 w-3" /> {customer.email}
+              <span className="flex items-center gap-1 min-w-0 break-all">
+                <Mail className="h-3 w-3 shrink-0" /> {customer.email}
               </span>
             )}
           </div>
@@ -155,7 +155,7 @@ function CustomerCard({
       </div>
 
       {/* Right side */}
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
         <div className="text-right hidden sm:block mr-2">
           <div className="text-sm font-semibold text-foreground">
             {dateValue ? new Date(dateValue).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "—"}

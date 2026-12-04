@@ -29,7 +29,7 @@ import { RoleBadge } from "./RoleBadge";
 import Link from "next/link";
 import { Eye, Edit } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { handleRowClick } from "@/lib/table-utils";
+import { getColumnLabel, handleRowClick } from "@/lib/table-utils";
 
 interface UserTableProps {
   data: User[];
@@ -120,7 +120,7 @@ export function UserTable({ data }: UserTableProps) {
       <FilterBar globalFilter={globalFilter} setGlobalFilter={setGlobalFilter} placeholder="Search users by name or email..." />
       
       <div className="rounded-md border border-border bg-card">
-        <Table>
+        <Table className="responsive-table">
           <TableHeader className="bg-muted/50">
             {table.getHeaderGroups().map((headerGroup) => (
               <TableRow key={headerGroup.id}>
@@ -144,7 +144,7 @@ export function UserTable({ data }: UserTableProps) {
                   onKeyDown={(e) => handleRowClick(e, router, `/users/${row.original.id}`)}
                 >
                   {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id}>
+                    <TableCell key={cell.id} data-label={getColumnLabel(cell.column)}>
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}
                     </TableCell>
                   ))}

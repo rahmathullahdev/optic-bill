@@ -82,7 +82,7 @@ export function ImportPreview({ fields, data, onConfirm, onBack }: ImportPreview
         )}
       </div>
 
-      <div className="border rounded-lg overflow-hidden max-h-[400px] overflow-y-auto mb-6">
+      <div className="border rounded-lg max-h-[400px] overflow-auto mb-6">
         <table className="w-full text-sm text-left">
           <thead className="text-xs uppercase bg-muted/50 sticky top-0 z-10">
             <tr>

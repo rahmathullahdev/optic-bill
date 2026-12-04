@@ -26,7 +26,7 @@ export function InvoicePrintToolbar({ printRef, receiptRef, invoiceNumber, invoi
   const filename = `invoice-${invoiceNumber}.pdf`;
 
   return (
-    <div className="flex items-center gap-2 print:hidden">
+    <div className="flex flex-wrap items-center gap-2 print:hidden">
       {/* Print Actions */}
       <Button variant="outline" onClick={() => handlePrintInvoice()}>
         <FileText className="mr-2 h-4 w-4" /> Print A4

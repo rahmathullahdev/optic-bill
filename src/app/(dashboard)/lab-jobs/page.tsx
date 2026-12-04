@@ -158,7 +158,7 @@ export default function LabJobsPage() {
           icon={Boxes}
         />
       ) : (
-        <div className="rounded-xl border border-border overflow-hidden shadow-sm">
+        <div className="rounded-xl border border-border overflow-x-auto shadow-sm">
           <table className="min-w-full divide-y divide-border">
             <thead className="bg-muted/50">
               <tr>

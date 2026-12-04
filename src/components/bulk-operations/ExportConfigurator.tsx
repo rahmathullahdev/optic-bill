@@ -119,7 +119,7 @@ export function ExportConfigurator() {
       </div>
 
       <div className="space-y-6">
-        <div className="bg-card rounded-lg border border-border shadow-sm p-6 sticky top-6">
+        <div className="bg-card rounded-lg border border-border shadow-sm p-4 sm:p-6 lg:sticky lg:top-6">
           <h3 className="font-medium text-lg mb-6">3. Export Format</h3>
           
           <div className="space-y-4 mb-8">

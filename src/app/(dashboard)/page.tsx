@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { SectionCard } from "@/components/dashboard/SectionCard";
 import { OrderTable } from "@/components/orders/OrderTable";
-import { Users, FileText, Package, DollarSign, Loader2 } from "lucide-react";
+import { Users, FileText, Package, IndianRupee, Loader2 } from "lucide-react";
 import { ReportService, SalesReportData, CustomerReportData } from "@/services/report.service";
 import { OrderService } from "@/services/order.service";
 import { ApiInvoice } from "@/types/order";
@@ -67,12 +67,12 @@ export default function DashboardPage() {
       description="Overview of your business metrics and recent activity."
     >
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-6">
-        <div className="bg-card border border-border rounded-lg p-6 flex items-center space-x-4 shadow-sm">
-          <div className="bg-primary/10 p-3 rounded-full text-primary">
-            <DollarSign className="h-6 w-6" />
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <div className="bg-card border border-border rounded-lg p-4 sm:p-5 flex items-center gap-3 sm:space-x-4 shadow-sm">
+          <div className="bg-primary/10 p-3 rounded-full text-primary shrink-0">
+            <IndianRupee className="h-6 w-6" />
           </div>
-          <div>
+          <div className="min-w-0">
             <p className="text-sm font-medium text-muted-foreground">Total Revenue (This Month)</p>
             <p className="text-2xl font-semibold text-foreground">
               {formatCurrency(salesData?.kpis?.revenue || 0)}
@@ -80,41 +80,49 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        <div className="bg-card border border-border rounded-lg p-6 flex items-center space-x-4 shadow-sm">
-          <div className="bg-primary/10 p-3 rounded-full text-primary">
+        <div className="bg-card border border-border rounded-lg p-4 sm:p-5 flex items-center gap-3 sm:space-x-4 shadow-sm">
+          <div className="bg-primary/10 p-3 rounded-full text-primary shrink-0">
             <FileText className="h-6 w-6" />
           </div>
-          <div>
+          <div className="min-w-0">
             <p className="text-sm font-medium text-muted-foreground">Invoices (This Month)</p>
             <p className="text-2xl font-semibold text-foreground">{salesData?.kpis?.totalInvoices || 0}</p>
           </div>
         </div>
 
-        <div className="bg-card border border-border rounded-lg p-6 flex items-center space-x-4 shadow-sm">
-          <div className="bg-primary/10 p-3 rounded-full text-primary">
+        <div className="bg-card border border-border rounded-lg p-4 sm:p-5 flex items-center gap-3 sm:space-x-4 shadow-sm">
+          <div className="bg-primary/10 p-3 rounded-full text-primary shrink-0">
             <Users className="h-6 w-6" />
           </div>
-          <div>
+          <div className="min-w-0">
             <p className="text-sm font-medium text-muted-foreground">New Customers</p>
             <p className="text-2xl font-semibold text-foreground">{customerData?.kpis?.newCustomers || 0}</p>
           </div>
         </div>
 
-        <div className="bg-card border border-border rounded-lg p-6 flex items-center space-x-4 shadow-sm">
-          <div className="bg-primary/10 p-3 rounded-full text-primary">
+        <div className="bg-card border border-border rounded-lg p-4 sm:p-5 flex items-center gap-3 sm:space-x-4 shadow-sm">
+          <div className="bg-primary/10 p-3 rounded-full text-primary shrink-0">
             <Package className="h-6 w-6" />
           </div>
-          <div>
+          <div className="min-w-0">
             <p className="text-sm font-medium text-muted-foreground">Products Sold (Top 5)</p>
             <p className="text-2xl font-semibold text-foreground">{totalProductsSold}</p>
           </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         {/* Recent Activity */}
-        <div className="lg:col-span-2">
-          <SectionCard title="Recent Activity" description="Latest invoices and transactions.">
+        <div className="lg:col-span-2 min-w-0">
+          <SectionCard
+            title="Recent Activity"
+            description="Latest invoices and transactions."
+            action={
+              <Link href="/orders" className="text-sm font-medium text-primary hover:underline whitespace-nowrap">
+                View all &rarr;
+              </Link>
+            }
+          >
             {recentOrders && recentOrders.length > 0 ? (
               <OrderTable 
                 orders={recentOrders} 
@@ -129,23 +137,35 @@ export default function DashboardPage() {
         </div>
 
         {/* Low Stock Alerts */}
-        <div className="lg:col-span-1">
-          <SectionCard title="Low Stock Alerts" description="Products that need restocking.">
-            <div className="space-y-4">
+        <div className="lg:col-span-1 min-w-0">
+          <SectionCard
+            title="Low Stock Alerts"
+            description="Products that need restocking."
+            action={
+              lowStock.length > 0 ? (
+                <span className="text-xs font-medium text-destructive bg-destructive/10 px-2.5 py-1 rounded-full whitespace-nowrap">
+                  {lowStock.length} alerts
+                </span>
+              ) : null
+            }
+          >
+            <div className="space-y-3">
               {lowStock && lowStock.length > 0 ? (
-                lowStock.map((item, i) => (
-                  <div key={i} className="flex items-center justify-between p-3 bg-muted rounded-md border border-border">
-                    <div className="flex items-center space-x-3">
-                      <div className="w-10 h-10 bg-background rounded-md flex items-center justify-center border border-border">
-                        <Package className="h-5 w-5 text-muted-foreground" />
+                lowStock.slice(0, 5).map((item, i) => (
+                  <div key={item.id || i} className="flex items-center justify-between gap-3 p-3 bg-muted/60 rounded-md border border-border">
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <div className="w-9 h-9 bg-background rounded-md flex items-center justify-center border border-border shrink-0">
+                        <Package className="h-4 w-4 text-muted-foreground" />
                       </div>
-                      <div>
-                        <p className="text-sm font-medium text-foreground">{item.name || 'Product'}</p>
-                        <p className="text-xs text-muted-foreground">Stock: {item.stock ?? 0} left (Min: {item.minStockAlert ?? 5})</p>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-medium text-foreground truncate">{item.name || "Product"}</p>
+                        <p className="text-xs text-muted-foreground">
+                          Stock: {item.stockQuantity ?? item.stock ?? 0} left (Min: {item.minStockAlert ?? 5})
+                        </p>
                       </div>
                     </div>
-                    <span className="text-xs font-medium text-destructive bg-destructive/10 px-2 py-1 rounded">
-                      Low
+                    <span className="text-xs font-medium text-destructive bg-destructive/10 px-2 py-1 rounded shrink-0">
+                      {(item.stockQuantity ?? item.stock ?? 0) <= 0 ? "Out" : "Low"}
                     </span>
                   </div>
                 ))
@@ -156,11 +176,14 @@ export default function DashboardPage() {
               )}
             </div>
             {lowStock && lowStock.length > 0 && (
-               <div className="mt-4 pt-4 border-t border-border flex justify-end">
-                 <Link href="/inventory/alerts" className="text-sm text-primary hover:underline">
-                   View all alerts &rarr;
-                 </Link>
-               </div>
+              <div className="mt-4 pt-3 border-t border-border flex items-center justify-between gap-2">
+                <span className="text-xs text-muted-foreground">
+                  Showing {Math.min(5, lowStock.length)} of {lowStock.length}
+                </span>
+                <Link href="/inventory/alerts" className="text-sm font-medium text-primary hover:underline whitespace-nowrap">
+                  View all alerts &rarr;
+                </Link>
+              </div>
             )}
           </SectionCard>
         </div>

@@ -52,7 +52,7 @@ export function StockHistoryTable({ movements, isLoading }: StockHistoryTablePro
 
   return (
     <div className="rounded-md border overflow-hidden">
-      <Table>
+      <Table className="responsive-table">
         <TableHeader>
           <TableRow className="bg-muted/50 hover:bg-muted/50">
             <TableHead>Date / ID</TableHead>
@@ -66,7 +66,7 @@ export function StockHistoryTable({ movements, isLoading }: StockHistoryTablePro
         <TableBody>
           {(movements || []).map((movement) => (
             <TableRow key={movement.id} className="hover:bg-muted/50 transition-colors">
-              <TableCell>
+              <TableCell data-label="Date">
                 <div className="flex flex-col">
                   <span className="font-medium text-foreground">
                     {new Date(movement.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
@@ -74,16 +74,16 @@ export function StockHistoryTable({ movements, isLoading }: StockHistoryTablePro
                   <span className="text-xs text-muted-foreground">Ledger #{movement.id}</span>
                 </div>
               </TableCell>
-              <TableCell>
+              <TableCell data-label="Product">
                 <div className="flex flex-col">
                   <span className="font-medium text-foreground">{movement.product?.name || "Unknown"}</span>
                   <span className="text-xs text-muted-foreground">{movement.product?.sku || "N/A"}</span>
                 </div>
               </TableCell>
-              <TableCell>
+              <TableCell data-label="Type">
                 <MovementTypeBadge type={movement.movementType} />
               </TableCell>
-              <TableCell>
+              <TableCell data-label="Movement">
                 <div className="flex items-center space-x-1">
                   {movement.quantityChange > 0 ? (
                     <ArrowUp className="h-3 w-3 text-emerald-600" />
@@ -99,10 +99,10 @@ export function StockHistoryTable({ movements, isLoading }: StockHistoryTablePro
                   </span>
                 </div>
               </TableCell>
-              <TableCell>
+              <TableCell data-label="Reason">
                 <span className="text-sm">{movement.notes || "-"}</span>
               </TableCell>
-              <TableCell>
+              <TableCell data-label="User">
                 <span className="text-sm text-muted-foreground">{movement.creator?.fullName || "System"}</span>
               </TableCell>
             </TableRow>

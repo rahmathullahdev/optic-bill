@@ -53,7 +53,7 @@ export default function VendorsPage() {
           icon={Users}
         />
       ) : (
-        <div className="border rounded-md shadow-sm">
+        <div className="border rounded-md shadow-sm overflow-x-auto">
           <table className="min-w-full divide-y divide-border">
             <thead className="bg-muted">
               <tr>

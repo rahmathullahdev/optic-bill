@@ -34,7 +34,7 @@ export function ExportHistoryTable({ history, onDownload, onDelete }: ExportHist
 
   return (
     <div className="rounded-md border border-border bg-card">
-      <Table>
+      <Table className="responsive-table">
         <TableHeader>
           <TableRow>
             <TableHead>Report Type</TableHead>
@@ -48,21 +48,21 @@ export function ExportHistoryTable({ history, onDownload, onDelete }: ExportHist
         <TableBody>
           {history.map((record) => (
             <TableRow key={record.id}>
-              <TableCell className="font-medium">{record.type}</TableCell>
-              <TableCell className="text-muted-foreground text-sm">{record.dateRange}</TableCell>
-              <TableCell className="text-muted-foreground text-sm">
+              <TableCell className="font-medium" data-label="Report Type">{record.type}</TableCell>
+              <TableCell className="text-muted-foreground text-sm" data-label="Date Range">{record.dateRange}</TableCell>
+              <TableCell className="text-muted-foreground text-sm" data-label="Requested On">
                 {format(new Date(record.createdAt), "MMM d, yyyy h:mm a")}
               </TableCell>
-              <TableCell>
+              <TableCell data-label="Format">
                 <span className="uppercase text-xs font-semibold bg-muted px-2 py-1 rounded">
                   {record.format}
                 </span>
                 {record.size && <span className="text-xs text-muted-foreground ml-2">{record.size}</span>}
               </TableCell>
-              <TableCell>
+              <TableCell data-label="Status">
                 <ExportStatusBadge status={record.status} />
               </TableCell>
-              <TableCell className="text-right space-x-2">
+              <TableCell className="text-right space-x-2" data-label="Actions">
                 <Button
                   variant="outline"
                   size="sm"

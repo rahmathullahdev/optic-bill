@@ -75,7 +75,7 @@ export function SalesReportToolbar({
                 )}
               </Button>
             </PopoverTrigger>
-            <PopoverContent className="w-auto p-0" align="start">
+            <PopoverContent className="w-auto max-w-[calc(100vw-2rem)] overflow-x-auto p-0" align="start">
               <Calendar
                 mode="range"
                 defaultMonth={dateRange?.from}

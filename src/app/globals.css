@@ -122,9 +122,11 @@
   }
   body {
     @apply bg-background text-foreground antialiased overflow-hidden h-[100dvh];
+    -webkit-tap-highlight-color: transparent;
   }
   html {
     @apply font-sans;
+    -webkit-text-size-adjust: 100%;
   }
   
   /* Premium Typography Refinements */
@@ -157,5 +159,59 @@
   }
   .page-transition {
     @apply animate-in fade-in slide-in-from-bottom-2 duration-500 ease-out;
+  }
+}
+
+/* Collapse data tables into stacked cards on phones */
+@media (max-width: 639px) {
+  table.responsive-table {
+    display: block;
+  }
+  table.responsive-table thead {
+    display: none;
+  }
+  table.responsive-table tbody,
+  table.responsive-table tr {
+    display: block;
+    width: 100%;
+  }
+  table.responsive-table tr {
+    margin: 0.5rem;
+    padding: 0.25rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    background: var(--card);
+  }
+  table.responsive-table tr[data-state="selected"] {
+    border-color: var(--primary);
+    background: color-mix(in oklab, var(--primary) 6%, var(--card));
+  }
+  table.responsive-table td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    width: 100%;
+    padding: 0.5rem 0;
+    border: 0;
+    border-top: 1px dashed var(--border);
+    white-space: normal;
+    text-align: right;
+  }
+  table.responsive-table td:first-child {
+    border-top: 0;
+  }
+  table.responsive-table td[data-label]::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+  }
+  table.responsive-table td[colspan] {
+    display: block;
+    text-align: center;
   }
 }

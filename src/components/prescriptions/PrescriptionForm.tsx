@@ -421,7 +421,8 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
             if (formIndex === -1 || activeTestTab !== testType.id) return null;
 
             return (
-              <div key={testType.id} className="p-6 space-y-8 animate-in fade-in-50">
+              <div key={testType.id} className="p-4 sm:p-6 overflow-x-auto animate-in fade-in-50">
+                <div className="min-w-[640px] space-y-8">
                 {/* RIGHT EYE */}
                 <div className="space-y-4">
                   <h4 className="font-semibold text-blue-700 flex items-center gap-2">
@@ -530,6 +531,7 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
                       <div className="col-span-4 text-xs text-muted-foreground italic">Base Curve / Diameter (Contact Lens)</div>
                     </div>
                   )}
+                </div>
                 </div>
               </div>
             );

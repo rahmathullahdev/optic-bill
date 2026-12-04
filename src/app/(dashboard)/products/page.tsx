@@ -325,7 +325,7 @@ export default function ProductsPage() {
         title="All Products" 
         action={{ label: "Add Product", href: "/products/create" }} 
       >
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" asChild>
             <Link href="/categories">
               <Tags className="mr-2 h-4 w-4" />

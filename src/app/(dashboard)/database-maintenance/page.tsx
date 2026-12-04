@@ -133,7 +133,7 @@ export default function DatabaseMaintenancePage() {
             Administrative tools for optimizing local ERP data.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={loadStats} disabled={loading}>
             <RefreshCw className={`mr-2 h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
             Refresh
@@ -208,7 +208,7 @@ export default function DatabaseMaintenancePage() {
         </CardHeader>
         <CardContent>
           <div className="rounded-md border">
-            <Table>
+            <Table className="responsive-table">
               <TableHeader>
                 <TableRow>
                   <TableHead>Table Name</TableHead>
@@ -229,16 +229,16 @@ export default function DatabaseMaintenancePage() {
                 ) : (
                   stats.map((stat) => (
                     <TableRow key={stat.tableName}>
-                      <TableCell className="font-medium text-primary">
+                      <TableCell className="font-medium text-primary" data-label="Table Name">
                         {stat.tableName}
                       </TableCell>
-                      <TableCell>{formatBytes(stat.totalSizeBytes)}</TableCell>
-                      <TableCell>{parseInt(stat.liveRows as any, 10).toLocaleString()}</TableCell>
-                      <TableCell className={parseInt(stat.deadRows as any, 10) > 0 ? "text-amber-600 dark:text-amber-500 font-medium" : ""}>
+                      <TableCell data-label="Size on Disk">{formatBytes(stat.totalSizeBytes)}</TableCell>
+                      <TableCell data-label="Live Rows">{parseInt(stat.liveRows as any, 10).toLocaleString()}</TableCell>
+                      <TableCell className={parseInt(stat.deadRows as any, 10) > 0 ? "text-amber-600 dark:text-amber-500 font-medium" : ""} data-label="Dead Rows">
                         {parseInt(stat.deadRows as any, 10).toLocaleString()}
                       </TableCell>
-                      <TableCell>{parseInt(stat.indexScans as any, 10).toLocaleString()}</TableCell>
-                      <TableCell>
+                      <TableCell data-label="Index Scans">{parseInt(stat.indexScans as any, 10).toLocaleString()}</TableCell>
+                      <TableCell data-label="Last Vacuum">
                         {stat.lastVacuum || stat.lastAutoVacuum 
                           ? format(new Date(stat.lastVacuum || stat.lastAutoVacuum as string), 'PP p') 
                           : 'Never'}

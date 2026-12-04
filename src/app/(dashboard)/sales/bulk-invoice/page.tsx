@@ -254,12 +254,12 @@ export default function BulkInvoicePage() {
             </table>
           </div>
         </CardContent>
-        <CardFooter className="flex justify-between bg-muted/30 border-t border-border pt-6">
+        <CardFooter className="flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-center bg-muted/30 border-t border-border pt-6">
           <div className="text-lg">
             <span className="text-muted-foreground mr-2">Estimated Grand Total:</span>
             <span className="font-bold text-xl">{formatCurrency(calculateTotal())}</span>
           </div>
-          <Button onClick={handleSubmit} disabled={isSubmitting || !customerId} className="min-w-[200px]">
+          <Button onClick={handleSubmit} disabled={isSubmitting || !customerId} className="w-full sm:w-auto sm:min-w-[200px]">
             {isSubmitting ? "Processing..." : <><Save className="w-4 h-4 mr-2" /> Generate Bulk Invoice</>}
           </Button>
         </CardFooter>

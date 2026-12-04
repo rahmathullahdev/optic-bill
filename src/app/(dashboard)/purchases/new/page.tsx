@@ -195,12 +195,12 @@ export default function NewPurchasePage() {
         </Card>
 
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between">
+          <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <CardTitle>Purchase Items</CardTitle>
               <CardDescription>Add products and unit cost prices received in this bill.</CardDescription>
             </div>
-            <Button variant="secondary" size="sm" onClick={handleAddItem}>
+            <Button variant="secondary" size="sm" onClick={handleAddItem} className="w-full sm:w-auto">
               <Plus className="mr-2 h-4 w-4" />
               Add Standard Product
             </Button>

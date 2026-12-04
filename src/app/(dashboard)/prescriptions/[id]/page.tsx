@@ -72,10 +72,10 @@ export default function PrescriptionDetailPage({ params }: { params: Promise<{ i
       <PrescriptionHeader prescription={prescription} />
 
       <Tabs defaultValue="overview" className="space-y-6">
-        <TabsList>
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="patient">Patient Details</TabsTrigger>
-          <TabsTrigger value="history">Patient History</TabsTrigger>
+        <TabsList className="w-full justify-start overflow-x-auto [scrollbar-width:none]">
+          <TabsTrigger value="overview" className="flex-none">Overview</TabsTrigger>
+          <TabsTrigger value="patient" className="flex-none">Patient Details</TabsTrigger>
+          <TabsTrigger value="history" className="flex-none">Patient History</TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview" className="space-y-6">

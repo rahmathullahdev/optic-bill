@@ -1,7 +1,7 @@
 export function DataTablePlaceholder() {
   return (
     <div className="w-full">
-      <div className="rounded-md border border-border overflow-hidden">
+      <div className="rounded-md border border-border overflow-x-auto">
         <table className="w-full text-sm text-left">
           <thead className="bg-muted text-muted-foreground border-b border-border">
             <tr>

@@ -36,7 +36,7 @@ export function EditSummaryPanel({
   onCancel
 }: EditSummaryPanelProps) {
   return (
-    <Card className="border-primary/20 shadow-md sticky top-6">
+    <Card className="border-primary/20 shadow-md lg:sticky lg:top-6">
       <CardHeader className="bg-primary/5 pb-4 border-b">
         <CardTitle className="flex items-center gap-2 text-primary text-lg">
           Summary

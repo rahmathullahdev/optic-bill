@@ -70,8 +70,8 @@ export default function BarcodesDashboardPage() {
 
   return (
     <PageContainer title="Barcode Dashboard" description="Manage barcode generation, printing, and confirmation.">
-      <div className="flex justify-between items-center mb-6">
-        <div className="flex space-x-2 bg-muted p-1 rounded-md">
+      <div className="flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-center mb-6">
+        <div className="flex space-x-2 bg-muted p-1 rounded-md overflow-x-auto [scrollbar-width:none]">
           <Button 
             variant={activeTab === 'PENDING_PRINT' ? 'default' : 'ghost'} 
             size="sm"
@@ -89,7 +89,7 @@ export default function BarcodesDashboardPage() {
         </div>
         <div className="flex items-center gap-3">
           {activeTab === 'PENDING_PRINT' && (
-            <Button variant="default" onClick={handlePrintClick}>
+            <Button variant="default" onClick={handlePrintClick} className="w-full sm:w-auto">
               <Printer className="mr-2 h-4 w-4" />
               Print Selected Stickers
             </Button>
@@ -97,7 +97,7 @@ export default function BarcodesDashboardPage() {
         </div>
       </div>
 
-      <div className="border rounded-md shadow-sm">
+      <div className="border rounded-md shadow-sm overflow-x-auto">
         <table className="min-w-full divide-y divide-border">
           <thead className="bg-muted">
             <tr>

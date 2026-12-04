@@ -53,13 +53,13 @@ export default function UserDetailPage({ params }: { params: Promise<{ id: strin
       }
     >
 
-      <div className="flex justify-between items-start mb-6">
-        <div className="flex items-center gap-4">
-          <div className="h-16 w-16 bg-primary/10 text-primary rounded-full flex items-center justify-center text-2xl font-bold uppercase">
+      <div className="flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-start mb-6">
+        <div className="flex items-center gap-4 min-w-0">
+          <div className="h-14 w-14 sm:h-16 sm:w-16 bg-primary/10 text-primary rounded-full flex items-center justify-center text-xl sm:text-2xl font-bold uppercase shrink-0">
             {(user.fullName || "U").charAt(0)}
           </div>
-          <div>
-              <h1 className="text-2xl font-semibold flex items-center gap-3">
+          <div className="min-w-0">
+              <h1 className="text-xl sm:text-2xl font-semibold flex flex-wrap items-center gap-2 sm:gap-3 break-words">
               {user.fullName}
               <Badge variant={user.isActive ? "default" : "secondary"}>
                 {user.isActive ? "ACTIVE" : "INACTIVE"}
@@ -70,7 +70,7 @@ export default function UserDetailPage({ params }: { params: Promise<{ id: strin
             </div>
           </div>
         </div>
-        <Button variant="outline" asChild>
+        <Button variant="outline" asChild className="w-full sm:w-auto">
           <Link href={`/users/new?edit=${user.id}`}>
             <Edit className="mr-2 h-4 w-4" />
             Edit Profile
@@ -80,12 +80,12 @@ export default function UserDetailPage({ params }: { params: Promise<{ id: strin
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <div className="space-y-6 md:col-span-1">
-          <div className="bg-card rounded-lg border border-border shadow-sm p-6">
+          <div className="bg-card rounded-lg border border-border shadow-sm p-4 sm:p-6">
             <h3 className="font-medium mb-4">Contact Information</h3>
             <div className="space-y-4">
-              <div className="flex items-center gap-3">
-                <Mail className="h-4 w-4 text-muted-foreground" />
-                <span className="text-sm">{user.email}</span>
+              <div className="flex items-center gap-3 min-w-0">
+                <Mail className="h-4 w-4 text-muted-foreground shrink-0" />
+                <span className="text-sm break-all min-w-0">{user.email}</span>
               </div>
               <div className="flex items-center gap-3">
                 <Phone className="h-4 w-4 text-muted-foreground" />
@@ -94,7 +94,7 @@ export default function UserDetailPage({ params }: { params: Promise<{ id: strin
             </div>
           </div>
 
-          <div className="bg-card rounded-lg border border-border shadow-sm p-6">
+          <div className="bg-card rounded-lg border border-border shadow-sm p-4 sm:p-6">
             <h3 className="font-medium mb-4">Account Details</h3>
             <div className="space-y-4">
               <div className="flex items-center gap-3">
