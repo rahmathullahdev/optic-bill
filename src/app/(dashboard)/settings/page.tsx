@@ -22,7 +22,7 @@ import { useTheme } from "next-themes";
 
 export default function SettingsPage() {
   const router = useRouter();
-  const { theme, setTheme } = useTheme();
+  const { theme, resolvedTheme, setTheme } = useTheme();
   const [activeTab, setActiveTab] = useState("business");
   const [settings, setSettings] = useState<ApiSettings | null>(null);
   const [license, setLicense] = useState<{
@@ -308,10 +308,12 @@ export default function SettingsPage() {
                   <div className="flex items-center justify-between">
                     <div className="space-y-0.5">
                       <Label className="text-base">Dark Mode</Label>
-                      <p className="text-sm text-muted-foreground">Enable dark theme across the dashboard.</p>
+                      <p className="text-sm text-muted-foreground">
+                        Switch from the default white (light) theme to dark theme across the dashboard.
+                      </p>
                     </div>
                     <Switch 
-                      checked={theme === "dark"} 
+                      checked={(resolvedTheme ?? theme) === "dark"} 
                       onCheckedChange={(checked) => setTheme(checked ? "dark" : "light")} 
                     />
                   </div>
