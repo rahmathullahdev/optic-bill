@@ -18,6 +18,11 @@ import { Trash2, Plus, Edit2, Save, Tag, TicketPercent, Layers, Wand2 } from "lu
 import { PageContainer } from "@/components/layout/PageContainer";
 import { OpticsLoader } from "@/components/ui/optics-loader";
 import { formatCurrency } from "@/lib/utils";
+import { Textarea } from "@/components/ui/textarea";
+import { SettingsService, ApiSettings } from "@/services/settings.service";
+import { fetchClient } from "@/lib/api-client";
+import { BirthdayOfferSettings, DEFAULT_BIRTHDAY_SETTINGS, normaliseBirthdaySettings, describeDiscount, renderBirthdayMessage } from "@/lib/offers/birthday-settings";
+import { Cake, Play } from "lucide-react";
 
 /**
  * Offers & Coupons (Customers module). One list, three kinds of record:
@@ -67,17 +72,28 @@ export default function OffersPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [filter, setFilter] = useState<'ALL' | OfferKind>('ALL');
+  const [settings, setSettings] = useState<ApiSettings | null>(null);
+  const [bday, setBday] = useState<BirthdayOfferSettings>(DEFAULT_BIRTHDAY_SETTINGS);
+  const [bdayOpen, setBdayOpen] = useState(false);
+  const [bdaySaving, setBdaySaving] = useState(false);
+  const [bdayRunning, setBdayRunning] = useState(false);
+  const [channels, setChannels] = useState<{ whatsapp: boolean; email: boolean } | null>(null);
 
   const fetchOffers = async () => {
     try {
-      const [offersData, productsData, categoriesData] = await Promise.all([
+      const [offersData, productsData, categoriesData, settingsData] = await Promise.all([
         OfferService.getOffers(),
         ProductService.getProducts(),
         CategoryService.getCategories(),
+        SettingsService.getSettings().catch(() => null),
       ]);
       setOffers(offersData);
       setProducts(productsData || []);
       setCategories(categoriesData || []);
+      if (settingsData) {
+        setSettings(settingsData);
+        setBday(normaliseBirthdaySettings(settingsData.birthdayOffer));
+      }
     } catch {
       toast.error("Failed to fetch offers");
     } finally {
@@ -157,6 +173,48 @@ export default function OffersPage() {
       toast.error("Failed to update offer");
     }
   };
+
+  const saveBirthday = async () => {
+    setBdaySaving(true);
+    try {
+      const clean = normaliseBirthdaySettings({ ...bday, enabled: bday.enabled });
+      if (bday.enabled && clean.value <= 0) { toast.error("Enter the birthday discount value"); return; }
+      const updated = await SettingsService.updateSettings({ birthdayOffer: { ...clean, enabled: bday.enabled } });
+      setSettings(updated);
+      setBday(normaliseBirthdaySettings(updated.birthdayOffer));
+      toast.success(bday.enabled ? "Birthday offer is on. Coupons go out automatically every morning." : "Birthday offer saved");
+    } catch (error: unknown) {
+      toast.error(error instanceof Error ? error.message : "Failed to save birthday offer");
+    } finally {
+      setBdaySaving(false);
+    }
+  };
+
+  const runBirthdayNow = async () => {
+    setBdayRunning(true);
+    try {
+      const res = await fetchClient<{ success: boolean; data: { ran: boolean; reason?: string; created: { name: string; code: string; whatsapp: string; email: string }[]; skipped: number; channels: { whatsapp: boolean; email: boolean } } }>(
+        "/cron/birthday-offers?force=1", { method: "POST" }
+      );
+      const d = res.data;
+      setChannels(d.channels);
+      if (!d.ran) toast.info(d.reason || "Nothing to do");
+      else if (d.created.length === 0) toast.info(`No new birthday coupons today${d.skipped ? ` (${d.skipped} already sent)` : ""}`);
+      else toast.success(`${d.created.length} birthday coupon${d.created.length > 1 ? "s" : ""} created: ${d.created.map(c => `${c.name} (${c.code})`).join(", ")}`);
+      fetchOffers();
+    } catch (error: unknown) {
+      toast.error(error instanceof Error ? error.message : "Birthday run failed");
+    } finally {
+      setBdayRunning(false);
+    }
+  };
+
+  const birthdayPreview = renderBirthdayMessage(bday.message, {
+    name: "Priya", code: "BDAY-7K2Q9M", discount: describeDiscount(bday),
+    validUntil: "31 Dec 2026",
+    store: settings?.businessName || "Our store",
+  });
+  const birthdayCouponsSent = offers.filter(o => o.source === 'BIRTHDAY').length;
 
   const visible = offers.filter(o => filter === 'ALL' || offerKind(o) === filter);
   const counts = { ALL: offers.length, DISCOUNT: 0, COUPON: 0, COMBO: 0 } as Record<'ALL' | OfferKind, number>;
@@ -337,6 +395,94 @@ export default function OffersPage() {
         </Card>
       )}
 
+      <Card className={bday.enabled ? "border-amber-300/60 bg-amber-50/40 dark:bg-amber-950/10" : ""} data-testid="birthday-offer-card">
+        <CardHeader className="pb-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div className="p-2 bg-amber-500/15 rounded-lg shrink-0 mt-0.5"><Cake className="h-4 w-4 text-amber-600" /></div>
+              <div>
+                <CardTitle className="text-lg flex items-center gap-2">
+                  Birthday offer
+                  <Badge variant={bday.enabled ? "default" : "secondary"} className={`text-[10px] uppercase font-bold ${bday.enabled ? "bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20" : ""}`}>
+                    {bday.enabled ? "Automatic · On" : "Off"}
+                  </Badge>
+                </CardTitle>
+                <p className="text-sm text-muted-foreground mt-1">
+                  Every morning the system checks who has a birthday, creates a personal one-time coupon for each customer and sends it by WhatsApp / email.
+                  {birthdayCouponsSent > 0 ? ` ${birthdayCouponsSent} sent so far.` : ""}
+                  {settings?.birthdayOfferLastRunAt ? ` Last checked ${new Date(settings.birthdayOfferLastRunAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}.` : ""}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-2 mr-2">
+                <Switch checked={bday.enabled} onCheckedChange={c => { setBday({ ...bday, enabled: c }); setBdayOpen(true); }} aria-label="Birthday offer on" data-testid="birthday-enabled" />
+                <Label className="text-sm">On</Label>
+              </div>
+              <Button variant="outline" size="sm" onClick={runBirthdayNow} disabled={bdayRunning || !bday.enabled} title="Check today's birthdays now" data-testid="birthday-run-now">
+                <Play className="h-3.5 w-3.5 mr-2" />{bdayRunning ? "Checking..." : "Run now"}
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => setBdayOpen(o => !o)}>
+                <Edit2 className="h-3.5 w-3.5 mr-2" />{bdayOpen ? "Hide" : "Set up"}
+              </Button>
+            </div>
+          </div>
+        </CardHeader>
+        {bdayOpen && (
+          <CardContent className="pt-0">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-4">
+              <div className="space-y-2">
+                <Label>Discount type</Label>
+                <Select value={bday.type} onValueChange={(val) => setBday({ ...bday, type: (val as 'PERCENTAGE' | 'FLAT_AMOUNT') || 'PERCENTAGE', value: 0 })}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="PERCENTAGE">Percentage (%)</SelectItem>
+                    <SelectItem value="FLAT_AMOUNT">Flat amount (₹)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="bday-value">{bday.type === 'FLAT_AMOUNT' ? 'Discount amount (₹)' : 'Discount (%)'}</Label>
+                <Input id="bday-value" type="number" min={0} step={bday.type === 'FLAT_AMOUNT' ? '0.01' : '1'}
+                  value={bday.type === 'FLAT_AMOUNT' ? rupees(bday.value) : (bday.value || "")}
+                  onChange={e => setBday({ ...bday, value: bday.type === 'FLAT_AMOUNT' ? toPaise(e.target.value) : Math.min(100, Math.max(0, parseFloat(e.target.value) || 0)) })} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="bday-min">Minimum bill value (₹)</Label>
+                <Input id="bday-min" type="number" min={0} step="0.01" value={rupees(bday.minOrderValue)} onChange={e => setBday({ ...bday, minOrderValue: toPaise(e.target.value) })} placeholder="0" />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="bday-before">Send how many days before the birthday</Label>
+                <Input id="bday-before" type="number" min={0} max={30} value={bday.daysBefore} onChange={e => setBday({ ...bday, daysBefore: Math.min(30, Math.max(0, parseInt(e.target.value) || 0)) })} />
+                <p className="text-[11px] text-muted-foreground">0 = on the birthday itself</p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="bday-after">Coupon valid for how many days after</Label>
+                <Input id="bday-after" type="number" min={0} max={60} value={bday.daysAfter} onChange={e => setBday({ ...bday, daysAfter: Math.min(60, Math.max(0, parseInt(e.target.value) || 0)) })} />
+              </div>
+              <div className="space-y-2">
+                <Label>Send by</Label>
+                <div className="flex flex-col gap-2 pt-1">
+                  <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={bday.sendWhatsApp} onChange={e => setBday({ ...bday, sendWhatsApp: e.target.checked })} /> WhatsApp{channels && !channels.whatsapp ? <span className="text-[11px] text-muted-foreground">(API not connected: send from Marketing Hub with one click)</span> : null}</label>
+                  <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={bday.sendEmail} onChange={e => setBday({ ...bday, sendEmail: e.target.checked })} /> Email{channels && !channels.email ? <span className="text-[11px] text-muted-foreground">(email API not connected)</span> : null}</label>
+                </div>
+              </div>
+              <div className="space-y-2 md:col-span-3">
+                <Label htmlFor="bday-message">Message</Label>
+                <Textarea id="bday-message" rows={3} value={bday.message} onChange={e => setBday({ ...bday, message: e.target.value })} />
+                <p className="text-[11px] text-muted-foreground">You can use {"{name} {code} {discount} {validUntil} {store}"}. Preview: <span className="italic">{birthdayPreview}</span></p>
+              </div>
+            </div>
+            <div className="flex justify-end space-x-2 pt-4">
+              <Button variant="ghost" onClick={() => { setBday(normaliseBirthdaySettings(settings?.birthdayOffer)); setBdayOpen(false); }} disabled={bdaySaving}>Cancel</Button>
+              <Button onClick={saveBirthday} disabled={bdaySaving} data-testid="birthday-save">
+                <Save className="h-4 w-4 mr-2" />{bdaySaving ? "Saving..." : "Save birthday offer"}
+              </Button>
+            </div>
+          </CardContent>
+        )}
+      </Card>
+
       <div className="flex gap-2 flex-wrap">
         {(['ALL', 'DISCOUNT', 'COUPON', 'COMBO'] as const).map(k => (
           <Button key={k} size="sm" variant={filter === k ? 'default' : 'outline'} onClick={() => setFilter(k)}>
@@ -377,6 +523,9 @@ export default function OffersPage() {
                         {offer.code && (
                           <Badge variant="outline" className="text-[10px] uppercase font-mono tracking-wider">CODE: {offer.code}</Badge>
                         )}
+                        {offer.source === 'BIRTHDAY' && (
+                          <Badge variant="outline" className="text-[10px] uppercase font-bold border-amber-400 text-amber-700"><Cake className="h-3 w-3 mr-1" />Birthday · auto</Badge>
+                        )}
                       </div>
                       <div className="text-sm text-muted-foreground mt-1.5 flex items-center gap-2 flex-wrap">
                         <span className="font-medium text-foreground">
@@ -409,6 +558,12 @@ export default function OffersPage() {
                             <span className="text-muted-foreground/30">•</span>
                             <span>Used {offer.usedCount || 0}{offer.maxUses ? ` of ${offer.maxUses}` : ''}</span>
                             {offer.customerPhone && <><span className="text-muted-foreground/30">•</span><span>Only {offer.customerPhone}</span></>}
+                            {offer.delivery && (
+                              <><span className="text-muted-foreground/30">•</span>
+                              <span title={[offer.delivery.whatsappDetail, offer.delivery.emailDetail].filter(Boolean).join(' / ')}>
+                                WhatsApp {offer.delivery.whatsapp === 'sent' ? 'sent' : offer.delivery.whatsapp === 'failed' ? 'failed' : 'manual'} · Email {offer.delivery.email === 'sent' ? 'sent' : offer.delivery.email === 'failed' ? 'failed' : 'not sent'}
+                              </span></>
+                            )}
                           </>
                         )}
                         {((offer.applicableProducts?.length || 0) > 0 || (offer.applicableCategories?.length || 0) > 0) && (

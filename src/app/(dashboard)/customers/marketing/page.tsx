@@ -28,6 +28,10 @@ import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { OpticsLoader } from "@/components/ui/optics-loader";
+import { Offer } from "@/types/offer";
+import { OfferService } from "@/services/offer.service";
+import Link from "next/link";
+import { Ticket } from "lucide-react";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -69,12 +73,15 @@ function CustomerCard({
   label,
   month,
   year,
+  coupon,
 }: {
   customer: ApiCustomer;
   dateField: "dateOfBirth" | "anniversaryDate";
   label: string;
   month: number;
   year: number;
+  /** Automatic birthday coupon created for this customer this year, if any. */
+  coupon?: Offer | null;
 }) {
   const [copied, setCopied] = useState(false);
   const dateValue = customer[dateField] as string | null;
@@ -91,8 +98,11 @@ function CustomerCard({
 
   const handleWhatsApp = () => {
     const phone = customer.phone.replace(/\D/g, "");
+    // When the automatic birthday coupon exists, send its message (with the code).
     const msg = encodeURIComponent(
-      dateField === "dateOfBirth"
+      coupon?.message
+        ? coupon.message
+        : dateField === "dateOfBirth"
         ? `Happy Birthday ${customer.fullName}! 🎂 Wishing you a wonderful day!`
         : `Happy Anniversary ${customer.fullName}! 🎉 Wishing you many more wonderful years!`
     );
@@ -150,6 +160,13 @@ function CustomerCard({
                 <Mail className="h-3 w-3 shrink-0" /> {customer.email}
               </span>
             )}
+            {coupon && (
+              <span className="flex items-center gap-1 text-amber-700 dark:text-amber-400 font-medium" data-testid="birthday-coupon">
+                <Ticket className="h-3 w-3 shrink-0" /> Coupon {coupon.code}
+                {coupon.endDate ? ` till ${new Date(coupon.endDate).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}` : ""}
+                {coupon.usedCount ? " · used" : coupon.delivery?.whatsapp === "sent" ? " · sent on WhatsApp" : " · send below"}
+              </span>
+            )}
           </div>
         </div>
       </div>
@@ -199,6 +216,7 @@ export default function MarketingDashboard() {
   const [year, setYear] = useState(today.getFullYear());
   const [birthdays, setBirthdays] = useState<ApiCustomer[]>([]);
   const [anniversaries, setAnniversaries] = useState<ApiCustomer[]>([]);
+  const [birthdayCoupons, setBirthdayCoupons] = useState<Offer[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [hideDnd, setHideDnd] = useState(false);
@@ -206,12 +224,14 @@ export default function MarketingDashboard() {
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
-      const [bdayRes, annivRes] = await Promise.all([
+      const [bdayRes, annivRes, offers] = await Promise.all([
         fetchClient<{ success: boolean; data: ApiCustomer[] }>(`/customers/birthdays?month=${month}`),
         fetchClient<{ success: boolean; data: ApiCustomer[] }>(`/customers/anniversaries?month=${month}`),
+        OfferService.getOffers().catch(() => [] as Offer[]),
       ]);
       setBirthdays(bdayRes.data || []);
       setAnniversaries(annivRes.data || []);
+      setBirthdayCoupons(offers.filter(o => o.source === 'BIRTHDAY'));
     } catch {
       toast.error("Failed to load marketing data");
     } finally {
@@ -247,6 +267,9 @@ export default function MarketingDashboard() {
   const todayBdays  = birthdays.filter((c) => c.dateOfBirth  && daysUntil(c.dateOfBirth,  month, year) === 0);
   const todayAnnivs = anniversaries.filter((c) => c.anniversaryDate && daysUntil(c.anniversaryDate, month, year) === 0);
   const dndCount    = [...birthdays, ...anniversaries].filter((c) => c.isDnd).length;
+  const couponFor = (c: ApiCustomer) =>
+    (c.birthdayCouponId && birthdayCoupons.find(o => o.id === c.birthdayCouponId)) ||
+    birthdayCoupons.find(o => o.customerId === c.id && o.startDate && new Date(o.startDate).getFullYear() === year) || null;
 
   return (
     <PageContainer
@@ -335,6 +358,14 @@ export default function MarketingDashboard() {
         </Card>
       </div>
 
+      <div className="text-sm text-muted-foreground flex items-center gap-2">
+        <Gift className="h-4 w-4 text-amber-600" />
+        {birthdayCoupons.length > 0
+          ? `${birthdayCoupons.length} automatic birthday coupon${birthdayCoupons.length > 1 ? "s" : ""} created so far.`
+          : "Birthday coupons can go out automatically every morning."}
+        <Link href="/customers/offers" className="text-primary hover:underline">Birthday offer settings</Link>
+      </div>
+
       {/* Filters & Celebrations List */}
       <Card className="py-0">
         <CardContent className="p-4 sm:p-6 space-y-5">
@@ -408,6 +439,7 @@ export default function MarketingDashboard() {
                           label="Birthday"
                           month={month}
                           year={year}
+                          coupon={couponFor(c)}
                         />
                       ))
                   )}

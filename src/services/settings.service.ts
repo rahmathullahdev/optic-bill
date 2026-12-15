@@ -1,5 +1,6 @@
 import { fetchClient } from "@/lib/api-client";
 import { CustomField } from "@/types/custom-field";
+import type { BirthdayOfferSettings } from "@/lib/offers/birthday-settings";
 
 export interface CustomFieldDefinitions {
   products: CustomField[];
@@ -19,6 +20,9 @@ export interface ApiSettings {
   multiBranchEnabled: boolean;
   /** Limits on discounts staff may give at the counter (percent, 0-100; blank = no limit). */
   discountRules?: { maxLinePercent?: number | null; maxCartPercent?: number | null } | null;
+  /** Automatic birthday coupon (see src/lib/offers/birthday.ts). */
+  birthdayOffer?: Partial<BirthdayOfferSettings> | null;
+  birthdayOfferLastRunAt?: string | null;
   customFieldDefinitions: CustomFieldDefinitions;
   createdAt: string;
   updatedAt: string;

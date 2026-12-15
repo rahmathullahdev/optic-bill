@@ -12,6 +12,11 @@ export interface ApiCustomer {
   dateOfBirth?: string | null;
   anniversaryDate?: string | null;
   isDnd: boolean;
+  /** Set by the automatic birthday offer. */
+  birthdayOfferYear?: number | null;
+  birthdayCouponId?: string | null;
+  birthdayCouponCode?: string | null;
+  birthdayCouponValidUntil?: string | null;
   labels: string[];
   loyaltyPoints: number;
   referredBy?: string | null;

@@ -211,6 +211,16 @@ export default function CreateOrderPage() {
     }
   }, [lineItems, combos]);
 
+  // Coupons tied to this customer's mobile (e.g. the automatic birthday coupon) are offered with one click.
+  const personalCoupons = useMemo(() => {
+    const key = phoneKey(customer?.phone || walkIn.phone);
+    if (key.length < 10) return [];
+    return availableOffers.filter(o =>
+      offerKind(o) === 'COUPON' && o.customerPhone && phoneKey(o.customerPhone) === key &&
+      !(o.maxUses != null && Number(o.maxUses) > 0 && Number(o.usedCount || 0) >= Number(o.maxUses))
+    );
+  }, [availableOffers, customer, walkIn.phone]);
+
   const applyCoupon = () => {
     const code = couponInput.trim().toUpperCase();
     if (!code) return;
@@ -780,6 +790,16 @@ export default function CreateOrderPage() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label className="text-sm font-medium flex items-center gap-2"><TicketPercent className="h-4 w-4 text-primary" /> Coupon code</Label>
+                  {!coupon && personalCoupons.length > 0 && (
+                    <div className="space-y-1" data-testid="personal-coupons">
+                      {personalCoupons.map(o => (
+                        <div key={o.id} className="flex items-center justify-between rounded-md border border-amber-300 bg-amber-50 dark:bg-amber-950/20 px-3 py-2 text-sm">
+                          <span>{o.source === 'BIRTHDAY' ? '🎂 Birthday coupon' : 'Customer coupon'} <span className="font-mono font-semibold">{o.code}</span> · {o.type === 'PERCENTAGE' ? `${o.value}% off` : `${formatCurrency(o.value)} off`}</span>
+                          <Button type="button" size="sm" variant="outline" onClick={() => { setCoupon(o); setCouponInput(""); }} disabled={isSubmitting}>Apply</Button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                   {coupon ? (
                     <div className="flex items-center justify-between rounded-md border bg-emerald-500/10 px-3 py-2 text-sm" data-testid="applied-coupon">
                       <span className="font-mono font-semibold">{coupon.code}</span>

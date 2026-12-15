@@ -44,6 +44,12 @@ export interface Offer {
   /** COMBO: discount on the lower-priced of the pair. */
   discountLowPercent?: number | null;
   conditions?: any | null;
+  /** 'BIRTHDAY' when the coupon was created automatically for a customer's birthday. */
+  source?: 'BIRTHDAY' | null;
+  customerId?: string | null;
+  /** Automatic coupons: the message that was sent and how. */
+  message?: string | null;
+  delivery?: { whatsapp?: string; email?: string; sentAt?: string; whatsappDetail?: string | null; emailDetail?: string | null } | null;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
