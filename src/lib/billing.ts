@@ -36,6 +36,8 @@ export interface BillingLineInput {
   quantity: number;
   /** Percentage discount, 0-100. */
   discountPercent?: number;
+  /** Flat discount in paise on the whole line, applied after the percentage. */
+  discountAmount?: number;
   /** GST rate as a percentage, e.g. 18. */
   gstPercent?: number;
   /** HSN/SAC code for the GST return. */
@@ -102,7 +104,11 @@ export function computeInvoiceTotals(
     const gstPercent = Math.max(0, Number(line.gstPercent) || 0);
 
     const grossAmount = roundMoney(price * quantity);
-    const discountAmount = roundMoney((grossAmount * discountPercent) / 100);
+    const flatLineDiscount = Math.max(0, roundMoney(Number(line.discountAmount) || 0));
+    const discountAmount = Math.min(
+      grossAmount,
+      roundMoney(roundMoney((grossAmount * discountPercent) / 100) + flatLineDiscount)
+    );
     const taxableAmount = Math.max(0, roundMoney(grossAmount - discountAmount));
     return {
       ...line,

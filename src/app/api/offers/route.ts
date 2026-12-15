@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
+import { cleanOfferBody } from '@/lib/offers/validate';
 
 export async function GET(req: Request) {
   const authGuard = await requireAuth(req);
@@ -19,11 +20,14 @@ export async function POST(req: Request) {
   if (isAuthResponse(authGuard)) return authGuard;
 
   try {
-    const body = await req.json();
-    const newOffer = await SanityStore.create('offer', {
-      ...body,
-      isActive: body.isActive ?? true,
-    });
+    const raw = await req.json();
+    let body;
+    try { body = cleanOfferBody(raw); } catch (e: any) { return NextResponse.json({ success: false, message: e.message }, { status: 400 }); }
+    if (body.code) {
+      const clash = await SanityStore.findWhere('offer', 'code == $code', { code: body.code });
+      if (clash) return NextResponse.json({ success: false, message: `Code ${body.code} is already used by "${clash.name}"` }, { status: 409 });
+    }
+    const newOffer = await SanityStore.create('offer', { ...body, usedCount: 0 });
     return NextResponse.json({ success: true, data: newOffer });
   } catch (error: any) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });

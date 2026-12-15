@@ -9,17 +9,22 @@ export interface InvoiceLineItem {
   quantity: number;
   /** Discount percentage on this line (0–100) */
   discountPercent?: number;
+  /** Flat discount on this line, in paise, applied after the percentage */
+  discountAmount?: number;
 }
 
 interface InvoiceLineItemsProps {
   items: InvoiceLineItem[];
   onChangeQuantity: (productId: string, newQuantity: number) => void;
   onChangeDiscount?: (productId: string, discountPercent: number) => void;
+  onChangeDiscountAmount?: (productId: string, discountAmount: number) => void;
+  /** Combo-offer discount already applied per product (paise), shown under the line total */
+  comboDiscounts?: Record<string, number>;
   onRemove: (productId: string) => void;
   disabled?: boolean;
 }
 
-export function InvoiceLineItems({ items, onChangeQuantity, onChangeDiscount, onRemove, disabled }: InvoiceLineItemsProps) {
+export function InvoiceLineItems({ items, onChangeQuantity, onChangeDiscount, onChangeDiscountAmount, comboDiscounts = {}, onRemove, disabled }: InvoiceLineItemsProps) {
   if (items.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-12 px-4 text-center border border-dashed rounded-md bg-muted/20">
@@ -38,14 +43,15 @@ export function InvoiceLineItems({ items, onChangeQuantity, onChangeDiscount, on
         <div className="col-span-4">Product Details</div>
         <div className="col-span-2 text-right">Unit Price</div>
         <div className="col-span-2 text-center">Qty</div>
-        <div className="col-span-2 text-center">Disc %</div>
+        <div className="col-span-2 text-center">Discount</div>
         <div className="col-span-2 text-right pr-2">Total</div>
       </div>
       <div className="divide-y">
         {items.map((item) => {
-          const { product, quantity, discountPercent = 0 } = item;
+          const { product, quantity, discountPercent = 0, discountAmount = 0 } = item;
           const baseTotal = product.sellingPrice * quantity;
-          const discountAmt = Math.round(baseTotal * (discountPercent / 100));
+          const comboAmt = comboDiscounts[product.id] || 0;
+          const discountAmt = Math.min(baseTotal, Math.round(baseTotal * (discountPercent / 100)) + Math.round(discountAmount) + comboAmt);
           const lineTotal = baseTotal - discountAmt;
 
           return (
@@ -125,15 +131,16 @@ export function InvoiceLineItems({ items, onChangeQuantity, onChangeDiscount, on
                 </div>
               </div>
 
-              {/* Per-line Discount % */}
+              {/* Per-line discount: % and/or ₹ (like the reference ERP's Item Discount columns) */}
               <div className="flex justify-between items-center sm:justify-center sm:col-span-2 sm:p-3 mb-2 sm:mb-0">
-                <span className="sm:hidden text-xs text-muted-foreground">Discount %:</span>
+                <span className="sm:hidden text-xs text-muted-foreground">Discount:</span>
                 <div className="flex items-center gap-1">
                   <Input
                     type="number"
+                    aria-label="Discount percent"
                     value={discountPercent || ""}
                     placeholder="0"
-                    className="h-7 w-14 text-center text-sm p-1 hide-arrows"
+                    className="h-7 w-12 text-center text-sm p-1 hide-arrows"
                     min={0}
                     max={100}
                     disabled={disabled || !onChangeDiscount}
@@ -145,6 +152,21 @@ export function InvoiceLineItems({ items, onChangeQuantity, onChangeDiscount, on
                     }}
                   />
                   <span className="text-xs text-muted-foreground">%</span>
+                  <Input
+                    type="number"
+                    aria-label="Discount amount in rupees"
+                    value={discountAmount ? Math.round(discountAmount) / 100 : ""}
+                    placeholder="₹"
+                    className="h-7 w-16 text-center text-sm p-1 hide-arrows"
+                    min={0}
+                    disabled={disabled || !onChangeDiscountAmount}
+                    onChange={(e) => {
+                      const rupees = parseFloat(e.target.value);
+                      if (onChangeDiscountAmount) {
+                        onChangeDiscountAmount(product.id, isNaN(rupees) ? 0 : Math.max(0, Math.round(rupees * 100)));
+                      }
+                    }}
+                  />
                 </div>
               </div>
 
@@ -154,8 +176,8 @@ export function InvoiceLineItems({ items, onChangeQuantity, onChangeDiscount, on
                 <div className="flex items-center gap-2">
                   <div className="text-right">
                     <div>{formatCurrency(lineTotal)}</div>
-                    {discountPercent > 0 && (
-                      <div className="text-xs text-emerald-600">-{formatCurrency(discountAmt)}</div>
+                    {discountAmt > 0 && (
+                      <div className="text-xs text-emerald-600">-{formatCurrency(discountAmt)}{comboAmt > 0 ? " (combo)" : ""}</div>
                     )}
                   </div>
                   <Button 

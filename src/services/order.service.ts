@@ -6,7 +6,13 @@ export interface CheckoutPayload {
   customerId?: number | string;
   /** Walk-in details typed at the POS; the API reuses the customer with this mobile number or creates one. */
   customer?: { fullName: string; phone: string; email?: string; gender?: string; dateOfBirth?: string; age?: string | number };
-  items: { productId: number | string; quantity: number; discountPercent?: number }[];
+  items: { productId: number | string; quantity: number; discountPercent?: number; discountAmount?: number }[];
+  /** Whole-bill discount typed by staff: percent (0-100) or paise. */
+  cartDiscount?: { type: 'PERCENT' | 'AMOUNT'; value: number } | null;
+  couponCode?: string | null;
+  /** Combo offers applied to pairs of cart lines. */
+  combos?: { offerId: string; productIdA: string; productIdB: string }[];
+  roundToRupee?: boolean;
   offerId?: number | string;
   locationId?: number | string;
   loyaltyPointsRedeemed?: number;

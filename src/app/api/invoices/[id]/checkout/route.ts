@@ -4,6 +4,8 @@ import { SanityStore, nextDocumentNumber } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { computeInvoiceTotals, deriveInvoiceStatus } from '@/lib/billing';
 import { findOrCreateCustomer } from '@/lib/customers/duplicates';
+import { computePricing, type PricingLine } from '@/lib/pricing';
+import { offerKind } from '@/types/offer';
 
 const checkoutSchema = z.object({
   customerId: z.union([z.string(), z.number()]).transform(v => String(v)).nullish(),
@@ -30,7 +32,19 @@ const checkoutSchema = z.object({
     productId: z.union([z.string(), z.number()]).transform(v => String(v)).pipe(z.string().min(1)),
     quantity: z.coerce.number().int().positive().max(9999),
     discountPercent: z.coerce.number().min(0).max(100).optional(),
+    /** Flat discount on the line, in paise. */
+    discountAmount: z.coerce.number().min(0).optional(),
   })).min(1, 'An invoice must contain at least one item'),
+  cartDiscount: z.object({
+    type: z.enum(['PERCENT', 'AMOUNT']),
+    value: z.coerce.number().min(0),
+  }).nullish(),
+  couponCode: z.string().nullish(),
+  combos: z.array(z.object({
+    offerId: z.string().min(1),
+    productIdA: z.string().min(1),
+    productIdB: z.string().min(1),
+  })).optional(),
   payments: z.array(z.object({
     method: z.enum(['CASH', 'CARD', 'UPI', 'BANK_TRANSFER', 'CHEQUE']),
     amount: z.coerce.number().int().min(0),
@@ -82,15 +96,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     }
 
     // Prices and tax come from the product record, never from the client.
-    const lines = [] as {
-      productId: string;
-      name: string;
-      price: number;
-      quantity: number;
-      discountPercent: number;
-      gstPercent: number;
-      hsnCode?: string;
-    }[];
+    const lines = [] as PricingLine[];
 
     for (const item of body.items) {
       const product: any = await SanityStore.fetchOne('product', item.productId);
@@ -125,95 +131,39 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         price: Number(product.sellingPrice) || 0,
         quantity: item.quantity,
         discountPercent: item.discountPercent || 0,
+        discountAmount: item.discountAmount || 0,
         gstPercent: Number(product.gstPercent) || 0,
         hsnCode: product.hsnCode,
+        categoryId: product.categoryId != null ? String(product.categoryId) : null,
+        brand: product.brand || null,
       });
     }
 
-    // Offers are resolved here, not trusted from the client. The POS screen
-    // computed the discount in the browser, so a crafted request could claim any
-    // discount it liked.
+    // Offers, coupons, combos and the cart discount are resolved and priced
+    // here with the same library the POS preview uses; the client's numbers
+    // are never trusted.
     let offer: any = null;
-    let offerDiscountAmount = 0;
-
     if (body.offerId) {
-      const candidate: any = await SanityStore.fetchOne('offer', String(body.offerId));
-      if (!candidate || candidate.isActive === false) {
-        return NextResponse.json(
-          { success: false, message: 'Selected offer is no longer available' },
-          { status: 400 }
-        );
-      }
-
-      const subtotalAfterLineDiscounts = computeInvoiceTotals(lines).taxableAmount;
-      if (subtotalAfterLineDiscounts < (Number(candidate.minOrderValue) || 0)) {
-        return NextResponse.json(
-          {
-            success: false,
-            message: `Offer requires a minimum order value of ₹${((Number(candidate.minOrderValue) || 0) / 100).toFixed(2)}`,
-          },
-          { status: 400 }
-        );
-      }
-
-      // Restrict to eligible lines when the offer scopes to products/categories.
-      let eligible = lines;
-      const scopedProducts = (candidate.applicableProducts || []).map(String);
-      const scopedCategories = (candidate.applicableCategories || []).map(String);
-
-      if (scopedProducts.length || scopedCategories.length) {
-        eligible = [];
-        for (const line of lines) {
-          const product: any = await SanityStore.fetchOne('product', line.productId);
-          if (!product) continue;
-          const matchesProduct =
-            scopedProducts.length > 0 && scopedProducts.includes(String(product.id));
-          const matchesCategory =
-            !!product.categoryId && scopedCategories.includes(String(product.categoryId));
-          if (matchesProduct || matchesCategory) eligible.push(line);
-        }
-      }
-
-      const eligibleBase = computeInvoiceTotals(eligible).taxableAmount;
-      if (eligibleBase <= 0) {
-        return NextResponse.json(
-          { success: false, message: 'No eligible items for the selected offer' },
-          { status: 400 }
-        );
-      }
-
-      offerDiscountAmount =
-        candidate.type === 'PERCENTAGE'
-          ? Math.round((eligibleBase * (Number(candidate.value) || 0)) / 100)
-          : Number(candidate.value) || 0;
-
-      // An offer can never exceed what is actually being discounted.
-      offerDiscountAmount = Math.min(offerDiscountAmount, eligibleBase);
-      offer = candidate;
+      offer = await SanityStore.fetchOne('offer', String(body.offerId));
+      if (!offer) return NextResponse.json({ success: false, message: 'Selected offer is no longer available' }, { status: 400 });
     }
-
-    const totals = computeInvoiceTotals(lines, {
-      invoiceDiscountAmount: (body.discountAmount || 0) + offerDiscountAmount,
-      roundToRupee: body.roundToRupee ?? false,
-    });
-
-    // Reject overpayment rather than silently swallowing it.
-    const paidAmount = body.payments.reduce((sum, p) => sum + p.amount, 0);
-    if (paidAmount > totals.grandTotal) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: `Payment of ${paidAmount} exceeds the invoice total of ${totals.grandTotal}`,
-        },
-        { status: 400 }
-      );
+    let coupon: any = null;
+    const couponCode = body.couponCode ? String(body.couponCode).trim().toUpperCase() : '';
+    if (couponCode) {
+      coupon = await SanityStore.findWhere('offer', 'code == $code', { code: couponCode });
+      if (!coupon || offerKind(coupon) !== 'COUPON') {
+        return NextResponse.json({ success: false, message: `Coupon ${couponCode} not found` }, { status: 400 });
+      }
     }
+    const comboOffers: any[] = [];
+    for (const app of body.combos || []) {
+      if (comboOffers.some((o) => String(o.id) === app.offerId)) continue;
+      const o = await SanityStore.fetchOne('offer', app.offerId);
+      if (o) comboOffers.push(o);
+    }
+    const settingsDoc: any = (await SanityStore.fetchAll('settings'))[0] || null;
 
-    const balanceAmount = Math.max(0, totals.grandTotal - paidAmount);
-    const status = deriveInvoiceStatus(totals.grandTotal, paidAmount);
-
-    // Resolve the customer before stock is touched, so a bad customer payload
-    // cannot leave a deduction behind.
+    // The customer is needed now for coupons tied to one mobile number.
     let customer: any = null;
     if (body.customerId) {
       customer = await SanityStore.fetchOne('customer', body.customerId);
@@ -233,6 +183,38 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     }
     const customerName = customer?.name || customer?.fullName || 'Walk-in Customer';
     const customerPhone = customer?.phone || '';
+
+    const pricing = computePricing({
+      lines,
+      offer,
+      coupon,
+      combos: body.combos || [],
+      comboOffers,
+      cartDiscount: body.cartDiscount || null,
+      roundToRupee: body.roundToRupee ?? false,
+      rules: settingsDoc?.discountRules || null,
+      customerPhone,
+    });
+    if (pricing.errors.length) {
+      return NextResponse.json({ success: false, message: pricing.errors[0], errors: pricing.errors }, { status: 400 });
+    }
+    const totals = pricing.totals;
+    const offerDiscountAmount = pricing.breakdown.offerDiscount;
+
+    // Reject overpayment rather than silently swallowing it.
+    const paidAmount = body.payments.reduce((sum, p) => sum + p.amount, 0);
+    if (paidAmount > totals.grandTotal) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: `Payment of ${paidAmount} exceeds the invoice total of ${totals.grandTotal}`,
+        },
+        { status: 400 }
+      );
+    }
+
+    const balanceAmount = Math.max(0, totals.grandTotal - paidAmount);
+    const status = deriveInvoiceStatus(totals.grandTotal, paidAmount);
 
     const invoiceNumber = await nextDocumentNumber('invoice', 'INV', 1000);
 
@@ -291,6 +273,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
           taxAmount: l.taxAmount, total: l.total,
         })),
         offerId: offer?.id, offerName: offer?.name, offerDiscountAmount,
+        lineDiscountAmount: pricing.breakdown.lineDiscount,
+        comboDiscountAmount: pricing.breakdown.comboDiscount,
+        comboByProduct: pricing.comboByProduct,
+        combos: body.combos || [],
+        couponId: coupon?.id, couponCode: coupon?.code, couponDiscountAmount: pricing.breakdown.couponDiscount,
+        cartDiscount: body.cartDiscount || null, cartDiscountAmount: pricing.breakdown.cartDiscount,
+        roundToRupee: body.roundToRupee ?? false,
         deliveryDate: body.deliveryDate, salespersonId: body.salespersonId ? String(body.salespersonId) : undefined,
         grossAmount: totals.grossAmount, totalAmount: totals.taxableAmount,
         discountAmount: totals.discountAmount, taxTotal: totals.taxAmount,
@@ -308,6 +297,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         await SanityStore.update('product', d.id, { stockQuantity: d.prev, stock: d.prev }).catch(() => null);
       }
       throw createErr;
+    }
+
+    // A coupon is spent once the invoice exists.
+    if (coupon && pricing.breakdown.couponDiscount > 0) {
+      await SanityStore.update('offer', coupon.id, { usedCount: Number(coupon.usedCount || 0) + 1 }).catch(() => null);
     }
 
     // Auto-create lab jobs for Rx/custom items

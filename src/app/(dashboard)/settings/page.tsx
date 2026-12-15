@@ -73,6 +73,7 @@ export default function SettingsPage() {
         timezone: settings.timezone,
         printerSize: settings.printerSize,
         multiBranchEnabled: settings.multiBranchEnabled,
+        discountRules: settings.discountRules ?? null,
       });
       toast.success("Settings updated successfully.");
     } catch (error) {
@@ -275,6 +276,41 @@ export default function SettingsPage() {
                         <SelectItem value="58mm">58mm (Small Receipt)</SelectItem>
                       </SelectContent>
                     </Select>
+                  </div>
+                </div>
+              </SettingsSection>
+
+              <SettingsSection
+                title="Discount Rules"
+                description="Limits on the discounts staff can give on New Invoice. Offers, coupons and combos are managed under Customers → Offers & Coupons."
+                onSave={handleSave}
+              >
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div className="space-y-2">
+                    <Label htmlFor="maxLinePercent">Maximum item discount (%)</Label>
+                    <Input
+                      id="maxLinePercent"
+                      type="number"
+                      min={0}
+                      max={100}
+                      placeholder="No limit"
+                      value={settings.discountRules?.maxLinePercent ?? ""}
+                      onChange={(e) => setSettings({ ...settings, discountRules: { ...(settings.discountRules || {}), maxLinePercent: e.target.value === "" ? null : Math.min(100, Math.max(0, Number(e.target.value))) } })}
+                    />
+                    <p className="text-xs text-muted-foreground">Highest discount allowed on a single line, as a share of that line.</p>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="maxCartPercent">Maximum cart discount (%)</Label>
+                    <Input
+                      id="maxCartPercent"
+                      type="number"
+                      min={0}
+                      max={100}
+                      placeholder="No limit"
+                      value={settings.discountRules?.maxCartPercent ?? ""}
+                      onChange={(e) => setSettings({ ...settings, discountRules: { ...(settings.discountRules || {}), maxCartPercent: e.target.value === "" ? null : Math.min(100, Math.max(0, Number(e.target.value))) } })}
+                    />
+                    <p className="text-xs text-muted-foreground">Highest whole-bill discount staff may type, as a share of the bill after item discounts.</p>
                   </div>
                 </div>
               </SettingsSection>

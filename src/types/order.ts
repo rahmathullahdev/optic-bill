@@ -35,6 +35,15 @@ export interface ApiInvoice {
   subtotal: number;
   taxTotal: number;
   discountTotal: number;
+  /** Discount breakdown (paise), present on invoices created with the offers/coupons feature. */
+  lineDiscountAmount?: number;
+  comboDiscountAmount?: number;
+  offerDiscountAmount?: number;
+  couponDiscountAmount?: number;
+  cartDiscountAmount?: number;
+  couponCode?: string | null;
+  offerName?: string | null;
+  roundOff?: number;
   grandTotal: number;
   amountPaid: number;
   paidAmount?: number;

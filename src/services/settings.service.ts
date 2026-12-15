@@ -17,6 +17,8 @@ export interface ApiSettings {
   timezone: string;
   printerSize: string;
   multiBranchEnabled: boolean;
+  /** Limits on discounts staff may give at the counter (percent, 0-100; blank = no limit). */
+  discountRules?: { maxLinePercent?: number | null; maxCartPercent?: number | null } | null;
   customFieldDefinitions: CustomFieldDefinitions;
   createdAt: string;
   updatedAt: string;

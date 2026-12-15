@@ -25,9 +25,10 @@ import { ApiProduct, ProductService } from "@/services/product.service";
 import { CustomerService } from "@/services/customer.service";
 import { ApiCustomer } from "@/types/customer";
 import { PaymentMethod, ApiInvoice } from "@/types/order";
-import { Offer } from "@/types/offer";
+import { Offer, offerKind } from "@/types/offer";
+import { computePricing, eligibleComboPairs, offerIsLive, type ComboApplication, type PricingLine } from "@/lib/pricing";
 import { toast } from "sonner";
-import { Loader2, Receipt, Save, CheckCircle2, ScanLine, Printer, ReceiptText, FileText, Calendar, UserCheck } from "lucide-react";
+import { Loader2, Receipt, Save, CheckCircle2, ScanLine, Printer, ReceiptText, FileText, Calendar, UserCheck, Tag, TicketPercent, Layers, X } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
 import { toCents } from "@/lib/billing";
 import Link from "next/link";
@@ -65,9 +66,16 @@ export default function CreateOrderPage() {
   const [amountPaid, setAmountPaid] = useState<number>(0);
   const [referenceNumber, setReferenceNumber] = useState<string>("");
 
-  // Offers State
+  // Offers & discounts state. Everything is re-priced by the shared pricing
+  // library so the preview matches what the server will charge.
   const [availableOffers, setAvailableOffers] = useState<Offer[]>([]);
   const [selectedOfferId, setSelectedOfferId] = useState<string | undefined>();
+  const [combos, setCombos] = useState<ComboApplication[]>([]);
+  const [couponInput, setCouponInput] = useState("");
+  const [coupon, setCoupon] = useState<Offer | null>(null);
+  const [cartDiscountType, setCartDiscountType] = useState<'PERCENT' | 'AMOUNT'>('PERCENT');
+  const [cartDiscountValue, setCartDiscountValue] = useState<number>(0);
+  const [roundToRupee, setRoundToRupee] = useState(false);
 
 
   const [isLoaded, setIsLoaded] = useState(false);
@@ -106,9 +114,9 @@ export default function CreateOrderPage() {
           }
         }
 
-        // Load active offers
-        OfferService.getOffers({ status: 'ACTIVE' }).then(offers => {
-          setAvailableOffers(offers);
+        // Load every live offer, coupon and combo
+        OfferService.getOffers().then(offers => {
+          setAvailableOffers(offers.filter(o => offerIsLive(o)));
         }).catch(console.error);
 
         // Load store settings for printing
@@ -148,65 +156,72 @@ export default function CreateOrderPage() {
     sessionIdRef.current = `SESS-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
   }, [isLoaded, customerId, walkIn, customer, lineItems, paymentMethod, amountPaid, referenceNumber]);
 
-  const totals = useMemo(() => {
-    let sub = 0;
-    let tax = 0;
-    let lineDiscount = 0;
-    lineItems.forEach(item => {
-      const itemBase = item.product.sellingPrice * item.quantity;
-      const itemDiscAmt = Math.round(itemBase * ((item.discountPercent || 0) / 100));
-      const itemTotal = itemBase - itemDiscAmt;
-      const itemTax = Math.round((itemTotal * (item.product.gstPercent || 0)) / 100);
-      sub += itemBase;
-      lineDiscount += itemDiscAmt;
-      tax += itemTax;
-    });
+  const pricingLines = useMemo<PricingLine[]>(() => lineItems.map(item => ({
+    productId: item.product.id,
+    name: item.product.name,
+    price: item.product.sellingPrice,
+    quantity: item.quantity,
+    discountPercent: item.discountPercent || 0,
+    discountAmount: item.discountAmount || 0,
+    gstPercent: item.product.gstPercent || 0,
+    categoryId: item.product.categoryId != null ? String(item.product.categoryId) : null,
+    brand: (item.product as { brand?: string | null }).brand || null,
+  })), [lineItems]);
 
-    let offerDiscount = 0;
-    const subAfterLineDisc = sub - lineDiscount;
-    if (selectedOfferId) {
-      const offer = availableOffers.find(o => o.id === selectedOfferId);
-      if (offer && subAfterLineDisc >= (offer.minOrderValue || 0)) {
-        
-        let eligibleSubtotal = subAfterLineDisc;
-        if (offer.applicableProducts?.length || offer.applicableCategories?.length) {
-          eligibleSubtotal = 0;
-          lineItems.forEach(item => {
-            let isEligible = false;
-            if (offer.applicableProducts?.length && offer.applicableProducts.includes(item.product.id)) {
-               isEligible = true;
-            } else if (offer.applicableCategories?.length && item.product.categoryId && offer.applicableCategories.includes(item.product.categoryId)) {
-               isEligible = true;
-            }
-            if (isEligible) {
-               const base = item.product.sellingPrice * item.quantity;
-               const disc = Math.round(base * ((item.discountPercent || 0) / 100));
-               eligibleSubtotal += (base - disc);
-            }
-          });
-        }
+  const saleOffers = useMemo(() => availableOffers.filter(o => offerKind(o) === 'DISCOUNT'), [availableOffers]);
+  const comboOffers = useMemo(() => availableOffers.filter(o => offerKind(o) === 'COMBO'), [availableOffers]);
 
-        if (eligibleSubtotal > 0) {
-          if (offer.type === 'PERCENTAGE') {
-            offerDiscount = Math.round((eligibleSubtotal * offer.value) / 100);
-          } else {
-            offerDiscount = offer.value;
-          }
-          if (offerDiscount > subAfterLineDisc + tax) offerDiscount = subAfterLineDisc + tax;
-        }
-      }
+  const pricing = useMemo(() => computePricing({
+    lines: pricingLines,
+    offer: selectedOfferId ? availableOffers.find(o => o.id === selectedOfferId) || null : null,
+    coupon,
+    combos,
+    comboOffers,
+    cartDiscount: cartDiscountValue > 0
+      ? { type: cartDiscountType, value: cartDiscountType === 'AMOUNT' ? toCents(cartDiscountValue) : cartDiscountValue }
+      : null,
+    roundToRupee,
+    rules: settings?.discountRules || null,
+    customerPhone: customer?.phone || walkIn.phone,
+  }), [pricingLines, selectedOfferId, availableOffers, coupon, combos, comboOffers, cartDiscountType, cartDiscountValue, roundToRupee, settings, customer, walkIn.phone]);
+
+  const totals = {
+    subtotal: pricing.totals.grossAmount,
+    taxTotal: pricing.totals.taxAmount,
+    discountTotal: pricing.breakdown.totalDiscount,
+    grandTotal: pricing.totals.grandTotal,
+  };
+  const breakdown = pricing.breakdown;
+
+  // Combo pairs still available for each combo offer (items already in a combo are excluded)
+  const comboChoices = useMemo(() => {
+    const taken = new Set(combos.flatMap(c => [c.productIdA, c.productIdB]));
+    return comboOffers.map(offer => ({
+      offer,
+      applied: combos.filter(c => c.offerId === offer.id),
+      pairs: eligibleComboPairs(offer, pricingLines).filter(p => !taken.has(p.a.productId) && !taken.has(p.b.productId)),
+    }));
+  }, [comboOffers, combos, pricingLines]);
+
+  // Drop combos whose items left the cart
+  useEffect(() => {
+    const ids = new Set(lineItems.map(i => i.product.id));
+    if (combos.some(c => !ids.has(c.productIdA) || !ids.has(c.productIdB))) {
+      Promise.resolve().then(() => setCombos(prev => prev.filter(c => ids.has(c.productIdA) && ids.has(c.productIdB))));
     }
+  }, [lineItems, combos]);
 
-    const totalDiscount = lineDiscount + offerDiscount;
-    return {
-      subtotal: sub,
-      taxTotal: tax,
-      discountTotal: totalDiscount,
-      lineDiscount,
-      offerDiscount,
-      grandTotal: sub + tax - totalDiscount
-    };
-  }, [lineItems, selectedOfferId, availableOffers]);
+  const applyCoupon = () => {
+    const code = couponInput.trim().toUpperCase();
+    if (!code) return;
+    const found = availableOffers.find(o => offerKind(o) === 'COUPON' && (o.code || '').toUpperCase() === code);
+    if (!found) {
+      toast.error(`Coupon ${code} not found or expired`);
+      return;
+    }
+    setCoupon(found);
+    setCouponInput("");
+  };
 
   const grandTotal = totals.grandTotal;
 
@@ -298,6 +313,20 @@ export default function CreateOrderPage() {
     setLineItems(prev => prev.map(i => i.product.id === productId ? { ...i, discountPercent } : i));
   };
 
+  const handleUpdateDiscountAmount = (productId: string, discountAmount: number) => {
+    setLineItems(prev => prev.map(i => i.product.id === productId ? { ...i, discountAmount } : i));
+  };
+
+  const resetDiscounts = () => {
+    setSelectedOfferId(undefined);
+    setCombos([]);
+    setCoupon(null);
+    setCouponInput("");
+    setCartDiscountValue(0);
+    setCartDiscountType('PERCENT');
+    setRoundToRupee(false);
+  };
+
   // Set default full payment when items change, if not manually overridden
   const handleAutoFillPayment = () => {
     setAmountPaid(grandTotal / 100);
@@ -320,6 +349,10 @@ export default function CreateOrderPage() {
       toast.error(`Amount paid cannot exceed grand total of ${formatCurrency(grandTotal)}.`);
       return;
     }
+    if (pricing.errors.length) {
+      toast.error(pricing.errors[0]);
+      return;
+    }
 
     // Either a linked customer, full walk-in details, or nothing (guest). Half-typed details are a mistake.
     const typedSomething = phoneKey(walkIn.phone).length > 0 || walkIn.fullName.trim().length > 0;
@@ -335,8 +368,14 @@ export default function CreateOrderPage() {
       const payload = {
         customerId,
         customer: !customerId && hasWalkInDetails(walkIn) ? toInlineCustomerPayload(walkIn) : undefined,
-        items: lineItems.map(i => ({ productId: i.product.id, quantity: i.quantity, discountPercent: i.discountPercent || 0 })),
+        items: lineItems.map(i => ({ productId: i.product.id, quantity: i.quantity, discountPercent: i.discountPercent || 0, discountAmount: i.discountAmount || 0 })),
         offerId: selectedOfferId,
+        couponCode: coupon?.code || undefined,
+        combos: combos.length ? combos : undefined,
+        cartDiscount: cartDiscountValue > 0
+          ? { type: cartDiscountType, value: cartDiscountType === 'AMOUNT' ? toCents(cartDiscountValue) : cartDiscountValue }
+          : undefined,
+        roundToRupee,
         deliveryDate: deliveryDate || undefined,
         salespersonId: salespersonId || undefined,
         payments: amountPaidCents > 0 ? [{
@@ -360,7 +399,7 @@ export default function CreateOrderPage() {
       setAmountPaid(0);
       setReferenceNumber("");
       setPaymentMethod("CASH");
-      setSelectedOfferId(undefined);
+      resetDiscounts();
       
       setSuccessInvoice(fullInvoice);
       localStorage.removeItem("order_cart_draft");
@@ -634,6 +673,8 @@ export default function CreateOrderPage() {
                   items={lineItems} 
                   onChangeQuantity={handleUpdateQuantity}
                   onChangeDiscount={handleUpdateDiscount}
+                  onChangeDiscountAmount={handleUpdateDiscountAmount}
+                  comboDiscounts={pricing.comboByProduct}
                   onRemove={handleRemoveProduct}
                   disabled={isSubmitting}
                 />
@@ -641,60 +682,165 @@ export default function CreateOrderPage() {
             </CardContent>
           </Card>
 
-          {availableOffers.length > 0 && (
-            <Card>
-              <CardHeader className="pb-4">
-                <CardTitle className="text-lg">Offers & Promotions</CardTitle>
-                <CardDescription>Select an applicable offer to apply to this order.</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                  {availableOffers.map(offer => {
-                    let hasEligibleItems = true;
-                    if (offer.applicableProducts?.length || offer.applicableCategories?.length) {
-                      hasEligibleItems = lineItems.some(item => 
+          <Card>
+            <CardHeader className="pb-4">
+              <CardTitle className="text-lg">Offers & Discounts</CardTitle>
+              <CardDescription>
+                Apply a running sale, a combo offer, a coupon the customer brings, or a discount on the whole bill.
+                {settings?.discountRules?.maxCartPercent != null || settings?.discountRules?.maxLinePercent != null ? (
+                  <> Limits: item {settings?.discountRules?.maxLinePercent ?? 100}% · bill {settings?.discountRules?.maxCartPercent ?? 100}%.</>
+                ) : null}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-5">
+              {saleOffers.length > 0 && (
+                <div className="space-y-2">
+                  <div className="text-sm font-medium flex items-center gap-2"><Tag className="h-4 w-4 text-primary" /> Sale offers</div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                    {saleOffers.map(offer => {
+                      const restricted = !!(offer.applicableProducts?.length || offer.applicableCategories?.length);
+                      const hasEligibleItems = !restricted || lineItems.some(item =>
                         (offer.applicableProducts?.length && offer.applicableProducts.includes(item.product.id)) ||
-                        (offer.applicableCategories?.length && item.product.categoryId && offer.applicableCategories.includes(item.product.categoryId))
+                        (offer.applicableCategories?.length && item.product.categoryId && offer.applicableCategories.includes(String(item.product.categoryId)))
                       );
-                    }
-                    const isEligible = totals.subtotal >= (offer.minOrderValue || 0) && hasEligibleItems;
-                    
-                    return (
-                      <div 
-                        key={offer.id}
-                        onClick={() => {
-                          if (isEligible) {
-                            setSelectedOfferId(offer.id === selectedOfferId ? undefined : offer.id);
-                          }
-                        }}
-                        className={`p-3 rounded-lg border-2 cursor-pointer transition-all ${!isEligible ? 'opacity-50 cursor-not-allowed bg-muted border-transparent' : selectedOfferId === offer.id ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/40'}`}
-                      >
-                        <div className="font-semibold text-sm mb-1">{offer.name}</div>
-                        <div className="text-xs text-muted-foreground">
-                          {offer.type === 'PERCENTAGE' ? `${offer.value}% OFF` : `₹${(offer.value / 100).toFixed(2)} OFF`}
-                        </div>
-                        {offer.minOrderValue > 0 && (
-                          <div className="text-[10px] text-muted-foreground mt-2">
-                            Min: ₹{(offer.minOrderValue / 100).toFixed(2)}
+                      const isEligible = totals.subtotal >= (offer.minOrderValue || 0) && hasEligibleItems;
+                      const selected = selectedOfferId === offer.id;
+                      return (
+                        <button
+                          type="button"
+                          key={offer.id}
+                          data-testid={`sale-offer-${offer.id}`}
+                          disabled={!isEligible || isSubmitting}
+                          onClick={() => setSelectedOfferId(selected ? undefined : offer.id)}
+                          className={`text-left p-3 rounded-lg border-2 transition-all ${!isEligible ? 'opacity-50 cursor-not-allowed bg-muted border-transparent' : selected ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/40'}`}
+                        >
+                          <div className="font-semibold text-sm mb-1">{offer.name}</div>
+                          <div className="text-xs text-muted-foreground">
+                            {offer.type === 'PERCENTAGE' ? `${offer.value}% OFF` : `${formatCurrency(offer.value)} OFF`}
                           </div>
-                        )}
-                        {(offer.applicableProducts?.length || offer.applicableCategories?.length) ? (
-                          <div className="text-[10px] text-primary/70 mt-1">
-                            Specific items only
-                          </div>
-                        ) : null}
-                        {!isEligible && (
-                          <div className="text-[10px] text-destructive mt-1 font-medium">
-                            {totals.subtotal < (offer.minOrderValue || 0) ? `Add ₹${(((offer.minOrderValue || 0) - totals.subtotal) / 100).toFixed(2)} more` : "No eligible items in cart"}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
+                          {offer.minOrderValue > 0 && (
+                            <div className="text-[10px] text-muted-foreground mt-2">Min: {formatCurrency(offer.minOrderValue)}</div>
+                          )}
+                          {restricted && <div className="text-[10px] text-primary/70 mt-1">Specific items only</div>}
+                          {!isEligible && (
+                            <div className="text-[10px] text-destructive mt-1 font-medium">
+                              {totals.subtotal < (offer.minOrderValue || 0) ? `Add ${formatCurrency((offer.minOrderValue || 0) - totals.subtotal)} more` : "No eligible items in cart"}
+                            </div>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </CardContent>
-            </Card>
-          )}
+              )}
+
+              {comboChoices.length > 0 && (
+                <div className="space-y-2">
+                  <div className="text-sm font-medium flex items-center gap-2"><Layers className="h-4 w-4 text-primary" /> Combo offers</div>
+                  <div className="space-y-2">
+                    {comboChoices.map(({ offer, applied, pairs }) => {
+                      const nameOf = (id: string) => lineItems.find(i => i.product.id === id)?.product.name || id;
+                      return (
+                        <div key={offer.id} className="rounded-lg border p-3 space-y-2" data-testid={`combo-offer-${offer.id}`}>
+                          <div className="flex items-center justify-between gap-2">
+                            <div>
+                              <div className="font-semibold text-sm">{offer.name}</div>
+                              <div className="text-xs text-muted-foreground">
+                                {offer.discountHighPercent || 0}% off the higher-priced item, {offer.discountLowPercent || 0}% off the other
+                              </div>
+                            </div>
+                            {pairs.length > 0 && (
+                              <Button
+                                type="button" size="sm" variant="outline" disabled={isSubmitting}
+                                onClick={() => setCombos(prev => [...prev, { offerId: offer.id, productIdA: pairs[0].a.productId, productIdB: pairs[0].b.productId }])}
+                              >
+                                Apply to {nameOf(pairs[0].a.productId)} + {nameOf(pairs[0].b.productId)}
+                              </Button>
+                            )}
+                          </div>
+                          {applied.map((c) => (
+                            <div key={`${c.productIdA}-${c.productIdB}`} className="flex items-center justify-between text-xs bg-emerald-500/10 text-emerald-700 rounded px-2 py-1">
+                              <span>Applied: {nameOf(c.productIdA)} + {nameOf(c.productIdB)} · -{formatCurrency((pricing.comboByProduct[c.productIdA] || 0) + (pricing.comboByProduct[c.productIdB] || 0))}</span>
+                              <button type="button" aria-label="Remove combo" className="p-0.5 hover:text-destructive" disabled={isSubmitting}
+                                onClick={() => setCombos(prev => prev.filter((x) => x !== c))}>
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          ))}
+                          {applied.length === 0 && pairs.length === 0 && (
+                            <div className="text-[11px] text-muted-foreground">Add both items to the cart to use this combo.</div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label className="text-sm font-medium flex items-center gap-2"><TicketPercent className="h-4 w-4 text-primary" /> Coupon code</Label>
+                  {coupon ? (
+                    <div className="flex items-center justify-between rounded-md border bg-emerald-500/10 px-3 py-2 text-sm" data-testid="applied-coupon">
+                      <span className="font-mono font-semibold">{coupon.code}</span>
+                      <span className="text-xs text-muted-foreground">{coupon.type === 'PERCENTAGE' ? `${coupon.value}% off` : `${formatCurrency(coupon.value)} off`}</span>
+                      <Button type="button" size="sm" variant="ghost" onClick={() => setCoupon(null)} disabled={isSubmitting}>Remove</Button>
+                    </div>
+                  ) : (
+                    <div className="flex gap-2">
+                      <Input
+                        id="pos-coupon"
+                        value={couponInput}
+                        onChange={e => setCouponInput(e.target.value.toUpperCase())}
+                        onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); applyCoupon(); } }}
+                        placeholder="Enter coupon code"
+                        className="font-mono uppercase"
+                        disabled={isSubmitting}
+                      />
+                      <Button type="button" variant="outline" onClick={applyCoupon} disabled={isSubmitting || !couponInput.trim()}>Apply</Button>
+                    </div>
+                  )}
+                </div>
+                <div className="space-y-2">
+                  <Label className="text-sm font-medium">Discount on whole bill</Label>
+                  <div className="flex gap-2">
+                    <Input
+                      id="pos-cart-discount"
+                      type="number" min={0} step="0.01"
+                      value={cartDiscountValue || ""}
+                      onChange={e => setCartDiscountValue(Math.max(0, parseFloat(e.target.value) || 0))}
+                      placeholder="0"
+                      className="hide-arrows"
+                      disabled={isSubmitting}
+                    />
+                    <div className="flex rounded-md border overflow-hidden shrink-0">
+                      {(['PERCENT', 'AMOUNT'] as const).map(t => (
+                        <button
+                          type="button" key={t}
+                          data-testid={`cart-discount-${t}`}
+                          onClick={() => setCartDiscountType(t)}
+                          className={`px-3 text-sm ${cartDiscountType === t ? 'bg-primary text-primary-foreground' : 'bg-background hover:bg-muted'}`}
+                          disabled={isSubmitting}
+                        >
+                          {t === 'PERCENT' ? '%' : '₹'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <label className="flex items-center gap-2 text-sm text-muted-foreground cursor-pointer">
+                    <input type="checkbox" id="pos-round-off" className="h-4 w-4" checked={roundToRupee} onChange={e => setRoundToRupee(e.target.checked)} disabled={isSubmitting} />
+                    Round off the grand total to the nearest rupee
+                  </label>
+                </div>
+              </div>
+
+              {pricing.errors.length > 0 && (
+                <div className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive space-y-1" data-testid="pricing-errors">
+                  {pricing.errors.map((e, i) => <div key={i}>{e}</div>)}
+                </div>
+              )}
+            </CardContent>
+          </Card>
 
           <Card>
             <CardHeader className="pb-4">
@@ -752,14 +898,34 @@ export default function CreateOrderPage() {
                     <span className="text-muted-foreground">Items ({lineItems.length})</span>
                     <span className="font-medium">{formatCurrency(totals.subtotal)}</span>
                   </div>
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">Discount</span>
-                    <span className="font-medium text-emerald-600">-{formatCurrency(totals.discountTotal)}</span>
-                  </div>
+                  {([
+                    ["Item discounts", breakdown.lineDiscount],
+                    ["Combo offer", breakdown.comboDiscount],
+                    [selectedOfferId ? `Offer: ${availableOffers.find(o => o.id === selectedOfferId)?.name || ''}` : "Offer", breakdown.offerDiscount],
+                    [coupon ? `Coupon ${coupon.code}` : "Coupon", breakdown.couponDiscount],
+                    ["Bill discount", breakdown.cartDiscount],
+                  ] as [string, number][]).filter(([, v]) => v > 0).map(([label, v]) => (
+                    <div key={label} className="flex justify-between text-sm">
+                      <span className="text-muted-foreground">{label}</span>
+                      <span className="font-medium text-emerald-600">-{formatCurrency(v)}</span>
+                    </div>
+                  ))}
+                  {totals.discountTotal === 0 && (
+                    <div className="flex justify-between text-sm">
+                      <span className="text-muted-foreground">Discount</span>
+                      <span className="font-medium text-emerald-600">-{formatCurrency(0)}</span>
+                    </div>
+                  )}
                   <div className="flex justify-between text-sm">
                     <span className="text-muted-foreground">Tax</span>
                     <span className="font-medium">{formatCurrency(totals.taxTotal)}</span>
                   </div>
+                  {breakdown.roundOff !== 0 && (
+                    <div className="flex justify-between text-sm">
+                      <span className="text-muted-foreground">Round off</span>
+                      <span className="font-medium">{breakdown.roundOff > 0 ? '+' : '-'}{formatCurrency(Math.abs(breakdown.roundOff))}</span>
+                    </div>
+                  )}
                 </div>
 
                 <div className="bg-muted/30 p-6 border-y">

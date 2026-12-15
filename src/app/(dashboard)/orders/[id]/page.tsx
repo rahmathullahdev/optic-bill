@@ -189,6 +189,8 @@ export default function OrderDetailsPage() {
                   </div>
                 )}
 
+                <InvoiceSummary invoice={invoice} />
+
                 <PaymentSummaryCard invoice={invoice} onRecordPayment={handleRecordPayment} />
                 
                 <div className="bg-card p-6 rounded-lg border border-border shadow-sm">

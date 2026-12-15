@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { Offer, OfferType } from "@/types/offer";
+import { useState, useEffect, useMemo } from "react";
+import { Offer, OfferKind, OfferType, ComboSlot, offerKind } from "@/types/offer";
 import { OfferService } from "@/services/offer.service";
 import { ProductService, ApiProduct } from "@/services/product.service";
 import { CategoryService, ApiCategory } from "@/services/category.service";
@@ -12,31 +12,73 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { MultiSelect } from "@/components/ui/multi-select";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Trash2, Plus, Edit2, Save, Tag } from "lucide-react";
-import { format } from "date-fns";
+import { Trash2, Plus, Edit2, Save, Tag, TicketPercent, Layers, Wand2 } from "lucide-react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { OpticsLoader } from "@/components/ui/optics-loader";
+import { formatCurrency } from "@/lib/utils";
+
+/**
+ * Offers & Coupons (Customers module). One list, three kinds of record:
+ * sale offers picked at checkout, coupon codes the customer brings, and
+ * combo offers (two items together) like the reference ERP's "Offers".
+ */
+
+type Draft = Partial<Offer> & { kind: OfferKind };
+
+const KINDS: { value: OfferKind; label: string; hint: string; icon: typeof Tag }[] = [
+  { value: 'DISCOUNT', label: 'Sale offer', hint: 'A running discount staff pick at checkout', icon: Tag },
+  { value: 'COUPON', label: 'Coupon code', hint: 'A code the customer brings in', icon: TicketPercent },
+  { value: 'COMBO', label: 'Combo offer', hint: 'Two items bought together, e.g. frame + lens', icon: Layers },
+];
+
+const emptySlot = (): ComboSlot => ({ categoryIds: [], brands: [], maxPrice: null });
+
+const newDraft = (kind: OfferKind): Draft => ({
+  kind,
+  type: 'PERCENTAGE',
+  value: 0,
+  minOrderValue: 0,
+  isActive: true,
+  applicableProducts: [],
+  applicableCategories: [],
+  comboSlots: kind === 'COMBO' ? [emptySlot(), emptySlot()] : undefined,
+  discountHighPercent: kind === 'COMBO' ? 10 : undefined,
+  discountLowPercent: kind === 'COMBO' ? 50 : undefined,
+});
+
+const randomCode = () => {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let out = '';
+  for (let i = 0; i < 8; i++) out += chars[Math.floor(Math.random() * chars.length)];
+  return out;
+};
+
+const rupees = (paise: number | null | undefined) => (paise ? Math.round(paise) / 100 : '');
+const toPaise = (v: string) => Math.max(0, Math.round((parseFloat(v) || 0) * 100));
+const dateOnly = (v?: string | null) => (v ? String(v).slice(0, 10) : '');
 
 export default function OffersPage() {
   const [offers, setOffers] = useState<Offer[]>([]);
   const [products, setProducts] = useState<ApiProduct[]>([]);
   const [categories, setCategories] = useState<ApiCategory[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [editingOffer, setEditingOffer] = useState<Partial<Offer> | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [filter, setFilter] = useState<'ALL' | OfferKind>('ALL');
 
   const fetchOffers = async () => {
     try {
       const [offersData, productsData, categoriesData] = await Promise.all([
         OfferService.getOffers(),
         ProductService.getProducts(),
-        CategoryService.getCategories()
+        CategoryService.getCategories(),
       ]);
       setOffers(offersData);
       setProducts(productsData || []);
       setCategories(categoriesData || []);
-    } catch (error) {
+    } catch {
       toast.error("Failed to fetch offers");
     } finally {
       setIsLoading(false);
@@ -48,39 +90,77 @@ export default function OffersPage() {
     fetchOffers();
   }, []);
 
-  const handleSave = async () => {
-    if (!editingOffer || !editingOffer.name || !editingOffer.type || editingOffer.value === undefined) {
-      toast.error("Please fill all required fields");
-      return;
+  const brandOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of products) {
+      const b = (p as { brand?: string | null }).brand;
+      if (b && String(b).trim()) set.add(String(b).trim());
     }
+    return Array.from(set).sort().map(b => ({ label: b, value: b }));
+  }, [products]);
 
+  const categoryOptions = useMemo(() => categories.map(c => ({ label: c.name, value: String(c.id) })), [categories]);
+  const productOptions = useMemo(() => products.map(p => ({ label: `${p.name}${p.sku ? ` (${p.sku})` : ''}`, value: String(p.id) })), [products]);
+  const categoryName = (id: string) => categories.find(c => String(c.id) === id || String(c.id) === `category.${id}` || `category.${String(c.id)}` === id)?.name || id;
+
+  const set = (patch: Partial<Draft>) => setDraft(d => (d ? { ...d, ...patch } : d));
+  const setSlot = (i: number, patch: Partial<ComboSlot>) =>
+    setDraft(d => {
+      if (!d) return d;
+      const slots = [...((d.comboSlots as ComboSlot[]) || [emptySlot(), emptySlot()])];
+      slots[i] = { ...slots[i], ...patch };
+      return { ...d, comboSlots: slots };
+    });
+
+  const handleSave = async () => {
+    if (!draft) return;
+    if (!draft.name?.trim()) { toast.error("Give the offer a name"); return; }
+    if (draft.kind !== 'COMBO' && !(Number(draft.value) > 0)) { toast.error("Enter the discount value"); return; }
+    if (draft.kind === 'COUPON' && !draft.code?.trim()) { toast.error("Enter or generate a coupon code"); return; }
+    setIsSaving(true);
     try {
-      if (editingOffer.id) {
-        await OfferService.updateOffer(editingOffer.id, editingOffer as any);
-        toast.success("Offer updated successfully");
+      const { id, createdAt, updatedAt, ...payload } = draft as Offer;
+      void createdAt; void updatedAt;
+      if (id) {
+        await OfferService.updateOffer(id, payload);
+        toast.success("Offer updated");
       } else {
-        await OfferService.createOffer(editingOffer as any);
-        toast.success("Offer created successfully");
+        await OfferService.createOffer(payload);
+        toast.success("Offer created");
       }
-      setEditingOffer(null);
+      setDraft(null);
       fetchOffers();
-    } catch (error: any) {
-      toast.error(error.message || "Failed to save offer");
+    } catch (error: unknown) {
+      const data = (error as { data?: { message?: string } })?.data;
+      toast.error(data?.message || (error instanceof Error ? error.message : "Failed to save offer"));
+    } finally {
+      setIsSaving(false);
     }
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this offer?")) return;
+    if (!confirm("Delete this offer? Invoices that already used it are not changed.")) return;
     try {
       await OfferService.deleteOffer(id);
       toast.success("Offer deleted");
       fetchOffers();
-    } catch (error: any) {
+    } catch {
       toast.error("Failed to delete offer");
     }
   };
 
-  const formatCurrency = (amount: number) => `₹${(amount / 100).toFixed(2)}`;
+  const toggleActive = async (offer: Offer) => {
+    try {
+      await OfferService.updateOffer(offer.id, { isActive: !offer.isActive });
+      fetchOffers();
+    } catch {
+      toast.error("Failed to update offer");
+    }
+  };
+
+  const visible = offers.filter(o => filter === 'ALL' || offerKind(o) === filter);
+  const counts = { ALL: offers.length, DISCOUNT: 0, COUPON: 0, COMBO: 0 } as Record<'ALL' | OfferKind, number>;
+  for (const o of offers) counts[offerKind(o)]++;
 
   if (isLoading) {
     return (
@@ -90,187 +170,272 @@ export default function OffersPage() {
     );
   }
 
+  const slots = ((draft?.comboSlots as ComboSlot[]) || [emptySlot(), emptySlot()]);
+
   return (
     <PageContainer
       title="Offers & Coupons"
-      description="Manage store discounts, promotions, and coupon codes applied during checkout."
+      description="Sale offers, coupon codes and combo offers applied on the New Invoice screen. Staff discount limits are set under Settings → Discount Rules."
       action={
-        <Button 
-          onClick={() => setEditingOffer({ type: 'PERCENTAGE', isActive: true, minOrderValue: 0 })}
-          disabled={!!editingOffer}
-        >
-          <Plus className="h-4 w-4 mr-2" />
-          Create Offer
-        </Button>
+        <div className="flex gap-2">
+          {KINDS.map(k => (
+            <Button key={k.value} variant={k.value === 'DISCOUNT' ? 'default' : 'outline'} onClick={() => setDraft(newDraft(k.value))} disabled={!!draft} data-testid={`new-${k.value.toLowerCase()}`}>
+              <Plus className="h-4 w-4 mr-2" />
+              {k.label}
+            </Button>
+          ))}
+        </div>
       }
     >
-      {editingOffer && (
+      {draft && (
         <Card className="border-primary/20 shadow-sm">
           <CardHeader className="pb-3 bg-muted/30">
             <CardTitle className="text-lg flex items-center gap-2">
-              <Tag className="h-4 w-4" />
-              {editingOffer.id ? "Edit Offer" : "New Offer"}
+              {(() => { const K = KINDS.find(k => k.value === draft.kind)!; return <><K.icon className="h-4 w-4" />{draft.id ? `Edit ${K.label.toLowerCase()}` : `New ${K.label.toLowerCase()}`}</>; })()}
             </CardTitle>
+            <p className="text-sm text-muted-foreground">{KINDS.find(k => k.value === draft.kind)?.hint}</p>
           </CardHeader>
           <CardContent className="pt-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
               <div className="space-y-2">
-                <Label>Offer Name</Label>
-                <Input 
-                  value={editingOffer.name || ""} 
-                  onChange={e => setEditingOffer({ ...editingOffer, name: e.target.value })}
-                  placeholder="e.g. Summer Sale"
-                />
+                <Label htmlFor="offer-name">Name</Label>
+                <Input id="offer-name" value={draft.name || ""} onChange={e => set({ name: e.target.value })}
+                  placeholder={draft.kind === 'COMBO' ? "e.g. Frame + Lens combo" : draft.kind === 'COUPON' ? "e.g. Birthday coupon" : "e.g. Diwali sale"} />
               </div>
+
+              {draft.kind === 'COUPON' ? (
+                <div className="space-y-2">
+                  <Label htmlFor="offer-code">Coupon code</Label>
+                  <div className="flex gap-2">
+                    <Input id="offer-code" value={draft.code || ""} onChange={e => set({ code: e.target.value.toUpperCase() })} placeholder="e.g. WELCOME10" className="font-mono uppercase" />
+                    <Button type="button" variant="outline" onClick={() => set({ code: randomCode() })} title="Generate a code"><Wand2 className="h-4 w-4" /></Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-2 flex flex-col justify-end">
+                  <div className="flex items-center space-x-2 h-10">
+                    <Switch checked={draft.isActive !== false} onCheckedChange={c => set({ isActive: c })} />
+                    <Label>Active</Label>
+                  </div>
+                </div>
+              )}
+
+              {draft.kind !== 'COMBO' && (
+                <>
+                  <div className="space-y-2">
+                    <Label>Discount type</Label>
+                    <Select value={draft.type} onValueChange={(val) => set({ type: (val as OfferType) || 'PERCENTAGE', value: 0 })}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="PERCENTAGE">Percentage (%)</SelectItem>
+                        <SelectItem value="FLAT_AMOUNT">Flat amount (₹)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="offer-value">{draft.type === 'FLAT_AMOUNT' ? 'Discount amount (₹)' : 'Discount (%)'}</Label>
+                    <Input id="offer-value" type="number" min={0} step={draft.type === 'FLAT_AMOUNT' ? '0.01' : '1'}
+                      value={draft.type === 'FLAT_AMOUNT' ? rupees(draft.value) : (draft.value || "")}
+                      onChange={e => set({ value: draft.type === 'FLAT_AMOUNT' ? toPaise(e.target.value) : Math.min(100, Math.max(0, parseFloat(e.target.value) || 0)) })}
+                      placeholder={draft.type === 'PERCENTAGE' ? "10" : "500"} />
+                  </div>
+                </>
+              )}
+
+              {draft.kind === 'COMBO' && (
+                <>
+                  {slots.map((slot, i) => (
+                    <div key={i} className="space-y-3 rounded-lg border p-3 md:col-span-1">
+                      <div className="font-medium text-sm">Item {i + 1}</div>
+                      <div className="space-y-2">
+                        <Label>Product type</Label>
+                        <MultiSelect options={categoryOptions} selected={slot.categoryIds || []} onChange={sel => setSlot(i, { categoryIds: sel })} placeholder="Any category" />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Brand</Label>
+                        {brandOptions.length > 0 ? (
+                          <MultiSelect options={brandOptions} selected={slot.brands || []} onChange={sel => setSlot(i, { brands: sel })} placeholder="All brands" />
+                        ) : (
+                          <Input value={(slot.brands || []).join(', ')} onChange={e => setSlot(i, { brands: e.target.value.split(',').map(b => b.trim()).filter(Boolean) })} placeholder="All brands (or type names, comma separated)" />
+                        )}
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Max retail price (₹, optional)</Label>
+                        <Input type="number" min={0} step="0.01" value={rupees(slot.maxPrice)} onChange={e => setSlot(i, { maxPrice: toPaise(e.target.value) || null })} placeholder="No limit" />
+                      </div>
+                    </div>
+                  ))}
+                  <div className="space-y-2">
+                    <Label htmlFor="offer-high">Discount on higher-priced item (%)</Label>
+                    <Input id="offer-high" type="number" min={0} max={100} value={draft.discountHighPercent ?? ""} onChange={e => set({ discountHighPercent: Math.min(100, Math.max(0, parseFloat(e.target.value) || 0)) })} />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="offer-low">Discount on lower-priced item (%)</Label>
+                    <Input id="offer-low" type="number" min={0} max={100} value={draft.discountLowPercent ?? ""} onChange={e => set({ discountLowPercent: Math.min(100, Math.max(0, parseFloat(e.target.value) || 0)) })} />
+                  </div>
+                </>
+              )}
+
+              {draft.kind === 'COUPON' && (
+                <>
+                  <div className="space-y-2">
+                    <Label htmlFor="offer-phone">Customer mobile (optional)</Label>
+                    <Input id="offer-phone" value={draft.customerPhone || ""} onChange={e => set({ customerPhone: e.target.value })} placeholder="Only this customer can use it" />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="offer-max-uses">Max uses (optional)</Label>
+                    <Input id="offer-max-uses" type="number" min={1} value={draft.maxUses ?? ""} onChange={e => set({ maxUses: e.target.value ? Math.max(1, parseInt(e.target.value) || 1) : null })} placeholder="Unlimited" />
+                  </div>
+                </>
+              )}
+
               <div className="space-y-2">
-                <Label>Coupon Code (Optional)</Label>
-                <Input 
-                  value={editingOffer.code || ""} 
-                  onChange={e => setEditingOffer({ ...editingOffer, code: e.target.value })}
-                  placeholder="e.g. SUMMER20"
-                />
+                <Label htmlFor="offer-min">Minimum bill value (₹)</Label>
+                <Input id="offer-min" type="number" min={0} step="0.01" value={rupees(draft.minOrderValue)} onChange={e => set({ minOrderValue: toPaise(e.target.value) })} placeholder="0" />
               </div>
-              <div className="space-y-2">
-                <Label>Discount Type</Label>
-                <Select 
-                  value={editingOffer.type} 
-                  onValueChange={(val) => setEditingOffer({ ...editingOffer, type: (val as OfferType) || 'PERCENTAGE' })}
-                >
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="PERCENTAGE">Percentage (%)</SelectItem>
-                    <SelectItem value="FLAT_AMOUNT">Flat Amount (₹)</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label>Discount Value {editingOffer.type === 'FLAT_AMOUNT' ? '(in paise)' : '(%)'}</Label>
-                <Input 
-                  type="number"
-                  value={editingOffer.value || ""} 
-                  onChange={e => setEditingOffer({ ...editingOffer, value: parseInt(e.target.value) || 0 })}
-                  placeholder={editingOffer.type === 'PERCENTAGE' ? "20" : "50000"}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>Minimum Order Value (in paise)</Label>
-                <Input 
-                  type="number"
-                  value={editingOffer.minOrderValue || ""} 
-                  onChange={e => setEditingOffer({ ...editingOffer, minOrderValue: parseInt(e.target.value) || 0 })}
-                />
-              </div>
-              <div className="space-y-2 flex flex-col justify-end">
-                <div className="flex items-center space-x-2 h-10">
-                  <Switch 
-                    checked={editingOffer.isActive !== false} 
-                    onCheckedChange={c => setEditingOffer({ ...editingOffer, isActive: c })}
-                  />
-                  <Label>Active</Label>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-2">
+                  <Label htmlFor="offer-start">Valid from</Label>
+                  <Input id="offer-start" type="date" value={dateOnly(draft.startDate)} onChange={e => set({ startDate: e.target.value || null })} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="offer-end">Valid until</Label>
+                  <Input id="offer-end" type="date" value={dateOnly(draft.endDate)} onChange={e => set({ endDate: e.target.value || null })} />
                 </div>
               </div>
-              
-              <div className="space-y-2 md:col-span-2">
-                <Label>Applicable Products</Label>
-                <MultiSelect
-                  options={(products || []).map(p => ({ label: `${p.name} (${p.sku || 'No SKU'})`, value: p.id.toString() }))}
-                  selected={(editingOffer.applicableProducts || []).map(id => id.toString())}
-                  onChange={(selected) => {
-                    setEditingOffer({ ...editingOffer, applicableProducts: selected.map(id => String(id)) });
-                  }}
-                  placeholder="Select products..."
-                />
-              </div>
-              <div className="space-y-2 md:col-span-2">
-                <Label>Applicable Categories</Label>
-                <MultiSelect
-                  options={(categories || []).map(c => ({ label: c.name, value: c.id.toString() }))}
-                  selected={(editingOffer.applicableCategories || []).map(id => id.toString())}
-                  onChange={(selected) => {
-                    setEditingOffer({ ...editingOffer, applicableCategories: selected.map(id => String(id)) });
-                  }}
-                  placeholder="Select categories..."
-                />
-              </div>
+
+              {draft.kind === 'COUPON' && (
+                <div className="space-y-2 flex flex-col justify-end">
+                  <div className="flex items-center space-x-2 h-10">
+                    <Switch checked={draft.isActive !== false} onCheckedChange={c => set({ isActive: c })} />
+                    <Label>Active</Label>
+                  </div>
+                </div>
+              )}
+
+              {draft.kind !== 'COMBO' && (
+                <>
+                  <div className="space-y-2 md:col-span-2">
+                    <Label>Only these products (optional)</Label>
+                    <MultiSelect options={productOptions} selected={(draft.applicableProducts || []).map(String)} onChange={sel => set({ applicableProducts: sel })} placeholder="All products" />
+                  </div>
+                  <div className="space-y-2 md:col-span-2">
+                    <Label>Only these categories (optional)</Label>
+                    <MultiSelect options={categoryOptions} selected={(draft.applicableCategories || []).map(String)} onChange={sel => set({ applicableCategories: sel })} placeholder="All categories" />
+                  </div>
+                </>
+              )}
             </div>
             <div className="flex justify-end space-x-2 pt-6">
-              <Button variant="ghost" onClick={() => setEditingOffer(null)}>Cancel</Button>
-              <Button onClick={handleSave}>
+              <Button variant="ghost" onClick={() => setDraft(null)} disabled={isSaving}>Cancel</Button>
+              <Button onClick={handleSave} disabled={isSaving} data-testid="save-offer">
                 <Save className="h-4 w-4 mr-2" />
-                Save Offer
+                {isSaving ? "Saving..." : "Save"}
               </Button>
             </div>
           </CardContent>
         </Card>
       )}
 
+      <div className="flex gap-2 flex-wrap">
+        {(['ALL', 'DISCOUNT', 'COUPON', 'COMBO'] as const).map(k => (
+          <Button key={k} size="sm" variant={filter === k ? 'default' : 'outline'} onClick={() => setFilter(k)}>
+            {k === 'ALL' ? 'All' : KINDS.find(x => x.value === k)?.label} ({counts[k]})
+          </Button>
+        ))}
+      </div>
+
       <Card>
         <CardContent className="p-0">
           <div className="divide-y">
-            {offers.length === 0 && !editingOffer && (
+            {visible.length === 0 && !draft && (
               <div className="p-8 text-center text-muted-foreground flex flex-col items-center justify-center">
                 <Tag className="h-8 w-8 mb-3 opacity-20" />
-                <p>No active offers found.</p>
-                <Button variant="link" onClick={() => setEditingOffer({ type: 'PERCENTAGE', isActive: true, minOrderValue: 0 })}>
-                  Create your first offer
-                </Button>
+                <p>No offers yet.</p>
+                <Button variant="link" onClick={() => setDraft(newDraft('DISCOUNT'))}>Create your first offer</Button>
               </div>
             )}
-            {offers.map(offer => (
-              <div key={offer.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between hover:bg-muted/30 transition-colors gap-4">
-                <div className="flex items-start gap-4">
-                  <div className="p-2 bg-primary/10 rounded-lg shrink-0 mt-1">
-                    <Tag className="h-4 w-4 text-primary" />
+            {visible.map(offer => {
+              const kind = offerKind(offer);
+              const K = KINDS.find(k => k.value === kind)!;
+              const comboSlots = (offer.comboSlots || []) as ComboSlot[];
+              return (
+                <div key={offer.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between hover:bg-muted/30 transition-colors gap-4" data-testid={`offer-row-${offer.id}`}>
+                  <div className="flex items-start gap-4">
+                    <div className="p-2 bg-primary/10 rounded-lg shrink-0 mt-1">
+                      <K.icon className="h-4 w-4 text-primary" />
+                    </div>
+                    <div>
+                      <div className="font-semibold flex items-center gap-2 flex-wrap">
+                        {offer.name}
+                        <Badge variant="outline" className="text-[10px] uppercase font-bold">{K.label}</Badge>
+                        {!offer.isActive ? (
+                          <Badge variant="secondary" className="text-[10px] uppercase font-bold text-muted-foreground">Inactive</Badge>
+                        ) : (
+                          <Badge variant="default" className="text-[10px] uppercase font-bold bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20">Active</Badge>
+                        )}
+                        {offer.code && (
+                          <Badge variant="outline" className="text-[10px] uppercase font-mono tracking-wider">CODE: {offer.code}</Badge>
+                        )}
+                      </div>
+                      <div className="text-sm text-muted-foreground mt-1.5 flex items-center gap-2 flex-wrap">
+                        <span className="font-medium text-foreground">
+                          {kind === 'COMBO'
+                            ? `${offer.discountHighPercent || 0}% on higher-priced + ${offer.discountLowPercent || 0}% on lower-priced`
+                            : offer.type === 'PERCENTAGE' ? `${offer.value}% OFF` : `${formatCurrency(offer.value)} OFF`}
+                        </span>
+                        {kind === 'COMBO' && comboSlots.length === 2 && (
+                          <>
+                            <span className="text-muted-foreground/30">•</span>
+                            <span>
+                              {comboSlots.map((s, i) => `${(s.categoryIds || []).map(categoryName).join('/') || 'Any item'}${s.brands?.length ? ` (${s.brands.join(', ')})` : ''}${s.maxPrice ? ` ≤ ${formatCurrency(s.maxPrice)}` : ''}`).join(' + ')}
+                            </span>
+                          </>
+                        )}
+                        {offer.minOrderValue > 0 && (
+                          <>
+                            <span className="text-muted-foreground/30">•</span>
+                            <span>Min bill {formatCurrency(offer.minOrderValue)}</span>
+                          </>
+                        )}
+                        {(offer.startDate || offer.endDate) && (
+                          <>
+                            <span className="text-muted-foreground/30">•</span>
+                            <span>{offer.startDate ? `From ${dateOnly(offer.startDate)}` : ''}{offer.startDate && offer.endDate ? ' ' : ''}{offer.endDate ? `until ${dateOnly(offer.endDate)}` : ''}</span>
+                          </>
+                        )}
+                        {kind === 'COUPON' && (
+                          <>
+                            <span className="text-muted-foreground/30">•</span>
+                            <span>Used {offer.usedCount || 0}{offer.maxUses ? ` of ${offer.maxUses}` : ''}</span>
+                            {offer.customerPhone && <><span className="text-muted-foreground/30">•</span><span>Only {offer.customerPhone}</span></>}
+                          </>
+                        )}
+                        {((offer.applicableProducts?.length || 0) > 0 || (offer.applicableCategories?.length || 0) > 0) && (
+                          <>
+                            <span className="text-muted-foreground/30">•</span>
+                            <span>Specific items only</span>
+                          </>
+                        )}
+                      </div>
+                    </div>
                   </div>
-                  <div>
-                    <div className="font-semibold flex items-center gap-2">
-                      {offer.name}
-                      {!offer.isActive ? (
-                        <Badge variant="secondary" className="text-[10px] uppercase font-bold text-muted-foreground">Inactive</Badge>
-                      ) : (
-                        <Badge variant="default" className="text-[10px] uppercase font-bold bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20">Active</Badge>
-                      )}
-                      {offer.code && (
-                        <Badge variant="outline" className="text-[10px] uppercase font-mono tracking-wider">
-                          CODE: {offer.code}
-                        </Badge>
-                      )}
-                    </div>
-                    <div className="text-sm text-muted-foreground mt-1.5 flex items-center gap-2 flex-wrap">
-                      <span className="font-medium text-foreground">
-                        {offer.type === 'PERCENTAGE' ? `${offer.value}% OFF` : `${formatCurrency(offer.value)} OFF`}
-                      </span>
-                      {offer.minOrderValue > 0 && (
-                        <>
-                          <span className="text-muted-foreground/30">•</span>
-                          <span>Min order {formatCurrency(offer.minOrderValue)}</span>
-                        </>
-                      )}
-                      {((offer.applicableProducts?.length || 0) > 0 || (offer.applicableCategories?.length || 0) > 0) && (
-                        <>
-                          <span className="text-muted-foreground/30">•</span>
-                          <span>Restricted applicability</span>
-                        </>
-                      )}
-                    </div>
+                  <div className="flex items-center space-x-2 shrink-0 ml-12 sm:ml-0">
+                    <Switch checked={offer.isActive !== false} onCheckedChange={() => toggleActive(offer)} aria-label="Active" />
+                    <Button variant="outline" size="sm" onClick={() => setDraft({ ...offer, kind })}>
+                      <Edit2 className="h-3.5 w-3.5 mr-2" />
+                      Edit
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={() => handleDelete(offer.id)} className="text-destructive hover:bg-destructive/10 hover:text-destructive border-transparent">
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
                   </div>
                 </div>
-                <div className="flex space-x-2 shrink-0 ml-12 sm:ml-0">
-                  <Button variant="outline" size="sm" onClick={() => setEditingOffer(offer)}>
-                    <Edit2 className="h-3.5 w-3.5 mr-2" />
-                    Edit
-                  </Button>
-                  <Button variant="outline" size="sm" onClick={() => handleDelete(offer.id)} className="text-destructive hover:bg-destructive/10 hover:text-destructive border-transparent">
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </CardContent>
       </Card>
     </PageContainer>
   );
 }
-
-
