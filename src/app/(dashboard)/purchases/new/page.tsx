@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -22,7 +23,7 @@ interface PurchaseItemRow {
 
 export default function NewPurchasePage() {
   const router = useRouter();
-  const { data: vendorsRes } = useFetch<{ success: boolean; data: any[] }>("/vendors");
+  const { data: vendorsRes, isLoading: vendorsLoading } = useFetch<{ success: boolean; data: any[] }>("/vendors");
   const { data: productsRes } = useFetch<{ success: boolean; data: any[] }>("/products?limit=200");
 
   const vendors = vendorsRes?.data || [];
@@ -141,12 +142,33 @@ export default function NewPurchasePage() {
           </CardHeader>
           <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="space-y-2">
-              <Label htmlFor="supplier">Supplier</Label>
+              <div className="flex items-center justify-between">
+                <Label htmlFor="supplier">Supplier</Label>
+                <Link href="/vendors/new" className="text-xs text-primary hover:underline">
+                  + Add supplier
+                </Link>
+              </div>
               <Select value={vendorId} onValueChange={(v) => setVendorId(v || "")}>
                 <SelectTrigger id="supplier" className="w-full">
-                  <SelectValue placeholder="Select Supplier" />
+                  <SelectValue
+                    placeholder={
+                      vendorsLoading
+                        ? "Loading suppliers…"
+                        : vendors.length === 0
+                          ? "No suppliers added yet"
+                          : "Select Supplier"
+                    }
+                  />
                 </SelectTrigger>
                 <SelectContent>
+                  {vendors.length === 0 && !vendorsLoading && (
+                    <div className="px-3 py-2 text-sm text-muted-foreground">
+                      No suppliers found.{" "}
+                      <Link href="/vendors/new" className="text-primary underline">
+                        Add your first supplier
+                      </Link>
+                    </div>
+                  )}
                   {vendors.map((v: any) => (
                     <SelectItem key={v.id} value={String(v.id)}>
                       {v.name || v.companyName}
@@ -154,6 +176,11 @@ export default function NewPurchasePage() {
                   ))}
                 </SelectContent>
               </Select>
+              {!vendorsLoading && vendors.length === 0 && (
+                <p className="text-xs text-muted-foreground">
+                  Suppliers are managed under <Link href="/vendors" className="underline">Vendors</Link>. Add one to record a purchase.
+                </p>
+              )}
             </div>
             <div className="space-y-2">
               <Label htmlFor="billNumber">Tax Invoice No.</Label>
