@@ -20,6 +20,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useFetch } from "@/hooks/useApi";
 
 const eyeMeasurementSchema = z.object({
@@ -96,6 +97,12 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
   const { data: doctorsRes, isLoading: doctorsLoading } = useFetch<{ success: boolean; data: { id: string; name: string; source: "staff" | "history" }[] }>("/doctors");
   const doctors = doctorsRes?.data || [];
 
+  // Inline "new customer" dialog (Bug 6): walk-in patients who are not yet
+  // in the Customers module can be created here without leaving the form.
+  const [newCustomerOpen, setNewCustomerOpen] = useState(false);
+  const [newCustomer, setNewCustomer] = useState({ fullName: "", phone: "", email: "" });
+  const [creatingCustomer, setCreatingCustomer] = useState(false);
+
   const form = useForm<PrescriptionValues>({
     resolver: zodResolver(prescriptionSchema),
     defaultValues: {
@@ -162,7 +169,57 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
       applyCustomerToPatient(found);
       toast.success(`Selected ${found.fullName}`);
     } else {
-      toast.error("No matching customer found.");
+      // Not found → offer to create them right here, pre-filled with the search text
+      toast.info("No matching customer found — add them as a new customer.");
+      openNewCustomer(customerSearch.trim());
+    }
+  };
+
+  const openNewCustomer = (prefill = "") => {
+    const looksLikePhone = /^[\d+\s-]{6,}$/.test(prefill);
+    setNewCustomer({
+      fullName: looksLikePhone ? form.getValues("patientName") || "" : prefill,
+      phone: looksLikePhone ? prefill.replace(/\s/g, "") : form.getValues("patientMobile") || "",
+      email: form.getValues("patientEmail") || "",
+    });
+    setNewCustomerOpen(true);
+  };
+
+  const handleCreateCustomer = async () => {
+    const fullName = newCustomer.fullName.trim();
+    const phone = newCustomer.phone.trim();
+    if (!fullName || !phone) {
+      toast.error("Name and mobile number are required.");
+      return;
+    }
+    const duplicate = customers.find((c) => (c.phone || "").replace(/\s/g, "") === phone.replace(/\s/g, ""));
+    if (duplicate) {
+      applyCustomerToPatient(duplicate);
+      setNewCustomerOpen(false);
+      toast.info(`${duplicate.fullName} already exists with this number — selected.`);
+      return;
+    }
+    setCreatingCustomer(true);
+    try {
+      const created = await CustomerService.createCustomer({
+        fullName,
+        phone,
+        email: newCustomer.email.trim() || undefined,
+      });
+      const normalized: ApiCustomer = { ...created, id: String((created as any).id ?? (created as any)._id ?? "") };
+      setCustomers((prev) => [normalized, ...prev]);
+      // Overwrite patient fields with the new customer's details
+      form.setValue("patientName", normalized.fullName || "", { shouldValidate: true });
+      form.setValue("patientMobile", normalized.phone || "");
+      if (normalized.email) form.setValue("patientEmail", normalized.email);
+      applyCustomerToPatient(normalized);
+      setCustomerSearch("");
+      setNewCustomerOpen(false);
+      toast.success(`Customer ${normalized.fullName} created and selected.`);
+    } catch (error: any) {
+      toast.error(error?.message || "Failed to create customer");
+    } finally {
+      setCreatingCustomer(false);
     }
   };
 
@@ -239,6 +296,7 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
   };
 
   return (
+    <>
     <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6 w-full pb-20">
       {/* Top Meta Data row */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-muted/30 p-4 rounded-lg border">
@@ -260,7 +318,18 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
           </div>
         </div>
         <div className="space-y-2">
-          <Label>Customer <span className="text-destructive">*</span></Label>
+          <div className="flex items-center justify-between">
+            <Label>Customer <span className="text-destructive">*</span></Label>
+            <Button
+              type="button"
+              variant="link"
+              size="sm"
+              className="h-auto p-0 text-xs"
+              onClick={() => openNewCustomer(customerSearch.trim())}
+            >
+              <Plus className="mr-1 h-3 w-3" /> New customer
+            </Button>
+          </div>
           <Select
             value={form.watch("customerId") || ""}
             onValueChange={(v: string | null) => {
@@ -274,6 +343,11 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
               <SelectValue placeholder="Select Customer Profile" />
             </SelectTrigger>
             <SelectContent>
+              {customers.length === 0 && (
+                <div className="px-3 py-2 text-sm text-muted-foreground">
+                  No customers yet — use &quot;New customer&quot; above.
+                </div>
+              )}
               {customers.map(c => (
                 <SelectItem key={c.id} value={c.id.toString()}>{c.fullName} ({c.phone})</SelectItem>
               ))}
@@ -466,7 +540,7 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
                     <Input placeholder="0-180" className="text-center font-mono" {...form.register(`tests.${formIndex}.rightEyeDv.axis`)} onBlur={() => calculateNV(formIndex, "rightEye")} />
                     <Input placeholder="6/6" className="text-center font-mono" {...form.register(`tests.${formIndex}.rightEyeDv.va`)} />
                     <Input placeholder="e.g. 2Δ" className="text-center font-mono" {...form.register(`tests.${formIndex}.rightEyePrism`)} />
-                    <Input placeholder="62" className="text-center font-mono" {...form.register(`tests.${formIndex}.rightEyePd`)} />
+                    <Input placeholder="30" className="text-center font-mono" {...form.register(`tests.${formIndex}.rightEyePd`)} />
                   </div>
 
                   {/* ADD Row */}
@@ -482,7 +556,7 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
                     <Input placeholder="±0.00" className="text-center font-mono" {...form.register(`tests.${formIndex}.rightEyeNv.sph`)} />
                     <Input placeholder="±0.00" className="text-center font-mono" {...form.register(`tests.${formIndex}.rightEyeNv.cyl`)} />
                     <Input placeholder="0-180" className="text-center font-mono" {...form.register(`tests.${formIndex}.rightEyeNv.axis`)} />
-                    <Input placeholder="6/6" className="text-center font-mono" {...form.register(`tests.${formIndex}.rightEyeNv.va`)} />
+                    <Input placeholder="N6" className="text-center font-mono" {...form.register(`tests.${formIndex}.rightEyeNv.va`)} />
                     <div className="col-span-2" />
                   </div>
 
@@ -522,7 +596,7 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
                     <Input placeholder="0-180" className="text-center font-mono" {...form.register(`tests.${formIndex}.leftEyeDv.axis`)} onBlur={() => calculateNV(formIndex, "leftEye")} />
                     <Input placeholder="6/6" className="text-center font-mono" {...form.register(`tests.${formIndex}.leftEyeDv.va`)} />
                     <Input placeholder="e.g. 2Δ" className="text-center font-mono" {...form.register(`tests.${formIndex}.leftEyePrism`)} />
-                    <Input placeholder="62" className="text-center font-mono" {...form.register(`tests.${formIndex}.leftEyePd`)} />
+                    <Input placeholder="30" className="text-center font-mono" {...form.register(`tests.${formIndex}.leftEyePd`)} />
                   </div>
 
                   {/* ADD Row */}
@@ -538,7 +612,7 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
                     <Input placeholder="±0.00" className="text-center font-mono" {...form.register(`tests.${formIndex}.leftEyeNv.sph`)} />
                     <Input placeholder="±0.00" className="text-center font-mono" {...form.register(`tests.${formIndex}.leftEyeNv.cyl`)} />
                     <Input placeholder="0-180" className="text-center font-mono" {...form.register(`tests.${formIndex}.leftEyeNv.axis`)} />
-                    <Input placeholder="6/6" className="text-center font-mono" {...form.register(`tests.${formIndex}.leftEyeNv.va`)} />
+                    <Input placeholder="N6" className="text-center font-mono" {...form.register(`tests.${formIndex}.leftEyeNv.va`)} />
                     <div className="col-span-2" />
                   </div>
 
@@ -626,5 +700,57 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
         </Button>
       </div>
     </form>
+
+    {/* Inline new-customer dialog (kept outside the <form> so its inputs don't submit the prescription) */}
+    <Dialog open={newCustomerOpen} onOpenChange={(open) => { if (!creatingCustomer) setNewCustomerOpen(open); }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>New customer</DialogTitle>
+          <DialogDescription>
+            Create the customer profile now; it is saved to Customers and selected for this prescription.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4 py-2">
+          <div className="space-y-2">
+            <Label htmlFor="newCustomerName">Full name <span className="text-destructive">*</span></Label>
+            <Input
+              id="newCustomerName"
+              autoFocus
+              value={newCustomer.fullName}
+              onChange={(e) => setNewCustomer((s) => ({ ...s, fullName: e.target.value }))}
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleCreateCustomer(); } }}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="newCustomerPhone">Mobile number <span className="text-destructive">*</span></Label>
+            <Input
+              id="newCustomerPhone"
+              inputMode="tel"
+              value={newCustomer.phone}
+              onChange={(e) => setNewCustomer((s) => ({ ...s, phone: e.target.value }))}
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleCreateCustomer(); } }}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="newCustomerEmail">Email (optional)</Label>
+            <Input
+              id="newCustomerEmail"
+              type="email"
+              value={newCustomer.email}
+              onChange={(e) => setNewCustomer((s) => ({ ...s, email: e.target.value }))}
+            />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={() => setNewCustomerOpen(false)} disabled={creatingCustomer}>
+            Cancel
+          </Button>
+          <Button type="button" onClick={handleCreateCustomer} disabled={creatingCustomer}>
+            {creatingCustomer ? "Creating…" : "Create & select"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    </>
   );
 }
