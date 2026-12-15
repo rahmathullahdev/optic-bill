@@ -10,7 +10,8 @@
     "lint": "eslint src",
     "typecheck": "tsc --noEmit",
     "test": "playwright test",
-    "test:ui": "playwright test --ui"
+    "test:ui": "playwright test --ui",
+    "seed:master-data": "node --env-file=.env.local scripts/seed-master-data.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",

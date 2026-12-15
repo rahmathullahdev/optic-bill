@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
+import { sameCategoryId } from '@/lib/category-id';
 
 export async function GET(req: Request) {
   const authGuard = await requireAuth(req);
@@ -11,7 +12,8 @@ export async function GET(req: Request) {
     const products = await SanityStore.fetchAll('product');
 
     const categoriesWithCount = categories.map((cat: any) => {
-      const count = products.filter((p: any) => String(p.categoryId) === String(cat.id)).length;
+      // products may store "1" or "category.1" — count both as this category
+      const count = products.filter((p: any) => sameCategoryId(p.categoryId, cat.id)).length;
       return {
         ...cat,
         productCount: count,
@@ -34,9 +36,12 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: false, message: 'Category name is required' }, { status: 400 });
     }
 
+    // Only the seed may create system (built-in) categories
+    const { isSystem: _ignored, ...rest } = body;
     const newCategory = await SanityStore.create('category', {
-      ...body,
+      ...rest,
       isActive: body.isActive ?? true,
+      isSystem: false,
     });
 
     return NextResponse.json({ success: true, data: newCategory });

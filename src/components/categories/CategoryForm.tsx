@@ -90,7 +90,12 @@ export function CategoryForm({ initialData }: CategoryFormProps) {
           <div className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="name">Category Name <span className="text-destructive">*</span></Label>
-              <Input id="name" {...form.register("name")} />
+              <Input id="name" {...form.register("name")} readOnly={!!initialData?.isSystem} />
+              {initialData?.isSystem && (
+                <p className="text-sm text-muted-foreground">
+                  Built-in category — the name is fixed. You can still edit the description, status and attributes.
+                </p>
+              )}
               {form.formState.errors.name && (
                 <p className="text-sm text-destructive">{form.formState.errors.name.message}</p>
               )}

@@ -90,14 +90,16 @@ function CategoryActionsCell({ category, onDelete }: { category: ApiCategory, on
               </DropdownMenuItem>
             </RequireRole>
             <RequireRole allowedRoles={["ADMIN"]}>
-              <DropdownMenuItem 
+              <DropdownMenuItem
                 variant="destructive"
-                className="cursor-pointer" 
+                className="cursor-pointer"
                 onClick={handleDeleteClick}
-                disabled={(category.productCount ?? 0) > 0}
+                disabled={category.isSystem || (category.productCount ?? 0) > 0}
               >
                 <Trash className="mr-2 h-4 w-4" />
-                Delete {(category.productCount ?? 0) > 0 ? `(${category.productCount})` : ""}
+                {category.isSystem
+                  ? "Delete (built-in)"
+                  : `Delete ${(category.productCount ?? 0) > 0 ? `(${category.productCount})` : ""}`}
               </DropdownMenuItem>
             </RequireRole>
           </DropdownMenuGroup>

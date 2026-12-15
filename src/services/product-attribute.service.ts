@@ -18,6 +18,8 @@ export interface ApiAttributeDefinition {
   isRequired: boolean;
   displayOrder: number;
   options: ApiAttributeOption[];
+  /** Seeded master attribute: values editable, definition cannot be deleted */
+  isSystem?: boolean;
 }
 
 export const ProductAttributeService = {

@@ -19,6 +19,7 @@ import { ProductService, ApiProduct } from "@/services/product.service";
 
 import { CustomField } from "@/types/custom-field";
 import { buildDynamicSchema } from "@/lib/dynamic-schema";
+import { sameCategoryId } from "@/lib/category-id";
 
 import { ProductFormFields } from "./ProductFormFields";
 import { ProductCustomFields } from "./ProductCustomFields";
@@ -90,7 +91,7 @@ function ProductFormInner({ initialData, categories }: ProductFormInnerProps) {
   // Auto-sync productType to category name
   useEffect(() => {
     if (selectedCategoryId && categories.length > 0) {
-      const selectedCat = categories.find((c) => c.id === selectedCategoryId);
+      const selectedCat = categories.find((c) => sameCategoryId(c.id, selectedCategoryId));
       if (selectedCat) {
         const lower = selectedCat.name.toLowerCase();
         let mappedType = "OTHER";
@@ -202,7 +203,7 @@ function ProductFormInner({ initialData, categories }: ProductFormInnerProps) {
     }
   }, [categories, isEditMode, form]);
 
-  const selectedCat = categories.find((c) => c.id === selectedCategoryId);
+  const selectedCat = categories.find((c) => sameCategoryId(c.id, selectedCategoryId));
 
   return (
     <div className="max-w-5xl mx-auto pb-12">

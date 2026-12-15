@@ -153,11 +153,13 @@ export default function ProductAttributesSettingsPage() {
                             <CardTitle className="text-base">{attr.label}</CardTitle>
                             <CardDescription className="text-xs font-mono mt-1">Key: {attr.name} • {attr.inputType}</CardDescription>
                           </div>
-                          <Button 
-                            variant="ghost" 
-                            size="icon" 
+                          <Button
+                            variant="ghost"
+                            size="icon"
                             className="h-8 w-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
                             onClick={() => handleDeleteField(attr.id)}
+                            disabled={attr.isSystem === true}
+                            title={attr.isSystem ? "Built-in attribute — cannot be deleted (values are editable)" : "Delete attribute"}
                           >
                             <Trash2 className="h-4 w-4" />
                           </Button>

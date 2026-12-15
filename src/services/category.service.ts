@@ -7,6 +7,8 @@ export interface ApiCategory {
   parentId?: string | null;
   attributeSchema?: any;
   isActive: boolean;
+  /** Built-in category (Frame, Lens, …): cannot be deleted or renamed */
+  isSystem?: boolean;
   productCount?: number;
   createdAt: string;
   updatedAt: string;

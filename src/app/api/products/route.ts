@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { SanityStore, nextDocumentNumber } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
+import { categoryIdForms } from '@/lib/category-id';
 
 export async function GET(req: Request) {
   const authGuard = await requireAuth(req);
@@ -15,8 +16,11 @@ export async function GET(req: Request) {
     const params: Record<string, any> = {};
 
     if (categoryId) {
-      filters.push(`categoryId == $categoryId`);
-      params.categoryId = categoryId;
+      // products may store "1" or "category.1" — match both
+      const { short, long } = categoryIdForms(categoryId);
+      filters.push(`categoryId in [$catShort, $catLong]`);
+      params.catShort = short;
+      params.catLong = long;
     }
 
     if (search) {

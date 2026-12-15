@@ -225,6 +225,9 @@ function AttributeRow({ definition, onDelete, onOptionAdded, onOptionDeleted }: 
               {definition.isRequired && (
                 <Badge variant="destructive" className="text-[10px] h-4 px-1.5">Required</Badge>
               )}
+              {definition.isSystem && (
+                <Badge variant="secondary" className="text-[10px] h-4 px-1.5">Built-in</Badge>
+              )}
               <Badge variant="outline" className="text-[10px] h-4 px-1.5 font-mono">
                 {definition.name}
               </Badge>
@@ -248,7 +251,8 @@ function AttributeRow({ definition, onDelete, onOptionAdded, onOptionDeleted }: 
           size="icon"
           className="h-8 w-8 text-muted-foreground hover:text-destructive shrink-0"
           onClick={handleDelete}
-          disabled={isDeleting}
+          disabled={isDeleting || definition.isSystem === true}
+          title={definition.isSystem ? "Built-in attribute — cannot be deleted (values are editable)" : "Delete attribute"}
         >
           {isDeleting ? (
             <Loader2 className="h-4 w-4 animate-spin" />

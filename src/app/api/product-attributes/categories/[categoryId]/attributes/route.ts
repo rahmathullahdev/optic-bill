@@ -12,11 +12,19 @@ export async function GET(
   try {
     const { categoryId } = await params;
 
+    // Categories are referenced two ways in this dataset: by Sanity _id
+    // ("category.1", what the categories API returns) and by the short id
+    // ("1", what older product documents store). Match both so attributes
+    // load for new and existing products alike.
+    const raw = String(categoryId);
+    const short = raw.replace(/^category\./, '');
+    const long = `category.${short}`;
+
     // Fetch all attributes configured for this category
     const attributes = await SanityStore.fetchAll(
       'productAttribute',
-      'categoryId == $categoryId',
-      { categoryId: String(categoryId) }
+      'categoryId in [$short, $long]',
+      { short, long }
     );
 
     // Ensure options array exists on each attribute definition
