@@ -149,7 +149,8 @@ export default function CreateLabJobPage() {
       }
     >
 
-      <div className="max-w-2xl space-y-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="lg:col-span-5 space-y-6">
         {/* Step 1 */}
         <SectionCard>
           <div className="space-y-4">
@@ -239,8 +240,10 @@ export default function CreateLabJobPage() {
             <RxPreview prescription={prescription} />
           </div>
         </SectionCard>
+        </div>
 
         {/* Step 3 */}
+        <div className="lg:col-span-7">
         <SectionCard>
           <form onSubmit={onSubmit} className="space-y-4">
             <h2 className="text-base font-semibold">Step 3 — Job Details</h2>
@@ -248,7 +251,7 @@ export default function CreateLabJobPage() {
               <Label htmlFor="jobTitle">Job Title *</Label>
               <Input id="jobTitle" required value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} placeholder="e.g. Progressive Lens for John Doe" />
             </div>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="vendorId">Vendor / Lab</Label>
                 <Select
@@ -286,6 +289,7 @@ export default function CreateLabJobPage() {
             </div>
           </form>
         </SectionCard>
+        </div>
       </div>
     </PageContainer>
   );

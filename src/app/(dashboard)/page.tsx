@@ -1,135 +1,500 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { startOfDay, endOfDay, startOfMonth, endOfMonth, subDays } from "date-fns";
+import {
+  Users,
+  FileText,
+  Package,
+  IndianRupee,
+  Plus,
+  FlaskConical,
+  Stethoscope,
+  TrendingUp,
+  CheckCircle2,
+  Clock,
+  ArrowUpRight,
+} from "lucide-react";
+
 import { PageContainer } from "@/components/layout/PageContainer";
 import { SectionCard } from "@/components/dashboard/SectionCard";
 import { OrderTable } from "@/components/orders/OrderTable";
-import { Users, FileText, Package, IndianRupee } from "lucide-react";
-import { ReportService, SalesReportData, CustomerReportData } from "@/services/report.service";
-import { OrderService } from "@/services/order.service";
-import { ApiInvoice } from "@/types/order";
-import { formatCurrency } from "@/lib/utils";
-import { startOfMonth, endOfMonth } from "date-fns";
-import Link from "next/link";
+import { RevenueChart, RevenueDataPoint } from "@/components/orders/analytics/RevenueChart";
+import { PaymentStatusChart, PaymentStatusDataPoint } from "@/components/orders/analytics/PaymentStatusChart";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { OpticsLoader } from "@/components/ui/optics-loader";
 
+import {
+  ReportService,
+  SalesReportData,
+  CustomerReportData,
+  RevenueTrendData,
+} from "@/services/report.service";
+import { OrderService } from "@/services/order.service";
+import { fetchClient } from "@/lib/api-client";
+import { ApiInvoice } from "@/types/order";
+import { formatCurrency } from "@/lib/utils";
+
+type TimeRangeKey = "all" | "month" | "30d" | "today";
+
+interface LabJobSummaryItem {
+  id: string | number;
+  status?: string;
+}
+
+interface PrescriptionSummaryItem {
+  id: string | number;
+  prescriptionNumber?: string;
+  patientName?: string;
+  prescriptionType?: string;
+  createdAt?: string;
+}
+
+function getDateRangeBounds(rangeKey: TimeRangeKey): { start?: string; end?: string } {
+  const now = new Date();
+  switch (rangeKey) {
+    case "today":
+      return { start: startOfDay(now).toISOString(), end: endOfDay(now).toISOString() };
+    case "30d":
+      return { start: startOfDay(subDays(now, 29)).toISOString(), end: endOfDay(now).toISOString() };
+    case "month":
+      return { start: startOfMonth(now).toISOString(), end: endOfMonth(now).toISOString() };
+    case "all":
+    default:
+      return {};
+  }
+}
+
 export default function DashboardPage() {
+  const [timeRange, setTimeRange] = useState<TimeRangeKey>("all");
   const [salesData, setSalesData] = useState<SalesReportData | null>(null);
+  const [trendData, setTrendData] = useState<RevenueTrendData[]>([]);
   const [customerData, setCustomerData] = useState<CustomerReportData | null>(null);
   const [lowStock, setLowStock] = useState<any[]>([]);
   const [recentOrders, setRecentOrders] = useState<ApiInvoice[]>([]);
+  const [labJobs, setLabJobs] = useState<LabJobSummaryItem[]>([]);
+  const [recentPrescriptions, setRecentPrescriptions] = useState<PrescriptionSummaryItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
+    let active = true;
     const fetchDashboardData = async () => {
       try {
         setIsLoading(true);
-        const today = new Date();
-        const start = startOfMonth(today).toISOString();
-        const end = endOfMonth(today).toISOString();
+        const { start, end } = getDateRangeBounds(timeRange);
 
-        const [fetchedSales, fetchedCustomers, fetchedLowStock, fetchedOrders] = await Promise.allSettled([
+        const [
+          fetchedSales,
+          fetchedTrend,
+          fetchedCustomers,
+          fetchedLowStock,
+          fetchedOrders,
+          fetchedLabJobs,
+          fetchedPrescriptions,
+        ] = await Promise.allSettled([
           ReportService.getSalesReport(start, end),
+          ReportService.getRevenueTrend(start, end, "daily"),
           ReportService.getCustomerReport("all", "all", start, end),
           ReportService.getLowStockReport(),
-          OrderService.getOrders({ limit: 5, sortBy: "date", sortDirection: "desc" })
+          OrderService.getOrders({ limit: 5, sortBy: "date", sortDirection: "desc" }),
+          fetchClient<{ success: boolean; data: LabJobSummaryItem[] }>("/lab-jobs"),
+          fetchClient<{ success: boolean; data: PrescriptionSummaryItem[] }>("/prescriptions?limit=4"),
         ]);
 
+        if (!active) return;
+
         if (fetchedSales.status === "fulfilled") setSalesData(fetchedSales.value);
+        if (fetchedTrend.status === "fulfilled") setTrendData(fetchedTrend.value || []);
         if (fetchedCustomers.status === "fulfilled") setCustomerData(fetchedCustomers.value);
         if (fetchedLowStock.status === "fulfilled") setLowStock(fetchedLowStock.value || []);
         if (fetchedOrders.status === "fulfilled") setRecentOrders(fetchedOrders.value?.data || []);
+        if (fetchedLabJobs.status === "fulfilled") setLabJobs(fetchedLabJobs.value?.data || []);
+        if (fetchedPrescriptions.status === "fulfilled") {
+          setRecentPrescriptions((fetchedPrescriptions.value?.data || []).slice(0, 4));
+        }
       } catch (error) {
         console.error("Failed to fetch dashboard data:", error);
       } finally {
-        setIsLoading(false);
+        if (active) setIsLoading(false);
       }
     };
 
-    fetchDashboardData();
-  }, []);
+    void fetchDashboardData();
+    return () => {
+      active = false;
+    };
+  }, [timeRange]);
+
+  const revenueChartData = useMemo<RevenueDataPoint[]>(
+    () =>
+      (trendData || []).map((item) => ({
+        date: item.label,
+        revenue: item.sales,
+      })),
+    [trendData]
+  );
+
+  const paymentStatusData = useMemo<PaymentStatusDataPoint[]>(() => {
+    const kpis = salesData?.kpis;
+    if (!kpis) return [];
+    return [
+      { name: "Paid", value: kpis.paidInvoices || 0, color: "#10b981" },
+      { name: "Partial", value: kpis.partialInvoices || 0, color: "#f59e0b" },
+      { name: "Unpaid", value: kpis.unpaidInvoices || 0, color: "#ef4444" },
+    ].filter((d) => d.value > 0);
+  }, [salesData]);
+
+  const labStats = useMemo(() => {
+    const counts = { pending: 0, inProgress: 0, ready: 0, delivered: 0 };
+    for (const job of labJobs) {
+      const s = String(job.status || "PENDING").toUpperCase();
+      if (s === "PENDING") counts.pending++;
+      else if (s === "SENT_TO_LAB" || s === "IN_PROGRESS") counts.inProgress++;
+      else if (s === "READY") counts.ready++;
+      else if (s === "DELIVERED") counts.delivered++;
+    }
+    return {
+      ...counts,
+      total: labJobs.length,
+      active: counts.pending + counts.inProgress,
+    };
+  }, [labJobs]);
+
+  const periodLabel =
+    timeRange === "today"
+      ? "Today"
+      : timeRange === "month"
+        ? "This Month"
+        : timeRange === "30d"
+          ? "Last 30 Days"
+          : "All Time";
+
+  const actionBar = (
+    <div className="flex flex-wrap items-center gap-2">
+      <Select
+        value={timeRange}
+        onValueChange={(val) => val && setTimeRange(val as TimeRangeKey)}
+      >
+        <SelectTrigger className="w-[145px] bg-card">
+          <SelectValue placeholder="Period" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="all">All Time</SelectItem>
+          <SelectItem value="month">This Month</SelectItem>
+          <SelectItem value="30d">Last 30 Days</SelectItem>
+          <SelectItem value="today">Today</SelectItem>
+        </SelectContent>
+      </Select>
+
+      <Button asChild size="default" className="gap-1.5">
+        <Link href="/orders/create">
+          <Plus className="h-4 w-4" />
+          New Invoice
+        </Link>
+      </Button>
+      <Button asChild variant="outline" size="default" className="gap-1.5">
+        <Link href="/prescriptions/new">
+          <Stethoscope className="h-4 w-4" />
+          New Rx
+        </Link>
+      </Button>
+      <Button asChild variant="outline" size="default" className="gap-1.5 hidden sm:inline-flex">
+        <Link href="/lab-jobs/new">
+          <FlaskConical className="h-4 w-4" />
+          Lab Job
+        </Link>
+      </Button>
+    </div>
+  );
 
   if (isLoading) {
     return (
-      <PageContainer title="Dashboard" description="Overview of your business metrics and recent activity.">
-        <div className="flex justify-center items-center p-20">
-          <OpticsLoader size="lg" />
+      <PageContainer
+        title="Dashboard"
+        description="Executive overview of store revenue, billing, prescriptions, lab jobs, and stock."
+        action={actionBar}
+      >
+        <div className="flex justify-center items-center py-24">
+          <OpticsLoader size="lg" label="Loading ERP dashboard..." />
         </div>
       </PageContainer>
     );
   }
 
-  // Calculate total products sold safely
-  const totalProductsSold = salesData?.topProducts?.reduce((acc, p) => acc + (p.unitsSold || 0), 0) || 0;
+  const totalInvoices = salesData?.kpis?.totalInvoices || 0;
+  const paidInvoices = salesData?.kpis?.paidInvoices || 0;
+  const pendingInvoices =
+    (salesData?.kpis?.unpaidInvoices || 0) + (salesData?.kpis?.partialInvoices || 0);
+  const topProducts = (salesData?.topProducts || []).slice(0, 5);
 
   return (
-    <PageContainer 
-      title="Dashboard" 
-      description="Overview of your business metrics and recent activity."
+    <PageContainer
+      title="Dashboard"
+      description="Executive overview of store revenue, billing, prescriptions, lab jobs, and stock."
+      action={actionBar}
     >
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <div className="group bg-card border border-border/80 rounded-xl p-4 sm:p-5 flex items-center gap-3 sm:space-x-4 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_6px_18px_-4px_rgba(15,23,42,0.04)] hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md transition-all duration-200">
-          <div className="bg-primary/10 ring-1 ring-primary/15 p-3 rounded-xl text-primary shrink-0 group-hover:bg-primary/15 transition-colors">
-            <IndianRupee className="h-5 w-5" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Total Revenue (This Month)</p>
-            <p className="text-2xl font-bold tracking-tight text-foreground mt-0.5">
+      {/* Row 1: Executive KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <Link
+          href="/reports/sales"
+          className="group bg-card border border-border/80 rounded-xl p-5 flex items-start justify-between gap-3 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_6px_18px_-4px_rgba(15,23,42,0.04)] hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md transition-all duration-200"
+        >
+          <div className="min-w-0 space-y-1.5">
+            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+              Revenue ({periodLabel})
+            </p>
+            <p className="text-2xl font-bold tracking-tight text-foreground">
               {formatCurrency(salesData?.kpis?.revenue || 0)}
             </p>
+            <p className="text-xs text-muted-foreground">
+              Avg order {formatCurrency(salesData?.kpis?.averageInvoiceValue || 0)}
+            </p>
           </div>
-        </div>
+          <div className="bg-primary/10 ring-1 ring-primary/15 p-2.5 rounded-xl text-primary shrink-0 group-hover:bg-primary/15 transition-colors">
+            <IndianRupee className="h-5 w-5" />
+          </div>
+        </Link>
 
-        <div className="group bg-card border border-border/80 rounded-xl p-4 sm:p-5 flex items-center gap-3 sm:space-x-4 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_6px_18px_-4px_rgba(15,23,42,0.04)] hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md transition-all duration-200">
-          <div className="bg-primary/10 ring-1 ring-primary/15 p-3 rounded-xl text-primary shrink-0 group-hover:bg-primary/15 transition-colors">
+        <Link
+          href="/orders"
+          className="group bg-card border border-border/80 rounded-xl p-5 flex items-start justify-between gap-3 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_6px_18px_-4px_rgba(15,23,42,0.04)] hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md transition-all duration-200"
+        >
+          <div className="min-w-0 space-y-1.5">
+            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+              Invoices ({periodLabel})
+            </p>
+            <p className="text-2xl font-bold tracking-tight text-foreground">{totalInvoices}</p>
+            <p className="text-xs text-muted-foreground">
+              <span className="text-emerald-600 dark:text-emerald-400 font-medium">
+                {paidInvoices} paid
+              </span>
+              {" • "}
+              <span>{pendingInvoices} pending</span>
+            </p>
+          </div>
+          <div className="bg-primary/10 ring-1 ring-primary/15 p-2.5 rounded-xl text-primary shrink-0 group-hover:bg-primary/15 transition-colors">
             <FileText className="h-5 w-5" />
           </div>
-          <div className="min-w-0">
-            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Invoices (This Month)</p>
-            <p className="text-2xl font-bold tracking-tight text-foreground mt-0.5">{salesData?.kpis?.totalInvoices || 0}</p>
-          </div>
-        </div>
+        </Link>
 
-        <div className="group bg-card border border-border/80 rounded-xl p-4 sm:p-5 flex items-center gap-3 sm:space-x-4 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_6px_18px_-4px_rgba(15,23,42,0.04)] hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md transition-all duration-200">
-          <div className="bg-primary/10 ring-1 ring-primary/15 p-3 rounded-xl text-primary shrink-0 group-hover:bg-primary/15 transition-colors">
+        <Link
+          href="/customers"
+          className="group bg-card border border-border/80 rounded-xl p-5 flex items-start justify-between gap-3 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_6px_18px_-4px_rgba(15,23,42,0.04)] hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md transition-all duration-200"
+        >
+          <div className="min-w-0 space-y-1.5">
+            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+              Customers
+            </p>
+            <p className="text-2xl font-bold tracking-tight text-foreground">
+              {customerData?.kpis?.totalCustomers || 0}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {customerData?.kpis?.newCustomers || 0} new •{" "}
+              {customerData?.kpis?.retentionRate ?? 0}% retention
+            </p>
+          </div>
+          <div className="bg-primary/10 ring-1 ring-primary/15 p-2.5 rounded-xl text-primary shrink-0 group-hover:bg-primary/15 transition-colors">
             <Users className="h-5 w-5" />
           </div>
-          <div className="min-w-0">
-            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">New Customers</p>
-            <p className="text-2xl font-bold tracking-tight text-foreground mt-0.5">{customerData?.kpis?.newCustomers || 0}</p>
-          </div>
-        </div>
+        </Link>
 
-        <div className="group bg-card border border-border/80 rounded-xl p-4 sm:p-5 flex items-center gap-3 sm:space-x-4 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_6px_18px_-4px_rgba(15,23,42,0.04)] hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md transition-all duration-200">
-          <div className="bg-primary/10 ring-1 ring-primary/15 p-3 rounded-xl text-primary shrink-0 group-hover:bg-primary/15 transition-colors">
-            <Package className="h-5 w-5" />
+        <Link
+          href="/lab-jobs"
+          className="group bg-card border border-border/80 rounded-xl p-5 flex items-start justify-between gap-3 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_6px_18px_-4px_rgba(15,23,42,0.04)] hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md transition-all duration-200"
+        >
+          <div className="min-w-0 space-y-1.5">
+            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+              Lab Jobs Queue
+            </p>
+            <p className="text-2xl font-bold tracking-tight text-foreground">{labStats.active}</p>
+            <p className="text-xs text-muted-foreground">
+              <span className="text-emerald-600 dark:text-emerald-400 font-medium">
+                {labStats.ready} ready
+              </span>
+              {" • "}
+              <span>{labStats.total} total</span>
+            </p>
           </div>
-          <div className="min-w-0">
-            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Products Sold (Top 5)</p>
-            <p className="text-2xl font-bold tracking-tight text-foreground mt-0.5">{totalProductsSold}</p>
+          <div className="bg-primary/10 ring-1 ring-primary/15 p-2.5 rounded-xl text-primary shrink-0 group-hover:bg-primary/15 transition-colors">
+            <FlaskConical className="h-5 w-5" />
           </div>
-        </div>
+        </Link>
       </div>
 
+      {/* Row 2: Revenue & Payment Charts */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <RevenueChart data={revenueChartData} />
+        <PaymentStatusChart data={paymentStatusData} />
+      </div>
+
+      {/* Row 3: Optical Store Operations Snapshot */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        {/* Lab Jobs Pipeline */}
+        <SectionCard
+          title="Lab Jobs Pipeline"
+          description="Live status of optical lab orders."
+          action={
+            <Link
+              href="/lab-jobs"
+              className="text-xs font-medium text-primary hover:underline whitespace-nowrap"
+            >
+              Open Lab &rarr;
+            </Link>
+          }
+        >
+          <div className="space-y-3">
+            <div className="flex items-center justify-between p-3 rounded-lg bg-muted/50 border border-border/70">
+              <div className="flex items-center gap-2.5">
+                <Clock className="h-4 w-4 text-amber-500" />
+                <span className="text-sm font-medium">Pending / Queue</span>
+              </div>
+              <Badge variant="secondary">{labStats.pending}</Badge>
+            </div>
+            <div className="flex items-center justify-between p-3 rounded-lg bg-muted/50 border border-border/70">
+              <div className="flex items-center gap-2.5">
+                <FlaskConical className="h-4 w-4 text-blue-500" />
+                <span className="text-sm font-medium">At Lab / In Progress</span>
+              </div>
+              <Badge variant="secondary">{labStats.inProgress}</Badge>
+            </div>
+            <div className="flex items-center justify-between p-3 rounded-lg bg-muted/50 border border-border/70">
+              <div className="flex items-center gap-2.5">
+                <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+                <span className="text-sm font-medium">Ready for Pickup</span>
+              </div>
+              <Badge variant="secondary">{labStats.ready}</Badge>
+            </div>
+            <div className="flex items-center justify-between pt-1 text-xs text-muted-foreground">
+              <span>Completed / Delivered</span>
+              <span className="font-semibold text-foreground">{labStats.delivered}</span>
+            </div>
+          </div>
+        </SectionCard>
+
+        {/* Top Selling Products */}
+        <SectionCard
+          title="Top Selling Products"
+          description={`Best performers (${periodLabel}).`}
+          action={
+            <Link
+              href="/reports/inventory"
+              className="text-xs font-medium text-primary hover:underline whitespace-nowrap"
+            >
+              Inventory &rarr;
+            </Link>
+          }
+        >
+          {topProducts.length > 0 ? (
+            <div className="space-y-3">
+              {topProducts.map((product, idx) => (
+                <div
+                  key={product.id || idx}
+                  className="flex items-center justify-between gap-3 p-2.5 rounded-lg bg-muted/40 border border-border/60"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-primary/10 text-xs font-semibold text-primary">
+                      {idx + 1}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-foreground truncate">
+                        {product.name}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {product.unitsSold} units sold
+                      </p>
+                    </div>
+                  </div>
+                  <span className="text-sm font-semibold text-foreground whitespace-nowrap">
+                    {formatCurrency(product.revenue)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="flex flex-col items-center justify-center py-10 text-center text-muted-foreground">
+              <TrendingUp className="h-8 w-8 mb-2 opacity-25" />
+              <p className="text-sm">No product sales recorded in this period.</p>
+            </div>
+          )}
+        </SectionCard>
+
+        {/* Recent Prescriptions */}
+        <SectionCard
+          title="Recent Prescriptions"
+          description="Latest patient eye exams."
+          action={
+            <Link
+              href="/prescriptions"
+              className="text-xs font-medium text-primary hover:underline whitespace-nowrap"
+            >
+              All Rx &rarr;
+            </Link>
+          }
+        >
+          {recentPrescriptions.length > 0 ? (
+            <div className="space-y-3">
+              {recentPrescriptions.map((rx) => (
+                <Link
+                  key={rx.id}
+                  href={`/prescriptions/${rx.id}`}
+                  className="flex items-center justify-between gap-3 p-2.5 rounded-lg bg-muted/40 border border-border/60 hover:border-primary/30 hover:bg-muted/70 transition-colors"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-foreground truncate">
+                      {rx.patientName || "Patient"}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {rx.prescriptionNumber || `Rx #${rx.id}`}
+                      {rx.createdAt
+                        ? ` • ${new Date(rx.createdAt).toLocaleDateString(undefined, {
+                            month: "short",
+                            day: "numeric",
+                          })}`
+                        : ""}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <Badge variant="outline" className="text-[11px]">
+                      {rx.prescriptionType === "CONTACT_LENS" ? "Contact" : "Eyewear"}
+                    </Badge>
+                    <ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground" />
+                  </div>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <div className="flex flex-col items-center justify-center py-10 text-center text-muted-foreground">
+              <Stethoscope className="h-8 w-8 mb-2 opacity-25" />
+              <p className="text-sm">No prescriptions recorded yet.</p>
+            </div>
+          )}
+        </SectionCard>
+      </div>
+
+      {/* Row 4: Recent Invoices & Low Stock Alerts */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-        {/* Recent Activity */}
         <div className="lg:col-span-2 min-w-0">
           <SectionCard
             title="Recent Activity"
-            description="Latest invoices and transactions."
+            description="Latest invoices and counter transactions."
             action={
-              <Link href="/orders" className="text-sm font-medium text-primary hover:underline whitespace-nowrap">
+              <Link
+                href="/orders"
+                className="text-sm font-medium text-primary hover:underline whitespace-nowrap"
+              >
                 View all &rarr;
               </Link>
             }
           >
             {recentOrders && recentOrders.length > 0 ? (
-              <OrderTable 
-                orders={recentOrders} 
-                sortBy="date" 
-                sortDirection="desc" 
-                onSort={() => {}} 
+              <OrderTable
+                orders={recentOrders}
+                sortBy="date"
+                sortDirection="desc"
+                onSort={() => {}}
               />
             ) : (
               <div className="p-8 text-center text-muted-foreground">No recent orders found.</div>
@@ -137,7 +502,6 @@ export default function DashboardPage() {
           </SectionCard>
         </div>
 
-        {/* Low Stock Alerts */}
         <div className="lg:col-span-1 min-w-0">
           <SectionCard
             title="Low Stock Alerts"
@@ -153,15 +517,21 @@ export default function DashboardPage() {
             <div className="space-y-3">
               {lowStock && lowStock.length > 0 ? (
                 lowStock.slice(0, 5).map((item, i) => (
-                  <div key={item.id || i} className="flex items-center justify-between gap-3 p-3 bg-muted/60 rounded-md border border-border">
+                  <div
+                    key={item.id || i}
+                    className="flex items-center justify-between gap-3 p-3 bg-muted/60 rounded-md border border-border"
+                  >
                     <div className="flex items-center gap-3 min-w-0 flex-1">
                       <div className="w-9 h-9 bg-background rounded-md flex items-center justify-center border border-border shrink-0">
                         <Package className="h-4 w-4 text-muted-foreground" />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium text-foreground truncate">{item.name || "Product"}</p>
+                        <p className="text-sm font-medium text-foreground truncate">
+                          {item.name || "Product"}
+                        </p>
                         <p className="text-xs text-muted-foreground">
-                          Stock: {item.stockQuantity ?? item.stock ?? 0} left (Min: {item.minStockAlert ?? 5})
+                          Stock: {item.stockQuantity ?? item.stock ?? 0} left (Min:{" "}
+                          {item.minStockAlert ?? 5})
                         </p>
                       </div>
                     </div>
@@ -181,7 +551,10 @@ export default function DashboardPage() {
                 <span className="text-xs text-muted-foreground">
                   Showing {Math.min(5, lowStock.length)} of {lowStock.length}
                 </span>
-                <Link href="/inventory/alerts" className="text-sm font-medium text-primary hover:underline whitespace-nowrap">
+                <Link
+                  href="/inventory/alerts"
+                  className="text-sm font-medium text-primary hover:underline whitespace-nowrap"
+                >
                   View all alerts &rarr;
                 </Link>
               </div>

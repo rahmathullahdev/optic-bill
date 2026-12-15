@@ -92,6 +92,9 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
   const [customerSearch, setCustomerSearch] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [activeTestTab, setActiveTestTab] = useState<string>("SPECTACLE");
+  const [prescriptionDateTime, setPrescriptionDateTime] = useState(() =>
+    new Date().toISOString().slice(0, 16)
+  );
 
   // Doctors = active optometrist users + every doctor name already used on a prescription
   const { data: doctorsRes, isLoading: doctorsLoading } = useFetch<{ success: boolean; data: { id: string; name: string; source: "staff" | "history" }[] }>("/doctors");
@@ -339,7 +342,7 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
               else form.setValue("customerId", v, { shouldValidate: true });
             }}
           >
-            <SelectTrigger className={form.formState.errors.customerId ? "border-destructive" : ""}>
+            <SelectTrigger className={`w-full ${form.formState.errors.customerId ? "border-destructive" : ""}`}>
               <SelectValue placeholder="Select Customer Profile" />
             </SelectTrigger>
             <SelectContent>
@@ -421,7 +424,7 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
         <div className="space-y-2">
           <Label>Prescription Type</Label>
           <RadioGroup 
-            defaultValue={form.getValues("prescriptionType")} 
+            value={form.watch("prescriptionType")} 
             className="flex gap-4 mt-2"
             onValueChange={(v: any) => form.setValue("prescriptionType", v)}
           >
@@ -462,7 +465,11 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
         <div className="space-y-2">
           <Label>Prescription Date & Time</Label>
           <div className="flex gap-2">
-            <Input type="datetime-local" defaultValue={new Date().toISOString().slice(0, 16)} />
+            <Input
+              type="datetime-local"
+              value={prescriptionDateTime}
+              onChange={(e) => setPrescriptionDateTime(e.target.value)}
+            />
           </div>
         </div>
         <div className="space-y-2">
@@ -472,7 +479,7 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
               value={doctors.some((d) => d.name === form.watch("doctorName")) ? form.watch("doctorName") : ""}
               onValueChange={(v: string | null) => { if (v) form.setValue("doctorName", v, { shouldDirty: true }); }}
             >
-              <SelectTrigger>
+              <SelectTrigger className="w-full">
                 <SelectValue placeholder={doctorsLoading ? "Loading doctors…" : doctors.length ? "Select Doctor" : "No doctors yet"} />
               </SelectTrigger>
               <SelectContent>

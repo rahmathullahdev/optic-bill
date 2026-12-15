@@ -56,7 +56,7 @@ export default function CreateVendorPage() {
         </Button>
       }
     >
-      <SectionCard className="max-w-2xl">
+      <SectionCard className="max-w-4xl mx-auto">
         <form onSubmit={onSubmit} className="space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
