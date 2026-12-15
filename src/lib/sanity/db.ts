@@ -110,8 +110,20 @@ export async function nextDocumentNumber(
     .inc({ seq: 1 })
     .commit();
 
-  const seq = Number(doc?.seq);
-  const value = Number.isFinite(seq) && seq > start ? seq : start + 1;
+  let seq = Number(doc?.seq);
 
-  return `${prefix}-${String(value).padStart(width, '0')}`;
+  // A counter can sit below the series start (e.g. seeded with a small
+  // value, or the start was raised later). Falling back to `start + 1`
+  // without moving the counter would hand out the same number on every
+  // call, so bring the counter up to the start and continue from there.
+  if (!Number.isFinite(seq) || seq <= start) {
+    const fixed: any = await sanityClient
+      .patch(counterId)
+      .set({ seq: start + 1 })
+      .commit();
+    seq = Number(fixed?.seq);
+    if (!Number.isFinite(seq) || seq <= start) seq = start + 1;
+  }
+
+  return `${prefix}-${String(seq).padStart(width, '0')}`;
 }
