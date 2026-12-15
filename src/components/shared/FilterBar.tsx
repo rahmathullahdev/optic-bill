@@ -22,8 +22,8 @@ export function FilterBar({
   onExportClick
 }: FilterBarProps) {
   return (
-    <div className="flex flex-col sm:flex-row gap-4 justify-between items-center bg-card p-4 rounded-lg border border-border shadow-sm mb-4">
-      <div className="flex flex-col sm:flex-row gap-4 w-full sm:w-auto">
+    <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 justify-between items-stretch sm:items-center bg-card p-3 sm:p-4 rounded-lg border border-border shadow-sm mb-4">
+      <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 w-full sm:w-auto min-w-0">
         <div className="relative w-full sm:w-80">
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
           <Input
@@ -36,15 +36,15 @@ export function FilterBar({
         {children}
       </div>
       
-      <div className="flex gap-2 w-full sm:w-auto">
+      <div className="flex flex-wrap gap-2 w-full sm:w-auto sm:justify-end">
         {onFilterClick && (
-          <Button variant="outline" className="w-full sm:w-auto" onClick={onFilterClick}>
+          <Button variant="outline" className="flex-1 sm:flex-none" onClick={onFilterClick}>
             <Filter className="h-4 w-4 mr-2" />
             More Filters
           </Button>
         )}
         {onExportClick && (
-          <Button variant="outline" className="w-full sm:w-auto" onClick={onExportClick}>
+          <Button variant="outline" className="flex-1 sm:flex-none" onClick={onExportClick}>
             <Download className="h-4 w-4 mr-2" />
             Export
           </Button>

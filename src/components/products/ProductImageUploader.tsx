@@ -4,6 +4,7 @@ import { useState, useRef } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { UploadCloud, X, Image as ImageIcon } from "lucide-react";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
 interface ProductImageUploaderProps {
@@ -50,7 +51,7 @@ export function ProductImageUploader({ maxImages = 5 }: ProductImageUploaderProp
     if (validImageFiles.length === 0) return;
     
     if (images.length + validImageFiles.length > maxImages) {
-      alert(`You can only upload up to ${maxImages} images.`);
+      toast.error(`You can only upload up to ${maxImages} images.`);
       return;
     }
 

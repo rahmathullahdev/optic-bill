@@ -35,7 +35,7 @@ import { ProductActionsDropdown } from "./ProductActionsDropdown";
 import { ProductGridCard } from "./ProductGridCard";
 import { ProductPagination } from "./ProductPagination";
 import { useRouter } from "next/navigation";
-import { handleRowClick } from "@/lib/table-utils";
+import { getColumnLabel, handleRowClick } from "@/lib/table-utils";
 
 interface ProductListTableProps {
   data: ApiProduct[];
@@ -319,7 +319,7 @@ export function ProductListTable({
         <>
           {viewMode === "table" ? (
             <div className="rounded-md border border-border bg-card">
-              <Table>
+              <Table className="responsive-table">
                 <TableHeader className="bg-muted/50">
                   {table.getHeaderGroups().map((headerGroup) => (
                     <TableRow key={headerGroup.id}>
@@ -355,7 +355,7 @@ export function ProductListTable({
                           onKeyDown={(e) => handleRowClick(e, router, `/products/${row.original.id}`)}
                         >
                           {row.getVisibleCells().map((cell) => (
-                            <TableCell key={cell.id}>
+                            <TableCell key={cell.id} data-label={getColumnLabel(cell.column)}>
                               {flexRender(cell.column.columnDef.cell, cell.getContext())}
                             </TableCell>
                           ))}

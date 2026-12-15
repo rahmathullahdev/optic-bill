@@ -107,7 +107,7 @@ export default function LocationsSettingsPage() {
         </CardHeader>
         <CardContent>
           <div className="rounded-md border">
-            <Table>
+            <Table className="responsive-table">
               <TableHeader>
                 <TableRow>
                   <TableHead>Code</TableHead>
@@ -135,16 +135,16 @@ export default function LocationsSettingsPage() {
                 ) : (
                   locations.map((location) => (
                     <TableRow key={location.id}>
-                      <TableCell className="font-medium">{location.code}</TableCell>
-                      <TableCell>{location.name}</TableCell>
-                      <TableCell>{location.contactNumber || "-"}</TableCell>
-                      <TableCell className="max-w-[200px] truncate">{location.address || "-"}</TableCell>
-                      <TableCell>
+                      <TableCell className="font-medium" data-label="Code">{location.code}</TableCell>
+                      <TableCell data-label="Name">{location.name}</TableCell>
+                      <TableCell data-label="Contact">{location.contactNumber || "-"}</TableCell>
+                      <TableCell className="max-w-[200px] truncate" data-label="Address">{location.address || "-"}</TableCell>
+                      <TableCell data-label="Status">
                         <Badge variant={location.isActive ? "default" : "secondary"}>
                           {location.isActive ? "Active" : "Inactive"}
                         </Badge>
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="text-right" data-label="Actions">
                         <Button variant="ghost" size="icon" onClick={() => handleOpenDialog(location)}>
                           <Pencil className="h-4 w-4" />
                         </Button>
@@ -171,49 +171,49 @@ export default function LocationsSettingsPage() {
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 py-4">
-            <div className="grid grid-cols-4 items-center gap-4">
-              <Label htmlFor="code" className="text-right">Branch Code</Label>
+            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-4 sm:items-center sm:gap-4">
+              <Label htmlFor="code" className="text-left sm:text-right">Branch Code</Label>
               <Input
                 id="code"
                 placeholder="e.g. HQ, STORE01"
-                className="col-span-3"
+                className="sm:col-span-3"
                 value={formData.code}
                 onChange={(e) => setFormData({ ...formData, code: e.target.value })}
               />
             </div>
-            <div className="grid grid-cols-4 items-center gap-4">
-              <Label htmlFor="name" className="text-right">Store Name</Label>
+            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-4 sm:items-center sm:gap-4">
+              <Label htmlFor="name" className="text-left sm:text-right">Store Name</Label>
               <Input
                 id="name"
                 placeholder="e.g. Downtown Main Store"
-                className="col-span-3"
+                className="sm:col-span-3"
                 value={formData.name}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
               />
             </div>
-            <div className="grid grid-cols-4 items-center gap-4">
-              <Label htmlFor="contactNumber" className="text-right">Phone</Label>
+            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-4 sm:items-center sm:gap-4">
+              <Label htmlFor="contactNumber" className="text-left sm:text-right">Phone</Label>
               <Input
                 id="contactNumber"
                 placeholder="Branch contact number"
-                className="col-span-3"
+                className="sm:col-span-3"
                 value={formData.contactNumber}
                 onChange={(e) => setFormData({ ...formData, contactNumber: e.target.value })}
               />
             </div>
-            <div className="grid grid-cols-4 items-start gap-4">
-              <Label htmlFor="address" className="text-right pt-2">Address</Label>
+            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-4 sm:items-start sm:gap-4">
+              <Label htmlFor="address" className="text-left sm:text-right sm:pt-2">Address</Label>
               <Input
                 id="address"
                 placeholder="Full address of the branch"
-                className="col-span-3"
+                className="sm:col-span-3"
                 value={formData.address}
                 onChange={(e) => setFormData({ ...formData, address: e.target.value })}
               />
             </div>
-            <div className="grid grid-cols-4 items-center gap-4 mt-2">
-              <Label htmlFor="isActive" className="text-right">Status</Label>
-              <div className="col-span-3 flex items-center space-x-2">
+            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-4 sm:items-center sm:gap-4 mt-2">
+              <Label htmlFor="isActive" className="text-left sm:text-right">Status</Label>
+              <div className="sm:col-span-3 flex items-center space-x-2">
                 <Switch
                   id="isActive"
                   checked={formData.isActive}

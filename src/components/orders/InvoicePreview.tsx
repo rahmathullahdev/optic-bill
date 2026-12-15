@@ -11,9 +11,7 @@ export function InvoicePreview({ invoice }: { invoice: ApiInvoice }) {
           <p className="text-gray-500 text-sm">{invoice.invoiceNumber}</p>
         </div>
         <div className="text-right">
-          <h2 className="font-bold text-gray-800">Billing Optics Inc.</h2>
-          <p className="text-gray-500 text-sm">123 Optic Way, Vision City</p>
-          <p className="text-gray-500 text-sm">contact@billingoptics.com</p>
+          <h2 className="font-bold text-gray-800">Optical Store</h2>
         </div>
       </div>
 

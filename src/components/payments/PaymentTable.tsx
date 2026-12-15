@@ -14,7 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import Link from "next/link";
 import { Eye } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { handleRowClick } from "@/lib/table-utils";
+import { getColumnLabel, handleRowClick } from "@/lib/table-utils";
 import { DataTablePagination } from "@/components/tables/DataTablePagination";
 
 interface PaymentTableProps { data: Payment[]; }
@@ -83,7 +83,7 @@ export function PaymentTable({ data }: PaymentTableProps) {
         </Select>
       </FilterBar>
       <div className="rounded-md border border-border bg-card">
-        <Table>
+        <Table className="responsive-table">
           <TableHeader className="bg-muted/50">
             {table.getHeaderGroups().map((headerGroup) => (
               <TableRow key={headerGroup.id}>
@@ -98,7 +98,7 @@ export function PaymentTable({ data }: PaymentTableProps) {
               <TableRow key={row.id} data-state={row.getIsSelected() && "selected"} className="hover:bg-muted/50 cursor-pointer transition-colors" tabIndex={0}
                 onClick={(e) => handleRowClick(e, router, `/payments/${row.original.id}`)}
                 onKeyDown={(e) => handleRowClick(e, router, `/payments/${row.original.id}`)}>
-                {row.getVisibleCells().map((cell) => <TableCell key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</TableCell>)}
+                {row.getVisibleCells().map((cell) => <TableCell key={cell.id} data-label={getColumnLabel(cell.column)}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</TableCell>)}
               </TableRow>
             )) : (
               <TableRow><TableCell colSpan={columns.length} className="h-24 text-center text-muted-foreground">No payments found.</TableCell></TableRow>

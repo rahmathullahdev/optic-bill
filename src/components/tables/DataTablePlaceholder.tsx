@@ -1,7 +1,7 @@
 export function DataTablePlaceholder() {
   return (
     <div className="w-full">
-      <div className="rounded-md border border-border overflow-hidden">
+      <div className="rounded-md border border-border overflow-x-auto">
         <table className="w-full text-sm text-left">
           <thead className="bg-muted text-muted-foreground border-b border-border">
             <tr>
@@ -23,7 +23,7 @@ export function DataTablePlaceholder() {
                   </span>
                 </td>
                 <td className="px-4 py-3 text-muted-foreground">Oct {10 + i}, 2023</td>
-                <td className="px-4 py-3 text-right font-medium text-foreground">${(i * 125.50).toFixed(2)}</td>
+                <td className="px-4 py-3 text-right font-medium text-foreground">₹{(i * 125.50).toFixed(2)}</td>
               </tr>
             ))}
           </tbody>

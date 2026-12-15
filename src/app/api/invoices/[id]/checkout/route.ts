@@ -139,7 +139,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         return NextResponse.json(
           {
             success: false,
-            message: `Offer requires a minimum order value of ${(Number(candidate.minOrderValue) || 0) / 100}`,
+            message: `Offer requires a minimum order value of ₹${((Number(candidate.minOrderValue) || 0) / 100).toFixed(2)}`,
           },
           { status: 400 }
         );

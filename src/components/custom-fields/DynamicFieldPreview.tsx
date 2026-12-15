@@ -30,8 +30,8 @@ export function DynamicFieldPreview({ fieldConfig }: DynamicFieldPreviewProps) {
         <p className="text-sm text-muted-foreground">This is how the field will appear in forms.</p>
       </div>
       
-      <div className="p-6 flex-1 flex items-center justify-center bg-dot-pattern bg-gray-50/50">
-        <div className="w-full max-w-sm bg-background p-6 rounded-lg border shadow-sm">
+      <div className="p-6 flex-1 flex items-center justify-center bg-muted/30">
+        <div className="w-full max-w-sm bg-background p-6 rounded-lg border border-border shadow-sm">
           <div className="space-y-3">
             <Label className="flex items-center gap-1 text-base">
               {displayLabel}
@@ -43,7 +43,7 @@ export function DynamicFieldPreview({ fieldConfig }: DynamicFieldPreviewProps) {
             )}
 
             {type === "NUMBER" && (
-              <Input type="NUMBER" placeholder={placeholder} defaultValue={defaultValue} readOnly />
+              <Input type="number" placeholder={placeholder} defaultValue={defaultValue} readOnly />
             )}
 
             {type === "TEXTAREA" && (

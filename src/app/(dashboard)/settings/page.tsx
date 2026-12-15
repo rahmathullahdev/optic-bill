@@ -22,7 +22,7 @@ import { useTheme } from "next-themes";
 
 export default function SettingsPage() {
   const router = useRouter();
-  const { theme, setTheme } = useTheme();
+  const { theme, resolvedTheme, setTheme } = useTheme();
   const [activeTab, setActiveTab] = useState("business");
   const [settings, setSettings] = useState<ApiSettings | null>(null);
   const [license, setLicense] = useState<{
@@ -97,10 +97,10 @@ export default function SettingsPage() {
     <PageContainer title="System Settings" description="Configure your ERP/POS system preferences.">
       <ProductHeader title="Settings" />
 
-      <div className="flex flex-col md:flex-row gap-8 mt-6">
+      <div className="flex flex-col md:flex-row gap-6 md:gap-8 mt-6">
         {/* Left Sidebar Navigation */}
         <aside className="w-full md:w-64 shrink-0">
-          <nav className="flex md:flex-col space-x-2 md:space-x-0 md:space-y-1 overflow-x-auto pb-4 md:pb-0">
+          <nav className="flex md:flex-col space-x-2 md:space-x-0 md:space-y-1 overflow-x-auto pb-4 md:pb-0 [scrollbar-width:none] [&>button]:shrink-0">
             <button 
               onClick={() => setActiveTab("business")}
               className={`px-4 py-2 rounded-md font-medium text-sm text-left transition-colors whitespace-nowrap ${activeTab === "business" ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}
@@ -308,10 +308,12 @@ export default function SettingsPage() {
                   <div className="flex items-center justify-between">
                     <div className="space-y-0.5">
                       <Label className="text-base">Dark Mode</Label>
-                      <p className="text-sm text-muted-foreground">Enable dark theme across the dashboard.</p>
+                      <p className="text-sm text-muted-foreground">
+                        Switch from the default white (light) theme to dark theme across the dashboard.
+                      </p>
                     </div>
                     <Switch 
-                      checked={theme === "dark"} 
+                      checked={(resolvedTheme ?? theme) === "dark"} 
                       onCheckedChange={(checked) => setTheme(checked ? "dark" : "light")} 
                     />
                   </div>
@@ -327,11 +329,11 @@ export default function SettingsPage() {
                 description="Manage your software activation, hardware ID, and subscription."
               >
                 <div className="space-y-6">
-                  <div className="rounded-lg border bg-card text-card-foreground shadow-sm p-6">
+                  <div className="rounded-lg border bg-card text-card-foreground shadow-sm p-4 sm:p-6">
                     <h3 className="font-semibold leading-none tracking-tight mb-2">License Information</h3>
                     <p className="text-sm text-muted-foreground mb-4">View your current license status and validity.</p>
                     
-                    <div className="grid grid-cols-2 gap-4 text-sm">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
                       <div>
                         <span className="text-muted-foreground">Status:</span>
                         <span className={`ml-2 font-medium ${license?.isValid ? 'text-green-600' : 'text-red-500'}`}>
@@ -356,9 +358,9 @@ export default function SettingsPage() {
                       )}
                     </div>
                     
-                    <div className="mt-4 pt-4 border-t flex justify-between items-center">
-                      <p className="text-xs text-muted-foreground font-mono">HWID: {license?.hardwareId || 'N/A'}</p>
-                      <Button variant="outline" onClick={() => window.location.href = '/activation'}>
+                    <div className="mt-4 pt-4 border-t flex flex-col sm:flex-row gap-3 sm:justify-between sm:items-center">
+                      <p className="text-xs text-muted-foreground font-mono break-all">HWID: {license?.hardwareId || 'N/A'}</p>
+                      <Button variant="outline" onClick={() => window.location.href = '/activation'} className="w-full sm:w-auto">
                         Manage Activation
                       </Button>
                     </div>
@@ -381,14 +383,14 @@ export default function SettingsPage() {
                     className="rounded-lg border bg-card text-card-foreground shadow-sm hover:border-primary/50 hover:shadow-md transition-all cursor-pointer overflow-hidden group flex flex-col"
                     onClick={() => router.push('/system-health')}
                   >
-                    <div className="p-6 flex-1">
+                    <div className="p-4 sm:p-6 flex-1">
                       <div className="bg-primary/10 w-12 h-12 rounded-lg flex items-center justify-center mb-4 text-primary group-hover:scale-110 transition-transform">
                         <Activity className="h-6 w-6" />
                       </div>
                       <h3 className="font-semibold text-lg leading-none tracking-tight mb-2">System Health</h3>
                       <p className="text-sm text-muted-foreground">Monitor real-time application diagnostics, disk space footprint, and general system uptime.</p>
                     </div>
-                    <div className="bg-muted/50 px-6 py-3 border-t flex justify-between items-center group-hover:bg-primary/5 transition-colors">
+                    <div className="bg-muted/50 px-4 sm:px-6 py-3 border-t flex justify-between items-center gap-2 group-hover:bg-primary/5 transition-colors">
                       <span className="text-sm font-medium text-primary">Open Dashboard</span>
                       <ChevronRight className="h-4 w-4 text-primary" />
                     </div>
@@ -399,14 +401,14 @@ export default function SettingsPage() {
                     className="rounded-lg border bg-card text-card-foreground shadow-sm hover:border-primary/50 hover:shadow-md transition-all cursor-pointer overflow-hidden group flex flex-col"
                     onClick={() => router.push('/database-maintenance')}
                   >
-                    <div className="p-6 flex-1">
+                    <div className="p-4 sm:p-6 flex-1">
                       <div className="bg-primary/10 w-12 h-12 rounded-lg flex items-center justify-center mb-4 text-primary group-hover:scale-110 transition-transform">
                         <Database className="h-6 w-6" />
                       </div>
                       <h3 className="font-semibold text-lg leading-none tracking-tight mb-2">Database Maintenance</h3>
                       <p className="text-sm text-muted-foreground">Analyze table sizes, view dead rows, and run powerful database optimizations (VACUUM ANALYZE).</p>
                     </div>
-                    <div className="bg-muted/50 px-6 py-3 border-t flex justify-between items-center group-hover:bg-primary/5 transition-colors">
+                    <div className="bg-muted/50 px-4 sm:px-6 py-3 border-t flex justify-between items-center gap-2 group-hover:bg-primary/5 transition-colors">
                       <span className="text-sm font-medium text-primary">Open Maintenance Tools</span>
                       <ChevronRight className="h-4 w-4 text-primary" />
                     </div>
@@ -417,14 +419,14 @@ export default function SettingsPage() {
                     className="rounded-lg border bg-card text-card-foreground shadow-sm hover:border-primary/50 hover:shadow-md transition-all cursor-pointer overflow-hidden group flex flex-col"
                     onClick={() => router.push('/audit-logs')}
                   >
-                    <div className="p-6 flex-1">
+                    <div className="p-4 sm:p-6 flex-1">
                       <div className="bg-primary/10 w-12 h-12 rounded-lg flex items-center justify-center mb-4 text-primary group-hover:scale-110 transition-transform">
                         <ClipboardList className="h-6 w-6" />
                       </div>
                       <h3 className="font-semibold text-lg leading-none tracking-tight mb-2">Audit Logs</h3>
                       <p className="text-sm text-muted-foreground">View a centralized, immutable history of all critical actions and data changes in the ERP.</p>
                     </div>
-                    <div className="bg-muted/50 px-6 py-3 border-t flex justify-between items-center group-hover:bg-primary/5 transition-colors">
+                    <div className="bg-muted/50 px-4 sm:px-6 py-3 border-t flex justify-between items-center gap-2 group-hover:bg-primary/5 transition-colors">
                       <span className="text-sm font-medium text-primary">View Audit Logs</span>
                       <ChevronRight className="h-4 w-4 text-primary" />
                     </div>

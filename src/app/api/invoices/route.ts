@@ -37,7 +37,13 @@ export async function GET(req: Request) {
         paidAmount,
         balanceAmount,
         paymentStatus: derivedPaymentStatus,
-        itemCount: inv.itemCount ?? (Array.isArray(inv.items) ? inv.items.length : 0),
+        itemCount:
+          inv.itemCount ??
+          (Array.isArray(inv.items) && inv.items.length > 0
+            ? inv.items.length
+            : Array.isArray(inv.lines) && inv.lines.length > 0
+              ? inv.lines.length
+              : 0),
       };
     });
     if (status && status !== 'all') invoices = invoices.filter((inv: any) => inv.status === status);
@@ -63,7 +69,23 @@ export async function GET(req: Request) {
 
     const totalRecords = invoices.length;
     const totalPages = Math.max(1, Math.ceil(totalRecords / limit));
-    const paged = invoices.slice((page - 1) * limit, page * limit);
+    let paged = invoices.slice((page - 1) * limit, page * limit);
+
+    if (paged.some((inv: any) => !inv.itemCount)) {
+      const allItems = await SanityStore.fetchAll('invoiceItem').catch(() => []);
+      const countByInv = new Map<string, number>();
+      for (const item of allItems) {
+        const rawInvId = String(item?.invoiceId || '');
+        if (!rawInvId) continue;
+        const normalized = rawInvId.replace(/^invoice\./, '');
+        countByInv.set(normalized, (countByInv.get(normalized) || 0) + 1);
+      }
+      paged = paged.map((inv: any) => {
+        if (inv.itemCount > 0) return inv;
+        const normalizedId = String(inv.id || inv._id || '').replace(/^invoice\./, '');
+        return { ...inv, itemCount: countByInv.get(normalizedId) || 0 };
+      });
+    }
 
     return NextResponse.json({ success: true, data: paged, meta: { totalRecords, totalPages, currentPage: page, pageSize: limit } });
   } catch (error: any) {

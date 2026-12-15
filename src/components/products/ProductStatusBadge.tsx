@@ -11,9 +11,9 @@ interface ProductStatusBadgeProps {
 export function ProductStatusBadge({ status, isActive, type }: ProductStatusBadgeProps) {
   if (type === "active") {
     if (isActive) {
-      return <Badge variant="secondary" className="bg-green-100 text-green-800 hover:bg-green-100 border-green-200">Active</Badge>;
+      return <Badge variant="secondary" className="bg-green-500/15 text-green-700 dark:text-green-400 hover:bg-green-500/20 border-green-500/20">Active</Badge>;
     }
-    return <Badge variant="secondary" className="bg-gray-100 text-gray-800 hover:bg-gray-100 border-gray-200">Inactive</Badge>;
+    return <Badge variant="secondary" className="bg-muted text-muted-foreground hover:bg-muted border-border">Inactive</Badge>;
   }
 
   if (type === "stock" && status) {

@@ -78,13 +78,13 @@ export function PreviewStep({ data, onConfirm, onBack }: PreviewStepProps) {
   const hasErrors = stats.invalid > 0;
 
   return (
-    <div className="p-6">
+    <div className="p-4 sm:p-6">
       <h3 className="text-xl font-semibold mb-2">Preview & Validate Data</h3>
       <p className="text-muted-foreground mb-6">
         Review your data before importing. Rows with errors will be skipped during import.
       </p>
 
-      <div className="grid grid-cols-3 gap-4 mb-6">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
         <div className="p-4 rounded-lg border bg-card flex flex-col">
           <span className="text-sm text-muted-foreground">Total Rows</span>
           <span className="text-2xl font-semibold">{data.length}</span>

@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -197,7 +197,7 @@ export function StockAdjustmentForm({ product, isOpen, onClose, onSuccess }: Sto
             <div className="space-y-2">
               <Label>Quantity</Label>
               <Input 
-                type="NUMBER" 
+                type="number" 
                 min="1"
                 placeholder="e.g. 10" 
                 value={quantityStr}

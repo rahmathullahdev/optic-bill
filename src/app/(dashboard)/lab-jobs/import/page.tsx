@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useState } from "react";
 import { PageContainer } from "@/components/layout/PageContainer";
@@ -107,15 +107,18 @@ export default function LabJobImportPage() {
   ];
 
   return (
-    <PageContainer title="Import Lab Jobs" description="Bulk upload lab jobs via CSV or XLSX.">
-      <div className="flex items-center space-x-2 mb-6">
-        <Button variant="outline" size="icon" asChild>
+    <PageContainer
+      title="Import Lab Jobs"
+      description="Bulk upload lab jobs via CSV or XLSX."
+      action={
+        <Button variant="outline" asChild>
           <Link href="/lab-jobs">
-            <ArrowLeft className="h-4 w-4" />
+            <ArrowLeft className="mr-2 h-4 w-4" />
+            Back to Lab Jobs
           </Link>
         </Button>
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground">Bulk Import Lab Jobs</h1>
-      </div>
+      }
+    >
 
       <div className="mb-8">
         <div className="flex items-center justify-between border-b pb-4">
@@ -124,8 +127,8 @@ export default function LabJobImportPage() {
             const isPast = steps.findIndex(s => s.id === currentStep) > index || currentStep === "summary";
             
             return (
-              <div key={step.id} className="flex flex-col items-center w-1/4">
-                <div className={`text-sm font-medium ${isActive ? 'text-primary' : isPast ? 'text-muted-foreground' : 'text-muted-foreground/50'}`}>
+              <div key={step.id} className="flex flex-col items-center flex-1 min-w-0 px-0.5 text-center">
+                <div className={`text-xs sm:text-sm font-medium leading-tight ${isActive ? 'text-primary' : isPast ? 'text-muted-foreground' : 'text-muted-foreground/50'}`}>
                   {step.name}
                 </div>
                 <div className={`h-1 w-full mt-2 rounded-full ${isActive ? 'bg-primary' : isPast ? 'bg-primary/50' : 'bg-secondary'}`} />

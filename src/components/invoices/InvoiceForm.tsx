@@ -15,6 +15,7 @@ import { PaymentForm } from "./PaymentForm";
 import { OrderService } from "@/services/order.service";
 import { CheckCircle } from "lucide-react";
 import { useBranch } from "@/contexts/BranchContext";
+import { toast } from "sonner";
 
 export function InvoiceForm() {
   const router = useRouter();
@@ -55,11 +56,11 @@ export function InvoiceForm() {
   const [paymentRef, setPaymentRef] = useState<string>("");
   const [paymentNotes, setPaymentNotes] = useState<string>("");
 
-  // Derived calculations
+  // Derived calculations (amounts in rupees for display)
   const subtotal = items.reduce((sum, item) => sum + item.total, 0);
   const gstTotal = items.reduce((sum, item) => {
-    // In a real app we'd fetch GST % from the product. Mocking a flat 10% for demonstration.
-    return sum + (item.total * 0.1);
+    const gstPct = Number((item as any).gstPercent || 0);
+    return sum + (item.total * (gstPct / 100));
   }, 0);
   
   const selectedOffer = offers.find(o => o.id.toString() === offerId);
@@ -70,7 +71,7 @@ export function InvoiceForm() {
     if (selectedOffer.type === 'PERCENTAGE') {
        offerDiscountValue = (subtotal + gstTotal) * (selectedOffer.value / 100);
     } else {
-       offerDiscountValue = selectedOffer.value; // Flat
+       offerDiscountValue = (selectedOffer.value || 0) / 100; // Stored in paise
     }
   }
   
@@ -82,6 +83,7 @@ export function InvoiceForm() {
 
   // Handlers
   const handleAddProduct = (product: Product) => {
+    const unitPriceRupees = (Number(product.sellingPrice) || 0) / 100;
     setItems((prev) => {
       const existing = prev.find(i => i.productId === product.id);
       if (existing) {
@@ -96,9 +98,10 @@ export function InvoiceForm() {
         productName: product.name,
         sku: product.sku,
         quantity: 1,
-        unitPrice: product.sellingPrice,
-        total: product.sellingPrice
-      }];
+        unitPrice: unitPriceRupees,
+        gstPercent: product.gstPercent || 0,
+        total: unitPriceRupees
+      } as InvoiceItem];
     });
   };
 
@@ -145,10 +148,11 @@ export function InvoiceForm() {
       };
 
       const invoice = await OrderService.createOrder(sessionIdRef.current || "", payload);
+      toast.success("Sale completed");
       router.push(`/orders/${invoice.invoiceId}`);
-    } catch (error) {
+    } catch (error: any) {
       console.error("Checkout failed:", error);
-      // In a real app we'd show a toast error here
+      toast.error(error?.message || "Failed to complete sale");
     } finally {
       setIsSubmitting(false);
     }
@@ -208,7 +212,7 @@ export function InvoiceForm() {
             <div className="space-y-2">
               <label className="text-sm font-medium text-muted-foreground">Order Discount (%)</label>
               <Input 
-                type="NUMBER" 
+                type="number" 
                 min="0" 
                 max="100" 
                 value={discountPercent} 
@@ -226,7 +230,7 @@ export function InvoiceForm() {
                   <SelectItem value="none">No Offer Selected</SelectItem>
                   {offers.filter(o => o.isActive).map(o => (
                     <SelectItem key={o.id} value={o.id.toString()}>
-                      {o.name} ({o.type === 'PERCENTAGE' ? `${o.value}%` : `₹${o.value}`})
+                      {o.name} ({o.type === 'PERCENTAGE' ? `${o.value}%` : `₹${((o.value || 0) / 100).toFixed(2)}`})
                     </SelectItem>
                   ))}
                 </SelectContent>

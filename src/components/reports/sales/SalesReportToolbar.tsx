@@ -35,7 +35,7 @@ export function SalesReportToolbar({
 }: SalesReportToolbarProps) {
   
   return (
-    <div className="flex flex-col md:flex-row gap-3 items-end md:items-center justify-between bg-white p-4 rounded-lg border shadow-sm mb-6">
+    <div className="flex flex-col md:flex-row gap-3 items-end md:items-center justify-between bg-card p-4 rounded-lg border border-border shadow-sm mb-6">
       <div className="flex flex-col sm:flex-row gap-3 items-center w-full md:w-auto">
         <Select value={presetRange} onValueChange={(val) => setPresetRange(val || "this_month")}>
           <SelectTrigger className="w-full sm:w-[150px]">
@@ -75,7 +75,7 @@ export function SalesReportToolbar({
                 )}
               </Button>
             </PopoverTrigger>
-            <PopoverContent className="w-auto p-0" align="start">
+            <PopoverContent className="w-auto max-w-[calc(100vw-2rem)] overflow-x-auto p-0" align="start">
               <Calendar
                 mode="range"
                 defaultMonth={dateRange?.from}

@@ -46,12 +46,12 @@ export default function ReportsDashboardPage() {
         </ProductHeader>
 
         <Tabs defaultValue="sales" className="space-y-6">
-          <TabsList className="bg-muted/50 border border-border h-12 p-1">
-            <TabsTrigger value="sales" className="data-[state=active]:bg-background px-6">Sales & Revenue</TabsTrigger>
-            <TabsTrigger value="inventory" className="data-[state=active]:bg-background px-6">Inventory</TabsTrigger>
-            <TabsTrigger value="taxes" className="data-[state=active]:bg-background px-6">GST & Taxes</TabsTrigger>
-            <TabsTrigger value="customers" className="data-[state=active]:bg-background px-6">Customers</TabsTrigger>
-            <TabsTrigger value="categories" className="data-[state=active]:bg-background px-6">Categories</TabsTrigger>
+          <TabsList className="w-full justify-start overflow-x-auto bg-muted/50 border border-border h-12 p-1 [scrollbar-width:none]">
+            <TabsTrigger value="sales" className="flex-none data-[state=active]:bg-background px-3 sm:px-6">Sales & Revenue</TabsTrigger>
+            <TabsTrigger value="inventory" className="flex-none data-[state=active]:bg-background px-3 sm:px-6">Inventory</TabsTrigger>
+            <TabsTrigger value="taxes" className="flex-none data-[state=active]:bg-background px-3 sm:px-6">GST & Taxes</TabsTrigger>
+            <TabsTrigger value="customers" className="flex-none data-[state=active]:bg-background px-3 sm:px-6">Customers</TabsTrigger>
+            <TabsTrigger value="categories" className="flex-none data-[state=active]:bg-background px-3 sm:px-6">Categories</TabsTrigger>
           </TabsList>
 
           <TabsContent value="sales" className="space-y-6">

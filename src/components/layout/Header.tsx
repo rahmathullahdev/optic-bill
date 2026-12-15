@@ -20,17 +20,17 @@ export function Header() {
   const isOnline = useNetworkStatus();
 
   return (
-    <header className="h-16 border-b border-border bg-card flex items-center justify-between px-4 md:px-6 shadow-sm sticky top-0 z-30">
-      <div className="flex items-center gap-4">
+    <header className="h-14 sm:h-16 border-b border-border bg-card flex items-center justify-between gap-2 px-3 sm:px-4 md:px-6 shadow-sm sticky top-0 z-30">
+      <div className="flex items-center gap-1.5 sm:gap-4 min-w-0">
         {/* Mobile hamburger */}
         <Sheet open={open} onOpenChange={setOpen}>
           <SheetTrigger asChild>
-            <Button variant="ghost" size="icon" className="md:hidden">
+            <Button variant="ghost" size="icon" className="lg:hidden shrink-0">
               <Menu className="h-5 w-5" />
               <span className="sr-only">Toggle Menu</span>
             </Button>
           </SheetTrigger>
-          <SheetContent side="left" className="w-[280px] p-0">
+          <SheetContent side="left" className="w-[85vw] max-w-[320px] p-0">
             <div className="h-16 flex items-center px-6 border-b border-border">
               <span className="font-bold text-lg text-primary tracking-tight">Optics ERP</span>
             </div>
@@ -46,7 +46,7 @@ export function Header() {
         <Button
           variant="ghost"
           size="icon"
-          className="h-8 w-8 text-muted-foreground hover:text-foreground hover:bg-muted"
+          className="inline-flex h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground hover:bg-muted"
           onClick={() => router.back()}
           title="Go Back"
         >
@@ -54,15 +54,15 @@ export function Header() {
           <span className="sr-only">Go Back</span>
         </Button>
 
-        <h2 className="text-lg font-medium text-foreground tracking-tight hidden sm:block">
+        <h2 className="text-base sm:text-lg font-medium text-foreground tracking-tight hidden sm:block truncate">
           Welcome back
         </h2>
-        <h2 className="text-lg font-bold text-primary tracking-tight sm:hidden">
+        <h2 className="text-base sm:text-lg font-bold text-primary tracking-tight sm:hidden truncate">
           Optics ERP
         </h2>
       </div>
 
-      <div className="flex items-center space-x-4">
+      <div className="flex items-center gap-2 sm:gap-4 shrink-0">
         <BranchSelector />
         {!isOnline && (
           <Badge variant="destructive" className="hidden sm:flex items-center gap-1">

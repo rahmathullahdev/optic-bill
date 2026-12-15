@@ -28,8 +28,8 @@ export function DataTablePagination<TData>({
   const hasSelectionColumn = table.getAllColumns().some((c) => c.id === "select")
 
   return (
-    <div className="flex flex-col sm:flex-row items-center justify-between gap-4 px-2 py-2">
-      <div className="flex-1 text-sm text-muted-foreground">
+    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 px-2 py-3">
+      <div className="text-sm text-muted-foreground whitespace-nowrap">
         {hasSelectionColumn ? (
           <>
             {selectedRows} of {filteredRows} row(s) selected.
@@ -48,9 +48,9 @@ export function DataTablePagination<TData>({
           </>
         )}
       </div>
-      <div className="flex items-center space-x-6 lg:space-x-8">
-        <div className="flex items-center space-x-2">
-          <p className="text-sm font-medium">Rows per page</p>
+      <div className="flex flex-wrap items-center gap-4 sm:gap-6 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
+          <p className="text-sm font-medium whitespace-nowrap">Rows per page</p>
           <Select
             value={`${table.getState().pagination.pageSize}`}
             onValueChange={(value) => {
@@ -69,10 +69,10 @@ export function DataTablePagination<TData>({
             </SelectContent>
           </Select>
         </div>
-        <div className="flex w-[100px] items-center justify-center text-sm font-medium">
+        <div className="flex min-w-[96px] items-center justify-center text-sm font-medium whitespace-nowrap shrink-0">
           Page {table.getState().pagination.pageIndex + 1} of {pageCount}
         </div>
-        <div className="flex items-center space-x-2">
+        <div className="flex items-center gap-1.5 shrink-0">
           <Button
             variant="outline"
             className="hidden h-8 w-8 p-0 lg:flex"

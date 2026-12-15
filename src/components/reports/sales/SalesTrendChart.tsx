@@ -35,28 +35,28 @@ export function SalesTrendChart({ data, groupBy }: SalesTrendChartProps) {
                   <stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
                 </linearGradient>
               </defs>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e5e7eb" />
+              <CartesianGrid strokeDasharray="3 3" vertical={false} className="stroke-border" />
               <XAxis 
                 dataKey="label" 
                 axisLine={false} 
                 tickLine={false} 
-                tick={{ fontSize: 12, fill: '#6b7280' }} 
+                tick={{ fontSize: 12, fill: 'var(--color-muted-foreground)' }} 
                 dy={10}
               />
               <YAxis 
                 axisLine={false} 
                 tickLine={false} 
-                tick={{ fontSize: 12, fill: '#6b7280' }}
-                tickFormatter={(value) => `$${value}`}
+                tick={{ fontSize: 12, fill: 'var(--color-muted-foreground)' }}
+                tickFormatter={(value) => `₹${Math.round(Number(value) / 100)}`}
                 dx={-10}
               />
               <Tooltip 
                 content={({ active, payload, label }: any) => {
                   if (active && payload && payload.length) {
                     return (
-                      <div className="bg-white border p-3 rounded-lg shadow-sm">
-                        <p className="text-sm text-gray-500 mb-1">{label}</p>
-                        <p className="font-bold text-blue-600">
+                      <div className="bg-popover text-popover-foreground border border-border p-3 rounded-lg shadow-sm">
+                        <p className="text-sm text-muted-foreground mb-1">{label}</p>
+                        <p className="font-bold text-blue-600 dark:text-blue-400">
                           {formatCurrency(payload[0].value as number)}
                         </p>
                       </div>

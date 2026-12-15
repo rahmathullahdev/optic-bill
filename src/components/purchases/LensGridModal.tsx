@@ -5,6 +5,13 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { fetchClient } from "@/lib/api-client";
 import { useFetch } from "@/hooks/useApi";
 import { toast } from "sonner";
@@ -128,34 +135,42 @@ export function LensGridModal({ purchaseId, isOpen, onClose, onSuccess }: LensGr
         </DialogHeader>
 
         <div className="flex-1 overflow-y-auto px-6 py-4 space-y-5">
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="space-y-1">
               <Label className="text-xs">Lens Product *</Label>
-              <select
-                value={selectedProductId || ""}
-                onChange={(e) => setSelectedProductId(e.target.value || null)}
-                className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <option value="">— Select lens product —</option>
-                {products.map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
+              <Select value={selectedProductId || ""} onValueChange={(v) => setSelectedProductId(v || null)}>
+                <SelectTrigger className="w-full h-9">
+                  <SelectValue placeholder="Select lens product..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {products.map((p: any) => (
+                    <SelectItem key={p.id} value={String(p.id)}>
+                      {p.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               {products.length === 0 && (
-                <p className="text-xs text-amber-600">No lens products found. Add a product in the Lenses category first.</p>
+                <p className="text-xs text-amber-600 dark:text-amber-400">No lens products found. Add a product in the Lenses category first.</p>
               )}
             </div>
             <div className="space-y-1">
               <Label className="text-xs">Receiving Location *</Label>
-              <select
-                value={locationId || ""}
-                onChange={(e) => setLocationId(e.target.value || null)}
-                className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <option value="">— Select location —</option>
-                {locations.map((l: any) => <option key={l.id} value={l.id}>{l.name}</option>)}
-              </select>
+              <Select value={locationId || ""} onValueChange={(v) => setLocationId(v || null)}>
+                <SelectTrigger className="w-full h-9">
+                  <SelectValue placeholder="Select location..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {locations.map((l: any) => (
+                    <SelectItem key={l.id} value={String(l.id)}>
+                      {l.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-1">
-              <Label className="text-xs">Unit Cost (Rs.)</Label>
+              <Label className="text-xs">Unit Cost (₹)</Label>
               <Input
                 type="number" min="0" step="0.01"
                 value={defaultUnitCost || ""}
@@ -167,15 +182,29 @@ export function LensGridModal({ purchaseId, isOpen, onClose, onSuccess }: LensGr
           </div>
 
           <div className="flex items-center gap-3 flex-wrap">
-            <span className="text-xs font-medium text-muted-foreground">SPH Range:</span>
-            <select value={sphMin} onChange={(e) => setSphMin(e.target.value)} className="h-8 rounded border border-input bg-background px-2 text-xs">
-              {SPH_STEPS.map(s => <option key={s} value={s}>{s}</option>)}
-            </select>
+            <span className="text-xs font-medium text-muted-foreground whitespace-nowrap">SPH Range:</span>
+            <Select value={sphMin} onValueChange={(val) => val && setSphMin(val)}>
+              <SelectTrigger className="h-8 w-[100px] text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {SPH_STEPS.map((s) => (
+                  <SelectItem key={s} value={s}>{s}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             <span className="text-xs text-muted-foreground">to</span>
-            <select value={sphMax} onChange={(e) => setSphMax(e.target.value)} className="h-8 rounded border border-input bg-background px-2 text-xs">
-              {SPH_STEPS.map(s => <option key={s} value={s}>{s}</option>)}
-            </select>
-            <span className="text-xs text-muted-foreground ml-auto">
+            <Select value={sphMax} onValueChange={(val) => val && setSphMax(val)}>
+              <SelectTrigger className="h-8 w-[100px] text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {SPH_STEPS.map((s) => (
+                  <SelectItem key={s} value={s}>{s}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <span className="text-xs text-muted-foreground ml-auto whitespace-nowrap">
               {activeCells} cell{activeCells !== 1 ? "s" : ""} filled · <strong>{totalQty}</strong> total units
             </span>
           </div>

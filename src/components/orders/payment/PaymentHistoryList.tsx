@@ -10,7 +10,7 @@ interface PaymentHistoryListProps {
 export function PaymentHistoryList({ payments }: PaymentHistoryListProps) {
   if (!payments || payments.length === 0) {
     return (
-      <div className="text-center p-6 border rounded-lg bg-gray-50 text-gray-500">
+      <div className="text-center p-6 border border-border rounded-lg bg-muted/50 text-muted-foreground">
         <Receipt className="mx-auto h-8 w-8 mb-2 opacity-20" />
         <p className="text-sm">No payments recorded yet.</p>
       </div>
@@ -26,7 +26,7 @@ export function PaymentHistoryList({ payments }: PaymentHistoryListProps) {
               <div className="flex justify-between items-start mb-2">
                 <div className="flex items-center gap-2">
                   <span className="font-semibold text-lg">{formatCurrency(payment.amount)}</span>
-                  <span className="text-xs bg-gray-100 px-2 py-0.5 rounded text-gray-600">
+                  <span className="text-xs bg-muted px-2 py-0.5 rounded text-muted-foreground">
                     {payment.paymentMethod}
                   </span>
                 </div>
@@ -41,13 +41,13 @@ export function PaymentHistoryList({ payments }: PaymentHistoryListProps) {
               
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm mt-3">
                 {payment.referenceNumber && (
-                  <div className="flex items-start text-gray-600">
+                  <div className="flex items-start text-muted-foreground">
                     <CreditCard className="mr-2 h-4 w-4 shrink-0 mt-0.5" />
-                    <span className="break-all"><span className="font-medium mr-1">Ref:</span>{payment.referenceNumber}</span>
+                    <span className="break-all"><span className="font-medium text-foreground mr-1">Ref:</span>{payment.referenceNumber}</span>
                   </div>
                 )}
                 {(payment as any).notes && (
-                  <div className="flex items-start text-gray-600 sm:col-span-2">
+                  <div className="flex items-start text-muted-foreground sm:col-span-2">
                     <AlignLeft className="mr-2 h-4 w-4 shrink-0 mt-0.5" />
                     <span className="italic">{(payment as any).notes}</span>
                   </div>

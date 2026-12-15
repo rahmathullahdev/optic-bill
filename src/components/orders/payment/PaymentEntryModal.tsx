@@ -95,7 +95,7 @@ export function PaymentEntryModal({ open, onOpenChange, invoice, initialIsFull, 
           <DialogHeader>
             <DialogTitle>Record Payment</DialogTitle>
             <DialogDescription>
-              Record a payment for Invoice #{invoice.invoiceNumber}. Balance due: <strong className="text-gray-900">{formatCurrency(balanceDue)}</strong>
+              Record a payment for Invoice #{invoice.invoiceNumber}. Balance due: <strong className="text-foreground">{formatCurrency(balanceDue)}</strong>
             </DialogDescription>
           </DialogHeader>
           
@@ -103,10 +103,10 @@ export function PaymentEntryModal({ open, onOpenChange, invoice, initialIsFull, 
             <div className="space-y-2">
               <Label htmlFor="amount">Amount *</Label>
               <div className="relative">
-                <span className="absolute left-3 top-2.5 text-gray-500">₹</span>
+                <span className="absolute left-3 top-2.5 text-muted-foreground">₹</span>
                 <Input 
                   id="amount" 
-                  type="NUMBER" 
+                  type="number" 
                   step="0.01" 
                   min="0.01" 
                   max={balanceDue / 100}

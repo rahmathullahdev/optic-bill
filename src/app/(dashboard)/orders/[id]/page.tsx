@@ -3,7 +3,6 @@
 import { useEffect, useState, useRef, useMemo } from "react";
 import { useParams } from "next/navigation";
 import { PageContainer } from "@/components/layout/PageContainer";
-import { ProductHeader } from "@/components/products/ProductHeader";
 import { OrderService } from "@/services/order.service";
 import { CustomerService } from "@/services/customer.service";
 import { ApiInvoice } from "@/types/order";
@@ -108,9 +107,8 @@ export default function OrderDetailsPage() {
     <PageContainer 
       title={`Order ${invoice?.invoiceNumber || `#${id}`}`} 
       description="View invoice details and payment information."
-    >
-      <ProductHeader title={`Order Details`}>
-        <div className="flex gap-2 print:hidden">
+      action={
+        <>
           <Button variant="outline" asChild>
             <Link href="/orders">
               <ArrowLeft className="mr-2 h-4 w-4" /> Back to Orders
@@ -126,14 +124,14 @@ export default function OrderDetailsPage() {
           )}
           {invoice && <InvoicePrintToolbar printRef={printRef} receiptRef={receiptRef} invoiceNumber={invoice.invoiceNumber || String(invoice.id)} invoiceId={invoice.id} />}
           {invoice && <OrderActionsBar invoice={invoice} onRecordPayment={() => handleRecordPayment(true)} />}
-        </div>
-      </ProductHeader>
-
-      <div className="mt-6">
+        </>
+      }
+    >
+      <div>
         {isLoading ? (
           <div className="flex flex-col justify-center items-center p-20 gap-4">
             <Loader2 className="h-8 w-8 animate-spin text-primary" />
-            <p className="text-gray-500 animate-pulse">Loading order details...</p>
+            <p className="text-muted-foreground animate-pulse">Loading order details...</p>
           </div>
         ) : error || !invoice ? (
           <div className="bg-destructive/10 text-destructive border border-destructive/20 p-8 rounded-lg text-center max-w-2xl mx-auto">
@@ -152,20 +150,20 @@ export default function OrderDetailsPage() {
                 <OrderItemsTable lines={invoice.lines || []} />
                 
                 {invoice.notes && (
-                  <div className="bg-white p-6 rounded-lg border shadow-sm">
-                    <h2 className="text-lg font-semibold mb-2 text-gray-900 border-b pb-2">Notes / Terms</h2>
-                    <p className="text-gray-700 whitespace-pre-wrap">{invoice.notes}</p>
+                  <div className="bg-card p-6 rounded-lg border border-border shadow-sm">
+                    <h2 className="text-lg font-semibold mb-2 text-foreground border-b border-border pb-2">Notes / Terms</h2>
+                    <p className="text-muted-foreground whitespace-pre-wrap">{invoice.notes}</p>
                   </div>
                 )}
               </div>
               
               <div className="space-y-6">
-                <CustomerInvoiceCard customer={customer} mockName={invoice.customerName} />
+                <CustomerInvoiceCard customer={customer} customerName={invoice.customerName} />
 
                 {/* Order Info — delivery date, salesperson, linked prescription */}
                 {(invoice.deliveryDate || invoice.salespersonId || invoice.prescriptionId) && (
-                  <div className="bg-white p-6 rounded-lg border shadow-sm space-y-3">
-                    <h2 className="text-lg font-semibold text-gray-900 border-b pb-2">Order Info</h2>
+                  <div className="bg-card p-6 rounded-lg border border-border shadow-sm space-y-3">
+                    <h2 className="text-lg font-semibold text-foreground border-b border-border pb-2">Order Info</h2>
                     {invoice.deliveryDate && (
                       <div className="flex justify-between text-sm">
                         <span className="text-muted-foreground">Delivery Date</span>
@@ -193,8 +191,8 @@ export default function OrderDetailsPage() {
 
                 <PaymentSummaryCard invoice={invoice} onRecordPayment={handleRecordPayment} />
                 
-                <div className="bg-white p-6 rounded-lg border shadow-sm">
-                  <h2 className="text-lg font-semibold mb-4 text-gray-900 border-b pb-2">Payment History</h2>
+                <div className="bg-card p-6 rounded-lg border border-border shadow-sm">
+                  <h2 className="text-lg font-semibold mb-4 text-foreground border-b border-border pb-2">Payment History</h2>
                   <PaymentHistoryList payments={invoice.payments || []} />
                 </div>
               </div>

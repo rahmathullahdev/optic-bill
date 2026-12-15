@@ -96,7 +96,7 @@ export function MappingStep({ headers, rawData, onComplete, onBack }: MappingSte
   const isMappingValid = REQUIRED_FIELDS.every(f => !!mapping[f.id]);
 
   return (
-    <div className="p-6">
+    <div className="p-4 sm:p-6">
       <h3 className="text-xl font-semibold mb-4">Map Columns</h3>
       <p className="text-muted-foreground mb-8">
         Match the columns from your uploaded file to the corresponding product fields in the system.
@@ -104,14 +104,14 @@ export function MappingStep({ headers, rawData, onComplete, onBack }: MappingSte
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-6 mb-8 max-h-[500px] overflow-y-auto pr-4">
         {allFields.map(field => (
-          <div key={field.id} className="grid grid-cols-3 gap-4 items-center p-3 rounded-lg border bg-card">
-            <div className="col-span-1">
+          <div key={field.id} className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-4 sm:items-center p-3 rounded-lg border bg-card">
+            <div className="sm:col-span-1">
               <Label className="font-medium text-sm flex items-center">
                 {field.label}
                 {field.isRequired && <span className="text-destructive ml-1">*</span>}
               </Label>
             </div>
-            <div className="col-span-2">
+            <div className="sm:col-span-2">
               <Select 
                 value={mapping[field.id] || "unmapped"} 
                 onValueChange={(val) => setMapping(prev => ({ ...prev, [field.id]: val === "unmapped" ? "" : String(val) }))}

@@ -69,10 +69,10 @@ export function PaymentSection({
       <div className="space-y-2">
         <Label className="text-xs text-muted-foreground uppercase">Amount Paid</Label>
         <div className="relative">
-          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">$</span>
+          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">₹</span>
           <Input 
             id="pos-amount-paid-input"
-            type="NUMBER"
+            type="number"
             min={0}
             step="0.01"
             className="pl-7"

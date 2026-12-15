@@ -11,11 +11,11 @@ interface ProductTabsProps {
 export function ProductTabs({ overviewContent, attributesContent }: ProductTabsProps) {
   return (
     <Tabs defaultValue="overview" className="space-y-6">
-      <TabsList className="bg-muted/50 p-1">
-        <TabsTrigger value="overview">Overview</TabsTrigger>
-        <TabsTrigger value="attributes">Dynamic Attributes</TabsTrigger>
-        <TabsTrigger value="inventory">Inventory History</TabsTrigger>
-        <TabsTrigger value="sales">Sales History</TabsTrigger>
+      <TabsList className="w-full justify-start overflow-x-auto bg-muted/50 p-1 [scrollbar-width:none]">
+        <TabsTrigger value="overview" className="flex-none">Overview</TabsTrigger>
+        <TabsTrigger value="attributes" className="flex-none">Dynamic Attributes</TabsTrigger>
+        <TabsTrigger value="inventory" className="flex-none">Inventory History</TabsTrigger>
+        <TabsTrigger value="sales" className="flex-none">Sales History</TabsTrigger>
       </TabsList>
       
       <TabsContent value="overview" className="mt-0 outline-none">

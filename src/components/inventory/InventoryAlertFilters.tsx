@@ -33,9 +33,9 @@ export function InventoryAlertFilters({
           onChange={(e) => onSearchChange(e.target.value)}
         />
       </div>
-      <div className="flex items-center gap-2 w-full md:w-auto">
+      <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full md:w-auto">
         <Select value={categoryFilter} onValueChange={(v: string | null) => { if (v) onCategoryFilterChange(v) }}>
-          <SelectTrigger className="w-[180px]">
+          <SelectTrigger className="w-full sm:w-[180px]">
             <SelectValue placeholder="All Categories" />
           </SelectTrigger>
           <SelectContent>
@@ -47,7 +47,7 @@ export function InventoryAlertFilters({
         </Select>
 
         <Select value={severityFilter} onValueChange={(v: string | null) => { if (v) onSeverityFilterChange(v) }}>
-          <SelectTrigger className="w-[180px]">
+          <SelectTrigger className="w-full sm:w-[180px]">
             <SelectValue placeholder="Alert Severity" />
           </SelectTrigger>
           <SelectContent>

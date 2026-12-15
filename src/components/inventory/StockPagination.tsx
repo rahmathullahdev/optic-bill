@@ -26,13 +26,13 @@ export function StockPagination({
   if (totalItems === 0) return null;
 
   return (
-    <div className="flex flex-col sm:flex-row items-center justify-between px-2 py-4 gap-4 border-t border-border">
-      <div className="text-sm text-muted-foreground">
+    <div className="flex flex-col sm:flex-row sm:items-center justify-between px-4 py-3 gap-4 border-t border-border">
+      <div className="text-sm text-muted-foreground whitespace-nowrap">
         Showing <span className="font-medium text-foreground">{startItem}</span> to <span className="font-medium text-foreground">{endItem}</span> of <span className="font-medium text-foreground">{totalItems}</span> items
       </div>
 
-      <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-6 lg:gap-8">
-        <div className="flex items-center space-x-2">
+      <div className="flex flex-wrap items-center gap-4 sm:gap-6 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
           <p className="text-sm font-medium whitespace-nowrap">Rows per page</p>
           <Select
             value={pageSize.toString()}
@@ -51,11 +51,11 @@ export function StockPagination({
           </Select>
         </div>
 
-        <div className="flex items-center space-x-2">
-          <div className="flex w-[100px] items-center justify-center text-sm font-medium">
+        <div className="flex items-center gap-3 shrink-0">
+          <div className="flex min-w-[96px] items-center justify-center text-sm font-medium whitespace-nowrap">
             Page {currentPage} of {totalPages || 1}
           </div>
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center gap-1.5 shrink-0">
             <Button
               variant="outline"
               className="hidden h-8 w-8 p-0 lg:flex"

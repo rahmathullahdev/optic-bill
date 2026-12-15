@@ -122,11 +122,11 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
           <InvoiceHeader invoice={invoice} onVoided={refetch} />
 
           <Tabs defaultValue="items" className="space-y-6">
-            <TabsList>
-              <TabsTrigger value="items">Invoice Items</TabsTrigger>
-              <TabsTrigger value="payments">Payment History</TabsTrigger>
-              <TabsTrigger value="customer">Customer Details</TabsTrigger>
-              <TabsTrigger value="timeline">Activity Timeline</TabsTrigger>
+            <TabsList className="w-full justify-start overflow-x-auto [scrollbar-width:none]">
+              <TabsTrigger value="items" className="flex-none">Invoice Items</TabsTrigger>
+              <TabsTrigger value="payments" className="flex-none">Payment History</TabsTrigger>
+              <TabsTrigger value="customer" className="flex-none">Customer Details</TabsTrigger>
+              <TabsTrigger value="timeline" className="flex-none">Activity Timeline</TabsTrigger>
             </TabsList>
             
             <TabsContent value="items" className="space-y-6">
@@ -217,9 +217,9 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
                           <p className="text-sm text-muted-foreground">Phone</p>
                           <p className="font-medium">{customer.phone}</p>
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <p className="text-sm text-muted-foreground">Email</p>
-                          <p className="font-medium">{customer.email || "N/A"}</p>
+                          <p className="font-medium break-all">{customer.email || "N/A"}</p>
                         </div>
                         <div className="col-span-2">
                           <p className="text-sm text-muted-foreground">Address</p>

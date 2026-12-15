@@ -179,18 +179,18 @@ export default function OrderAnalyticsPage() {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <TopCustomersTable customers={topCustomers} />
               
-              <div className="col-span-1 bg-white p-6 rounded-lg border shadow-sm">
-                <h2 className="text-lg font-semibold mb-4 text-gray-900 border-b pb-2">Analytics Summary</h2>
-                <div className="space-y-4 text-sm text-gray-600">
+              <div className="col-span-1 bg-card p-6 rounded-lg border border-border shadow-sm">
+                <h2 className="text-lg font-semibold mb-4 text-foreground border-b border-border pb-2">Analytics Summary</h2>
+                <div className="space-y-4 text-sm text-muted-foreground">
                   <p>
-                    <strong className="text-gray-900">Conversion Note:</strong> Filtered data represents {filteredOrders.length} out of {orders.length} total orders.
+                    <strong className="text-foreground">Conversion Note:</strong> Filtered data represents {filteredOrders.length} out of {orders.length} total orders.
                   </p>
                   <p>
-                    <strong className="text-gray-900">Highest Revenue Day:</strong>{" "}
+                    <strong className="text-foreground">Highest Revenue Day:</strong>{" "}
                     {revenueData.length > 0 ? revenueData.reduce((prev, current) => (prev.revenue > current.revenue) ? prev : current).date : "N/A"}
                   </p>
                   <p>
-                    <strong className="text-gray-900">Overdue Risk:</strong>{" "}
+                    <strong className="text-foreground">Overdue Risk:</strong>{" "}
                     {kpiData.totalOrders > 0 ? ((kpiData.overdueInvoices / kpiData.totalOrders) * 100).toFixed(1) : 0}% of filtered invoices are overdue.
                   </p>
                 </div>

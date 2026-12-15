@@ -66,10 +66,10 @@ export function PrescriptionHistoryTimeline({ prescriptionId }: Props) {
     });
 
     if (changes.length === 0) {
-      return <div className="text-sm text-gray-500 italic">No visible changes recorded</div>;
+      return <div className="text-sm text-muted-foreground italic">No visible changes recorded</div>;
     }
 
-    return <div className="mt-2 p-3 bg-gray-50 rounded-md border">{changes}</div>;
+    return <div className="mt-2 p-3 bg-muted/50 rounded-md border border-border">{changes}</div>;
   };
 
   if (loading) return <div className="p-4 text-center">Loading history...</div>;
@@ -80,7 +80,7 @@ export function PrescriptionHistoryTimeline({ prescriptionId }: Props) {
         <CardTitle className="text-lg">Update History</CardTitle>
       </CardHeader>
       <CardContent>
-        <p className="text-sm text-gray-500">No updates have been made to this prescription.</p>
+        <p className="text-sm text-muted-foreground">No updates have been made to this prescription.</p>
       </CardContent>
     </Card>
   );
@@ -93,12 +93,12 @@ export function PrescriptionHistoryTimeline({ prescriptionId }: Props) {
       <CardContent>
         <div className="space-y-6">
           {logs.map((log, index) => (
-            <div key={log.id} className="relative pl-6 border-l-2 border-blue-200 last:border-l-0">
-              <div className="absolute w-3 h-3 bg-blue-500 rounded-full -left-[7px] top-1.5" />
-              <div className="mb-1 text-sm text-gray-500">
+            <div key={log.id} className="relative pl-6 border-l-2 border-primary/30 last:border-l-0">
+              <div className="absolute w-3 h-3 bg-primary rounded-full -left-[7px] top-1.5" />
+              <div className="mb-1 text-sm text-muted-foreground">
                 {format(new Date(log.createdAt), 'PPP p')}
               </div>
-              <div className="font-medium text-gray-900">
+              <div className="font-medium text-foreground">
                 Updated by {log.user?.firstName} {log.user?.lastName}
               </div>
               {renderChanges(log.oldValues, log.newValues)}

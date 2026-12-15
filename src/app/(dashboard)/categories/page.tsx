@@ -1,7 +1,6 @@
 "use client";
 
 import { PageContainer } from "@/components/layout/PageContainer";
-import { ProductHeader } from "@/components/products/ProductHeader";
 import { ProductInfoCard } from "@/components/products/ProductInfoCard";
 import { CategoryTable } from "@/components/categories/CategoryTable";
 import { Button } from "@/components/ui/button";
@@ -27,16 +26,18 @@ export default function CategoriesPage() {
   };
 
   return (
-    <PageContainer title="Categories" description="Manage product categories.">
-      <ProductHeader title="Categories">
+    <PageContainer
+      title="Categories"
+      description="Manage product categories."
+      action={
         <Button asChild>
           <Link href="/categories/new">
             <Plus className="mr-2 h-4 w-4" />
             Add Category
           </Link>
         </Button>
-      </ProductHeader>
-
+      }
+    >
       <ProductInfoCard title="All Categories">
         <CategoryTable 
           data={categories} 

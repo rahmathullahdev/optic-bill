@@ -86,11 +86,11 @@ export default function CustomerProfilePage({ params }: { params: Promise<{ id: 
       </div>
 
       <Tabs defaultValue="overview" className="space-y-6">
-        <TabsList>
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="invoices">Invoices</TabsTrigger>
-          <TabsTrigger value="prescriptions">Prescriptions</TabsTrigger>
-          <TabsTrigger value="ledger"><BookOpen className="h-3.5 w-3.5 mr-1.5" />Ledger</TabsTrigger>
+        <TabsList className="w-full justify-start overflow-x-auto [scrollbar-width:none]">
+          <TabsTrigger value="overview" className="flex-none">Overview</TabsTrigger>
+          <TabsTrigger value="invoices" className="flex-none">Invoices</TabsTrigger>
+          <TabsTrigger value="prescriptions" className="flex-none">Prescriptions</TabsTrigger>
+          <TabsTrigger value="ledger" className="flex-none"><BookOpen className="h-3.5 w-3.5 mr-1.5" />Ledger</TabsTrigger>
         </TabsList>
         
         <TabsContent value="overview" className="space-y-6">

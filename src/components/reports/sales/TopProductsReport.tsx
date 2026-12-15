@@ -19,7 +19,7 @@ export function TopProductsReport({ products }: { products: TopProduct[] }) {
         <CardDescription>Highest selling products by volume</CardDescription>
       </CardHeader>
       <CardContent>
-        <Table>
+        <Table className="responsive-table">
           <TableHeader>
             <TableRow>
               <TableHead>Product</TableHead>
@@ -30,16 +30,16 @@ export function TopProductsReport({ products }: { products: TopProduct[] }) {
           <TableBody>
             {products.map((product) => (
               <TableRow key={product.id}>
-                <TableCell>
+                <TableCell data-label="Product">
                   <div className="flex flex-col">
                     <span className="font-medium truncate max-w-[150px]">{product.name}</span>
                     <span className="text-xs text-muted-foreground">{product.sku}</span>
                   </div>
                 </TableCell>
-                <TableCell className="text-center">
+                <TableCell className="text-center" data-label="Units">
                   <Badge variant="secondary">{product.unitsSold}</Badge>
                 </TableCell>
-                <TableCell className="text-right font-semibold text-emerald-600">
+                <TableCell className="text-right font-semibold text-emerald-600" data-label="Revenue">
                   {formatCurrency(product.revenue)}
                 </TableCell>
               </TableRow>

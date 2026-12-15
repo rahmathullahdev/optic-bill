@@ -80,7 +80,7 @@ export function AuditLogsTable({
     if (!oldValues && !newValues) return <span className="text-muted-foreground">No data changes recorded.</span>;
     
     return (
-      <div className="grid grid-cols-2 gap-4 mt-2 p-4 bg-muted/30 rounded-md">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-2 p-3 sm:p-4 bg-muted/30 rounded-md">
         <div>
           <h4 className="text-sm font-semibold mb-2 text-destructive">Previous Values</h4>
           <pre className="text-xs bg-muted p-2 rounded overflow-auto max-h-40">
@@ -99,9 +99,9 @@ export function AuditLogsTable({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row justify-between gap-4">
-        <div className="flex flex-1 items-center space-x-2">
-          <div className="relative flex-1 max-w-sm">
+      <div className="flex flex-col sm:flex-row justify-between gap-3 sm:gap-4">
+        <div className="flex flex-col sm:flex-row flex-1 items-stretch sm:items-center gap-2 sm:space-x-2">
+          <div className="relative flex-1 w-full sm:max-w-sm">
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input
               placeholder="Search actions..."
@@ -112,7 +112,7 @@ export function AuditLogsTable({
           </div>
           
           <Select value={filters.module} onValueChange={(v) => handleFilterChange('module', v || '')}>
-            <SelectTrigger className="w-[150px]">
+            <SelectTrigger className="w-full sm:w-[150px]">
               <SelectValue placeholder="Module" />
             </SelectTrigger>
             <SelectContent>
@@ -127,7 +127,7 @@ export function AuditLogsTable({
           </Select>
 
           <Select value={filters.result} onValueChange={(v) => handleFilterChange('result', v || '')}>
-            <SelectTrigger className="w-[150px]">
+            <SelectTrigger className="w-full sm:w-[150px]">
               <SelectValue placeholder="Result" />
             </SelectTrigger>
             <SelectContent>
@@ -144,7 +144,7 @@ export function AuditLogsTable({
       </div>
 
       <div className="border rounded-md">
-        <Table>
+        <Table className="responsive-table">
           <TableHeader>
             <TableRow>
               <TableHead className="w-10"></TableHead>
@@ -168,22 +168,22 @@ export function AuditLogsTable({
               logs.map((log) => (
                 <React.Fragment key={log.id}>
                   <TableRow className="cursor-pointer hover:bg-muted/50" onClick={() => toggleRow(log.id)}>
-                    <TableCell>
+                    <TableCell data-label="Details">
                       {expandedRow === log.id ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
                     </TableCell>
-                    <TableCell className="font-medium whitespace-nowrap">
+                    <TableCell className="font-medium whitespace-nowrap" data-label="Timestamp">
                       {format(new Date(log.timestamp), 'MMM dd yyyy, HH:mm:ss')}
                     </TableCell>
-                    <TableCell>
+                    <TableCell data-label="User">
                       {log.user ? log.user.fullName : <span className="text-muted-foreground italic">System / Unknown</span>}
                     </TableCell>
-                    <TableCell>
+                    <TableCell data-label="Module">
                       <span className="px-2 py-1 rounded text-xs font-semibold bg-muted">
                         {log.module}
                       </span>
                     </TableCell>
-                    <TableCell>{log.action.replace(/_/g, ' ')}</TableCell>
-                    <TableCell>
+                    <TableCell data-label="Action">{log.action.replace(/_/g, ' ')}</TableCell>
+                    <TableCell data-label="Result">
                       {log.result === 'SUCCESS' ? (
                         <span className="flex items-center text-green-600"><CheckCircle2 className="h-4 w-4 mr-1" /> Success</span>
                       ) : (
@@ -194,8 +194,8 @@ export function AuditLogsTable({
                   {expandedRow === log.id && (
                     <TableRow className="bg-muted/10">
                       <TableCell colSpan={6} className="p-0 border-b">
-                        <div className="p-6">
-                          <div className="grid grid-cols-3 gap-4 mb-4 text-sm">
+                        <div className="p-4 sm:p-6 text-left">
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-4 mb-4 text-sm">
                             <div><span className="font-semibold text-muted-foreground">Record ID:</span> {log.recordId || 'N/A'}</div>
                             <div><span className="font-semibold text-muted-foreground">IP Address:</span> {log.ipAddress || 'Unknown'}</div>
                             <div className="truncate"><span className="font-semibold text-muted-foreground">Device:</span> {log.device || 'Unknown'}</div>

@@ -19,7 +19,7 @@ export function StockMovementReport({ movements }: { movements: StockMovement[] 
         <CardDescription>Recent inventory inflows and outflows</CardDescription>
       </CardHeader>
       <CardContent>
-        <Table>
+        <Table className="responsive-table">
           <TableHeader>
             <TableRow>
               <TableHead>Date</TableHead>
@@ -32,9 +32,9 @@ export function StockMovementReport({ movements }: { movements: StockMovement[] 
           <TableBody>
             {movements.map((movement) => (
               <TableRow key={movement.id}>
-                <TableCell className="text-muted-foreground">{new Date(movement.date).toLocaleDateString()}</TableCell>
-                <TableCell className="font-medium">{movement.productName}</TableCell>
-                <TableCell>
+                <TableCell className="text-muted-foreground" data-label="Date">{new Date(movement.date).toLocaleDateString()}</TableCell>
+                <TableCell className="font-medium" data-label="Product">{movement.productName}</TableCell>
+                <TableCell data-label="Type">
                   <Badge 
                     variant={movement.type === "IN" ? "default" : movement.type === "OUT" ? "secondary" : "outline"}
                     className={
@@ -46,12 +46,12 @@ export function StockMovementReport({ movements }: { movements: StockMovement[] 
                     {movement.type}
                   </Badge>
                 </TableCell>
-                <TableCell className="text-right font-medium">
+                <TableCell className="text-right font-medium" data-label="Quantity">
                   <span className={movement.type === "OUT" ? "text-red-500" : "text-emerald-600"}>
                     {movement.type === "OUT" ? "-" : "+"}{movement.quantity}
                   </span>
                 </TableCell>
-                <TableCell className="text-right text-muted-foreground text-xs">{movement.reference}</TableCell>
+                <TableCell className="text-right text-muted-foreground text-xs" data-label="Reference">{movement.reference}</TableCell>
               </TableRow>
             ))}
             {movements.length === 0 && (

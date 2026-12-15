@@ -31,8 +31,8 @@ export function CustomerPagination({ table, totalItems }: CustomerPaginationProp
   const endRow = Math.min((pageIndex + 1) * pageSize, totalItems);
 
   return (
-    <div className="flex flex-col sm:flex-row items-center justify-between px-2 gap-4">
-      <div className="flex-1 text-sm text-muted-foreground">
+    <div className="flex flex-col sm:flex-row sm:items-center justify-between px-2 py-3 gap-4">
+      <div className="text-sm text-muted-foreground whitespace-nowrap">
         Showing <span className="font-medium text-foreground">{totalItems > 0 ? startRow : 0}</span> to <span className="font-medium text-foreground">{endRow}</span> of <span className="font-medium text-foreground">{totalItems}</span> customers
         {Object.keys(table.getState().rowSelection).length > 0 && (
           <span>
@@ -42,9 +42,9 @@ export function CustomerPagination({ table, totalItems }: CustomerPaginationProp
         )}
       </div>
       
-      <div className="flex items-center space-x-6 lg:space-x-8">
-        <div className="flex items-center space-x-2">
-          <p className="text-sm font-medium text-muted-foreground hidden sm:block">Rows per page</p>
+      <div className="flex flex-wrap items-center gap-4 sm:gap-6 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
+          <p className="text-sm font-medium text-muted-foreground whitespace-nowrap">Rows per page</p>
           <Select
             value={`${pageSize}`}
             onValueChange={(value) => {
@@ -64,11 +64,11 @@ export function CustomerPagination({ table, totalItems }: CustomerPaginationProp
           </Select>
         </div>
         
-        <div className="flex w-[100px] items-center justify-center text-sm font-medium">
+        <div className="flex min-w-[96px] items-center justify-center text-sm font-medium whitespace-nowrap shrink-0">
           Page {pageIndex + 1} of {Math.max(1, pageCount)}
         </div>
         
-        <div className="flex items-center space-x-2">
+        <div className="flex items-center gap-1.5 shrink-0">
           <Button
             variant="outline"
             className="hidden h-8 w-8 p-0 lg:flex"

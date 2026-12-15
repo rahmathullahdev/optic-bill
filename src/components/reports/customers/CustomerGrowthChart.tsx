@@ -25,27 +25,27 @@ export function CustomerGrowthChart({ data }: { data: CustomerGrowthData[] }) {
                   <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
                 </linearGradient>
               </defs>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e5e7eb" />
+              <CartesianGrid strokeDasharray="3 3" vertical={false} className="stroke-border" />
               <XAxis 
                 dataKey="label" 
                 axisLine={false} 
                 tickLine={false} 
-                tick={{ fontSize: 12, fill: '#6b7280' }} 
+                tick={{ fontSize: 12, fill: 'var(--color-muted-foreground)' }} 
                 dy={10}
               />
               <YAxis 
                 axisLine={false} 
                 tickLine={false} 
-                tick={{ fontSize: 12, fill: '#6b7280' }}
+                tick={{ fontSize: 12, fill: 'var(--color-muted-foreground)' }}
                 dx={-10}
               />
               <Tooltip 
                 content={({ active, payload, label }: any) => {
                   if (active && payload && payload.length) {
                     return (
-                      <div className="bg-white border p-3 rounded-lg shadow-sm">
-                        <p className="text-sm text-gray-500 mb-1">{label}</p>
-                        <p className="font-bold text-emerald-600">
+                      <div className="bg-popover text-popover-foreground border border-border p-3 rounded-lg shadow-sm">
+                        <p className="text-sm text-muted-foreground mb-1">{label}</p>
+                        <p className="font-bold text-emerald-600 dark:text-emerald-400">
                           {payload[0].value} New Customers
                         </p>
                       </div>

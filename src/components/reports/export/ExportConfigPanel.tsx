@@ -30,7 +30,7 @@ export function ExportConfigPanel({
   isLoading
 }: ExportConfigPanelProps) {
   return (
-    <div className="space-y-6 bg-white p-6 rounded-lg border shadow-sm">
+    <div className="space-y-6 bg-card p-6 rounded-lg border border-border shadow-sm">
       <div className="space-y-4">
         <div>
           <Label className="text-base font-semibold mb-3 block">Reporting Period</Label>
@@ -73,19 +73,19 @@ export function ExportConfigPanel({
           </p>
         </div>
 
-        <div className="pt-4 border-t">
+        <div className="pt-4 border-t border-border">
           <Label className="text-base font-semibold mb-3 block">Export Format</Label>
           <RadioGroup 
             value={formatSelection} 
             onValueChange={setFormatSelection}
             className="flex flex-col space-y-2"
           >
-            <div className="flex items-center space-x-3 bg-gray-50 p-3 rounded-md border border-transparent hover:border-gray-200 transition-colors cursor-pointer" onClick={() => setFormatSelection("csv")}>
+            <div className="flex items-center space-x-3 bg-muted/50 p-3 rounded-md border border-transparent hover:border-border transition-colors cursor-pointer" onClick={() => setFormatSelection("csv")}>
               <RadioGroupItem value="csv" id="format-csv" />
               <Label htmlFor="format-csv" className="cursor-pointer font-medium">CSV Data Export</Label>
               <span className="text-xs text-muted-foreground ml-auto">For Excel/Sheets</span>
             </div>
-            <div className="flex items-center space-x-3 bg-gray-50 p-3 rounded-md border border-transparent hover:border-gray-200 transition-colors cursor-pointer" onClick={() => setFormatSelection("pdf")}>
+            <div className="flex items-center space-x-3 bg-muted/50 p-3 rounded-md border border-transparent hover:border-border transition-colors cursor-pointer" onClick={() => setFormatSelection("pdf")}>
               <RadioGroupItem value="pdf" id="format-pdf" />
               <Label htmlFor="format-pdf" className="cursor-pointer font-medium">PDF Document</Label>
               <span className="text-xs text-muted-foreground ml-auto">Print ready</span>
@@ -94,7 +94,7 @@ export function ExportConfigPanel({
         </div>
       </div>
 
-      <div className="pt-6 border-t flex flex-col gap-3">
+      <div className="pt-6 border-t border-border flex flex-col gap-3">
         <Button 
           className="w-full flex items-center justify-center gap-2" 
           onClick={onDownloadNow}

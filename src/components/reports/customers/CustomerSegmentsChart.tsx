@@ -42,7 +42,7 @@ export function CustomerSegmentsChart({ data }: { data: CustomerSegmentData[] })
                   content={({ active, payload }: any) => {
                     if (active && payload && payload.length) {
                       return (
-                        <div className="bg-white border p-2 rounded shadow-sm text-sm">
+                        <div className="bg-popover text-popover-foreground border border-border p-2 rounded shadow-sm text-sm">
                           <p className="font-semibold" style={{ color: payload[0].payload.color }}>
                             {payload[0].name}
                           </p>

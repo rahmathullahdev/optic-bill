@@ -75,7 +75,7 @@ export function OrderToolbar({
               )}
             </Button>
           </PopoverTrigger>
-          <PopoverContent className="w-80 p-4" align="end">
+          <PopoverContent className="w-80 max-w-[calc(100vw-2rem)] p-4" align="end">
             <div className="space-y-4">
               <div className="space-y-2">
                 <h4 className="font-medium text-sm leading-none">Payment Status</h4>

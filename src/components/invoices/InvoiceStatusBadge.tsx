@@ -11,11 +11,11 @@ export function InvoiceStatusBadge({ status, paymentStatus, type }: InvoiceStatu
   if (type === "invoice" && status) {
     switch (status) {
       case "COMPLETED":
-        return <Badge variant="secondary" className="bg-green-100 text-green-800 hover:bg-green-100">Completed</Badge>;
+        return <Badge variant="secondary" className="bg-green-500/15 text-green-700 dark:text-green-400 hover:bg-green-500/20">Completed</Badge>;
       case "DRAFT":
-        return <Badge variant="secondary" className="bg-gray-100 text-gray-800 hover:bg-gray-100">Draft</Badge>;
+        return <Badge variant="secondary" className="bg-muted text-muted-foreground hover:bg-muted">Draft</Badge>;
       case "CANCELLED":
-        return <Badge variant="secondary" className="bg-red-100 text-red-800 hover:bg-red-100">Cancelled</Badge>;
+        return <Badge variant="secondary" className="bg-red-500/15 text-red-700 dark:text-red-400 hover:bg-red-500/20">Cancelled</Badge>;
       default:
         return null;
     }

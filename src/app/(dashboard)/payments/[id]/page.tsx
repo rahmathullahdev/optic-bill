@@ -29,16 +29,18 @@ export default function PaymentDetailPage() {
   const customer = payment.customer;
 
   return (
-    <PageContainer title="Payment Details" description={`Transaction ID: ${payment.id.toUpperCase()}`}>
-      <div className="mb-6 print:hidden">
-        <Button variant="ghost" asChild className="-ml-4 text-muted-foreground hover:text-foreground">
-          <Link href="/payments"><ArrowLeft className="mr-2 h-4 w-4" />Back to Payments</Link>
-        </Button>
-      </div>
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-semibold">Payment Summary</h1>
-        <PrintButton label="Print Receipt" />
-      </div>
+    <PageContainer
+      title="Payment Details"
+      description={`Transaction ID: ${payment.id.toUpperCase()}`}
+      action={
+        <>
+          <Button variant="outline" asChild className="print:hidden">
+            <Link href="/payments"><ArrowLeft className="mr-2 h-4 w-4" />Back to Payments</Link>
+          </Button>
+          <PrintButton label="Print Receipt" />
+        </>
+      }
+    >
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
           <div className="bg-card rounded-lg border border-border shadow-sm overflow-hidden">

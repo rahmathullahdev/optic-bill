@@ -22,7 +22,7 @@ export function LowStockTable({ items }: { items: LowStockItem[] }) {
         <CardDescription>Products currently below their minimum stock threshold</CardDescription>
       </CardHeader>
       <CardContent>
-        <Table>
+        <Table className="responsive-table">
           <TableHeader>
             <TableRow>
               <TableHead>Product</TableHead>
@@ -42,21 +42,21 @@ export function LowStockTable({ items }: { items: LowStockItem[] }) {
                   onClick={(e) => handleRowClick(e, router, `/products/${item.id}`)}
                   onKeyDown={(e) => handleRowClick(e, router, `/products/${item.id}`)}
                 >
-                  <TableCell>
+                  <TableCell data-label="Product">
                     <div className="flex flex-col">
                       <span className="font-medium truncate max-w-[200px]">{item.name}</span>
                       <span className="text-xs text-muted-foreground">{item.sku}</span>
                     </div>
                   </TableCell>
-                  <TableCell className="text-center font-medium">
+                  <TableCell className="text-center font-medium" data-label="Current Stock">
                     <span className={isOutOfStock ? "text-red-600" : "text-amber-600"}>
                       {item.stock}
                     </span>
                   </TableCell>
-                  <TableCell className="text-center text-muted-foreground">
+                  <TableCell className="text-center text-muted-foreground" data-label="Min Alert">
                     {item.minStockAlert}
                   </TableCell>
-                  <TableCell className="text-right">
+                  <TableCell className="text-right" data-label="Status">
                     {isOutOfStock ? (
                       <Badge variant="destructive">Out of Stock</Badge>
                     ) : (

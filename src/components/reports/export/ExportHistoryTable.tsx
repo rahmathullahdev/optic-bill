@@ -24,8 +24,8 @@ interface ExportHistoryProps {
 export function ExportHistoryTable({ history, onDownload, onDelete }: ExportHistoryProps) {
   if (history.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-12 text-center text-muted-foreground bg-gray-50/50 rounded-md border border-dashed">
-        <RefreshCw className="h-8 w-8 mb-4 text-gray-300" />
+      <div className="flex flex-col items-center justify-center py-12 text-center text-muted-foreground bg-muted/50 rounded-md border border-dashed border-border">
+        <RefreshCw className="h-8 w-8 mb-4 text-muted-foreground/40" />
         <p>No export history found.</p>
         <p className="text-sm">Generated reports will appear here.</p>
       </div>
@@ -33,8 +33,8 @@ export function ExportHistoryTable({ history, onDownload, onDelete }: ExportHist
   }
 
   return (
-    <div className="rounded-md border bg-white">
-      <Table>
+    <div className="rounded-md border border-border bg-card">
+      <Table className="responsive-table">
         <TableHeader>
           <TableRow>
             <TableHead>Report Type</TableHead>
@@ -48,21 +48,21 @@ export function ExportHistoryTable({ history, onDownload, onDelete }: ExportHist
         <TableBody>
           {history.map((record) => (
             <TableRow key={record.id}>
-              <TableCell className="font-medium">{record.type}</TableCell>
-              <TableCell className="text-muted-foreground text-sm">{record.dateRange}</TableCell>
-              <TableCell className="text-muted-foreground text-sm">
+              <TableCell className="font-medium" data-label="Report Type">{record.type}</TableCell>
+              <TableCell className="text-muted-foreground text-sm" data-label="Date Range">{record.dateRange}</TableCell>
+              <TableCell className="text-muted-foreground text-sm" data-label="Requested On">
                 {format(new Date(record.createdAt), "MMM d, yyyy h:mm a")}
               </TableCell>
-              <TableCell>
-                <span className="uppercase text-xs font-semibold bg-gray-100 px-2 py-1 rounded">
+              <TableCell data-label="Format">
+                <span className="uppercase text-xs font-semibold bg-muted px-2 py-1 rounded">
                   {record.format}
                 </span>
                 {record.size && <span className="text-xs text-muted-foreground ml-2">{record.size}</span>}
               </TableCell>
-              <TableCell>
+              <TableCell data-label="Status">
                 <ExportStatusBadge status={record.status} />
               </TableCell>
-              <TableCell className="text-right space-x-2">
+              <TableCell className="text-right space-x-2" data-label="Actions">
                 <Button
                   variant="outline"
                   size="sm"
@@ -75,7 +75,7 @@ export function ExportHistoryTable({ history, onDownload, onDelete }: ExportHist
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="text-red-500 hover:text-red-700 hover:bg-red-50"
+                  className="text-destructive hover:text-destructive hover:bg-destructive/10"
                   onClick={() => onDelete(record.id)}
                   title="Delete Record"
                 >

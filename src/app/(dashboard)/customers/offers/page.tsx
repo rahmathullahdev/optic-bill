@@ -16,6 +16,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Trash2, Plus, Edit2, Loader2, Save, Tag } from "lucide-react";
 import { format } from "date-fns";
+import { PageContainer } from "@/components/layout/PageContainer";
 
 export default function OffersPage() {
   const [offers, setOffers] = useState<Offer[]>([]);
@@ -89,14 +90,10 @@ export default function OffersPage() {
   }
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Offers & Coupons</h1>
-          <p className="text-muted-foreground mt-1 text-sm">
-            Manage store discounts, promotions, and coupon codes applied during checkout.
-          </p>
-        </div>
+    <PageContainer
+      title="Offers & Coupons"
+      description="Manage store discounts, promotions, and coupon codes applied during checkout."
+      action={
         <Button 
           onClick={() => setEditingOffer({ type: 'PERCENTAGE', isActive: true, minOrderValue: 0 })}
           disabled={!!editingOffer}
@@ -104,8 +101,8 @@ export default function OffersPage() {
           <Plus className="h-4 w-4 mr-2" />
           Create Offer
         </Button>
-      </div>
-
+      }
+    >
       {editingOffer && (
         <Card className="border-primary/20 shadow-sm">
           <CardHeader className="pb-3 bg-muted/30">
@@ -271,7 +268,7 @@ export default function OffersPage() {
           </div>
         </CardContent>
       </Card>
-    </div>
+    </PageContainer>
   );
 }
 

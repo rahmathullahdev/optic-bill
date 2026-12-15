@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { TransactionTypeBadge } from "./TransactionTypeBadge";
 import { InventoryFilters } from "./InventoryFilters";
 import { useRouter } from "next/navigation";
-import { handleRowClick } from "@/lib/table-utils";
+import { getColumnLabel, handleRowClick } from "@/lib/table-utils";
 import { DataTablePagination } from "@/components/tables/DataTablePagination";
 
 type InventoryRow = any;
@@ -50,7 +50,7 @@ export function InventoryTable({ data }: InventoryTableProps) {
       <InventoryFilters globalFilter={globalFilter} setGlobalFilter={setGlobalFilter} />
       
       <div className="rounded-md border border-border bg-card">
-        <Table>
+        <Table className="responsive-table">
           <TableHeader className="bg-muted/50">
             {table.getHeaderGroups().map((headerGroup) => (
               <TableRow key={headerGroup.id}>
@@ -74,7 +74,7 @@ export function InventoryTable({ data }: InventoryTableProps) {
                   onKeyDown={(e) => handleRowClick(e, router, `/products/${row.original.productId}`)}
                 >
                   {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id}>
+                    <TableCell key={cell.id} data-label={getColumnLabel(cell.column)}>
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}
                     </TableCell>
                   ))}

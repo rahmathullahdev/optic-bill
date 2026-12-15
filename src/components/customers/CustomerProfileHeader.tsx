@@ -19,14 +19,14 @@ export function CustomerProfileHeader({ customer, children }: CustomerProfileHea
     .slice(0, 2);
 
   return (
-    <div className="flex flex-col md:flex-row md:items-start justify-between gap-6 mb-6 p-6 bg-card rounded-lg border border-border shadow-sm">
-      <div className="flex items-start gap-4">
-        <div className="h-16 w-16 rounded-full bg-primary/10 flex items-center justify-center text-xl font-bold text-primary shrink-0">
+    <div className="flex flex-col md:flex-row md:items-start justify-between gap-4 sm:gap-6 mb-6 p-4 sm:p-6 bg-card rounded-lg border border-border shadow-sm">
+      <div className="flex items-start gap-3 sm:gap-4 min-w-0">
+        <div className="h-14 w-14 sm:h-16 sm:w-16 rounded-full bg-primary/10 flex items-center justify-center text-lg sm:text-xl font-bold text-primary shrink-0">
           {initials}
         </div>
-        <div className="space-y-1">
-          <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-semibold tracking-tight text-foreground">{customer.fullName}</h1>
+        <div className="space-y-1 min-w-0">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+            <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-foreground break-words">{customer.fullName}</h1>
             <Badge variant={customer.isActive ? "default" : "secondary"} className={customer.isActive ? "bg-green-100 text-green-800 hover:bg-green-100" : ""}>
               {customer.isActive ? "Active" : "Inactive"}
             </Badge>
@@ -53,7 +53,7 @@ export function CustomerProfileHeader({ customer, children }: CustomerProfileHea
           </div>
         </div>
       </div>
-      <div className="flex items-center gap-3 shrink-0 flex-wrap justify-end">
+      <div className="flex items-center gap-2 sm:gap-3 shrink-0 flex-wrap justify-start md:justify-end">
         {children}
         <Button variant="outline" asChild>
           <Link href={`/prescriptions/new?customerId=${customer.id}`}>

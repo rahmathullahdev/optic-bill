@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { format } from "date-fns";
 import Link from "next/link";
 import { StockPagination } from "@/components/inventory/StockPagination";
+import { PageContainer } from "@/components/layout/PageContainer";
 
 interface Referrer {
   id: string;
@@ -56,16 +57,10 @@ export default function ReferralsPage() {
   const paginatedReferrers = referrers.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Referral Network</h1>
-          <p className="text-muted-foreground mt-1 text-sm">
-            Top customers who refer new business to your store.
-          </p>
-        </div>
-      </div>
-
+    <PageContainer
+      title="Referral Network"
+      description="Top customers who refer new business to your store."
+    >
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {/* Leaderboard Card */}
         <Card className="md:col-span-2">
@@ -189,6 +184,6 @@ export default function ReferralsPage() {
           </Card>
         </div>
       </div>
-    </div>
+    </PageContainer>
   );
 }

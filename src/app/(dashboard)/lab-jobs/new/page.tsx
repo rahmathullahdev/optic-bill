@@ -7,6 +7,13 @@ import { SectionCard } from "@/components/dashboard/SectionCard";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { fetchClient } from "@/lib/api-client";
 import { toast } from "sonner";
 import { ArrowLeft, Loader2, Search, FlaskConical, Eye } from "lucide-react";
@@ -129,16 +136,18 @@ export default function CreateLabJobPage() {
   };
 
   return (
-    <PageContainer title="Lab Jobs" description="Create a new lab tracking job.">
-      <div className="flex items-center space-x-4 mb-6">
-        <Button variant="ghost" size="icon" asChild>
-          <Link href="/lab-jobs"><ArrowLeft className="h-4 w-4" /></Link>
+    <PageContainer
+      title="Create Lab Job"
+      description="Create a new lab tracking job."
+      action={
+        <Button variant="outline" asChild>
+          <Link href="/lab-jobs">
+            <ArrowLeft className="mr-2 h-4 w-4" />
+            Back to Lab Jobs
+          </Link>
         </Button>
-        <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-          <FlaskConical className="h-6 w-6 text-primary" />
-          Create Lab Job
-        </h1>
-      </div>
+      }
+    >
 
       <div className="max-w-2xl space-y-6">
         {/* Step 1 */}
@@ -242,15 +251,22 @@ export default function CreateLabJobPage() {
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="vendorId">Vendor / Lab</Label>
-                <select
-                  id="vendorId"
-                  value={vendorId}
-                  onChange={(e) => setVendorId(e.target.value)}
-                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                <Select
+                  value={vendorId || "__none__"}
+                  onValueChange={(val) => setVendorId(!val || val === "__none__" ? "" : val)}
                 >
-                  <option value="">— In-house —</option>
-                  {vendors.map((v: any) => <option key={v.id} value={String(v.id)}>{v.name}</option>)}
-                </select>
+                  <SelectTrigger id="vendorId" className="w-full h-10">
+                    <SelectValue placeholder="In-house" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">— In-house —</SelectItem>
+                    {vendors.map((v: any) => (
+                      <SelectItem key={v.id} value={String(v.id)}>
+                        {v.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="expectedDate">Expected Date</Label>

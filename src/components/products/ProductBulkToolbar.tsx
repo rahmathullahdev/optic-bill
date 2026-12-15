@@ -35,8 +35,8 @@ export function ProductBulkToolbar({
   if (selectedCount === 0) return null;
 
   return (
-    <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 animate-in slide-in-from-bottom-5 fade-in duration-300">
-      <div className="flex items-center gap-4 rounded-full border border-border bg-background/95 backdrop-blur shadow-lg px-4 py-2.5">
+    <div className="fixed inset-x-3 bottom-4 sm:inset-x-auto sm:bottom-6 sm:left-1/2 sm:-translate-x-1/2 z-50 animate-in slide-in-from-bottom-5 fade-in duration-300">
+      <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-4 rounded-2xl sm:rounded-full border border-border bg-background/95 backdrop-blur shadow-lg px-3 sm:px-4 py-2 sm:py-2.5">
         <div className="flex items-center gap-2">
           <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-xs font-medium text-primary-foreground">
             {selectedCount}
@@ -44,7 +44,7 @@ export function ProductBulkToolbar({
           <span className="text-sm font-medium text-muted-foreground">selected</span>
         </div>
         
-        <div className="h-4 w-[1px] bg-border" />
+        <div className="hidden sm:block h-4 w-[1px] bg-border" />
         
         <div className="flex items-center gap-2">
           <Button variant="ghost" size="sm" onClick={onClearSelection} className="h-8 px-3">

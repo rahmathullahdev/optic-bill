@@ -18,7 +18,7 @@ export function TopCustomersReport({ customers }: { customers: TopCustomerReport
         <CardDescription>Highest revenue generating customers</CardDescription>
       </CardHeader>
       <CardContent>
-        <Table>
+        <Table className="responsive-table">
           <TableHeader>
             <TableRow>
               <TableHead>Customer</TableHead>
@@ -29,7 +29,7 @@ export function TopCustomersReport({ customers }: { customers: TopCustomerReport
           <TableBody>
             {customers.map((customer) => (
               <TableRow key={customer.id}>
-                <TableCell>
+                <TableCell data-label="Customer">
                   <div className="flex items-center gap-3">
                     <Avatar className="h-8 w-8">
                       <AvatarFallback className="bg-primary/10 text-primary text-xs">
@@ -39,8 +39,8 @@ export function TopCustomersReport({ customers }: { customers: TopCustomerReport
                     <span className="font-medium truncate max-w-[120px]">{customer.name}</span>
                   </div>
                 </TableCell>
-                <TableCell className="text-center">{customer.orderCount}</TableCell>
-                <TableCell className="text-right font-semibold text-emerald-600">
+                <TableCell className="text-center" data-label="Orders">{customer.orderCount}</TableCell>
+                <TableCell className="text-right font-semibold text-emerald-600" data-label="Revenue">
                   {formatCurrency(customer.revenue)}
                 </TableCell>
               </TableRow>

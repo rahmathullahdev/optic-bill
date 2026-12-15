@@ -61,16 +61,11 @@ export default function PurchasesHistoryPage() {
   };
 
   return (
-    <PageContainer title="Purchase History" description="Manage all incoming stock, challans, and invoices.">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-            <ShoppingBag className="h-6 w-6 text-primary" />
-            Purchase Bills
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1">{purchases.length} record(s)</p>
-        </div>
-        <div className="flex items-center gap-3">
+    <PageContainer
+      title="Purchase Bills"
+      description={`Manage incoming stock, challans, and invoices (${purchases.length} record${purchases.length === 1 ? "" : "s"}).`}
+      action={
+        <>
           <Button variant="outline" onClick={handleExport}>
             <Download className="mr-2 h-4 w-4" />
             Export
@@ -81,8 +76,9 @@ export default function PurchasesHistoryPage() {
               New Purchase
             </Link>
           </Button>
-        </div>
-      </div>
+        </>
+      }
+    >
 
       {isLoading ? (
         <div className="text-muted-foreground text-sm py-8 text-center">Loading purchases…</div>
@@ -97,7 +93,7 @@ export default function PurchasesHistoryPage() {
           icon={Plus}
         />
       ) : (
-        <div className="rounded-xl border border-border overflow-hidden shadow-sm">
+        <div className="rounded-xl border border-border overflow-x-auto shadow-sm">
           <table className="min-w-full divide-y divide-border">
             <thead className="bg-muted/50">
               <tr>

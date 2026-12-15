@@ -50,7 +50,7 @@ import {
 import { CustomerUrlState } from "@/hooks/useCustomerUrlState";
 import { useAuth } from "@/lib/auth-context";
 import { useRouter } from "next/navigation";
-import { handleRowClick } from "@/lib/table-utils";
+import { getColumnLabel, handleRowClick } from "@/lib/table-utils";
 
 interface CustomerTableProps {
   data: ApiCustomer[];
@@ -307,7 +307,7 @@ export function CustomerTable({
       </div>
 
       <div className="border border-border rounded-lg bg-card overflow-hidden shadow-sm">
-        <Table>
+        <Table className="responsive-table">
           <TableHeader className="bg-muted/50">
             {table.getHeaderGroups().map((headerGroup) => (
               <TableRow key={headerGroup.id}>
@@ -348,7 +348,7 @@ export function CustomerTable({
                   onKeyDown={(e) => handleRowClick(e, router, `/customers/${row.original.id}`)}
                 >
                   {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id} className="py-2">
+                    <TableCell key={cell.id} className="py-2" data-label={getColumnLabel(cell.column)}>
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}
                     </TableCell>
                   ))}

@@ -94,7 +94,7 @@ export function OrderTable({
 
   return (
     <div className="rounded-md border bg-card overflow-hidden">
-      <Table>
+      <Table className="responsive-table">
         <TableHeader>
           <TableRow className="bg-muted/50 hover:bg-muted/50">
             {showSelection && (
@@ -108,12 +108,12 @@ export function OrderTable({
             )}
             <SortableHeader column="date" label="Invoice / Date" onSort={onSort} />
             <SortableHeader column="customer" label="Customer" onSort={onSort} />
-            <TableHead className="text-center">Items</TableHead>
+            <TableHead className="text-center whitespace-nowrap">Items</TableHead>
             <SortableHeader column="amount" label="Total Amount" align="right" onSort={onSort} />
-            <TableHead>Payment</TableHead>
-            <TableHead>Delivery</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead className="text-right">Actions</TableHead>
+            <TableHead className="whitespace-nowrap">Payment</TableHead>
+            <TableHead className="whitespace-nowrap">Delivery</TableHead>
+            <TableHead className="whitespace-nowrap">Status</TableHead>
+            <TableHead className="text-right whitespace-nowrap">Actions</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -128,7 +128,7 @@ export function OrderTable({
                 onKeyDown={(e) => handleRowClick(e, router, `/orders/${order.id}`)}
               >
                 {showSelection && (
-                  <TableCell>
+                  <TableCell data-label="Select">
                     <Checkbox 
                       checked={isSelected}
                       onCheckedChange={() => onSelectToggle?.(order.id)}
@@ -136,7 +136,7 @@ export function OrderTable({
                     />
                   </TableCell>
                 )}
-                <TableCell>
+                <TableCell className="whitespace-nowrap" data-label="Invoice">
                   <div className="flex flex-col">
                     <span className="font-medium text-foreground">{order.invoiceNumber}</span>
                     <span className="text-xs text-muted-foreground">
@@ -146,32 +146,32 @@ export function OrderTable({
                     </span>
                   </div>
                 </TableCell>
-                <TableCell>
+                <TableCell data-label="Customer">
                   <div className="flex flex-col">
                     <span className="font-medium">{order.customerName || "Walk-in Customer"}</span>
                     {order.dueDate && (
-                      <span className="text-xs text-muted-foreground">
+                      <span className="text-xs text-muted-foreground whitespace-nowrap">
                         Due: {new Date(order.dueDate).toLocaleDateString()}
                       </span>
                     )}
                   </div>
                 </TableCell>
-                <TableCell className="text-center">
+                <TableCell className="text-center" data-label="Items">
                   <span className="text-sm font-medium">{order.itemCount || 0}</span>
                 </TableCell>
-                <TableCell className="text-right font-medium">
+                <TableCell className="text-right font-medium whitespace-nowrap" data-label="Total">
                   {formatCurrency(order.grandTotal)}
                 </TableCell>
-                <TableCell>
+                <TableCell data-label="Payment">
                   <PaymentStatusBadge status={order.paymentStatus} />
                 </TableCell>
-                <TableCell>
+                <TableCell data-label="Delivery">
                   <DeliveryStatusBadge status={order.deliveryStatus} />
                 </TableCell>
-                <TableCell>
+                <TableCell data-label="Status">
                   <OrderStatusBadge status={order.status || "COMPLETED"} />
                 </TableCell>
-                <TableCell className="text-right">
+                <TableCell className="text-right" data-label="Actions">
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button variant="ghost" className="h-8 w-8 p-0">
