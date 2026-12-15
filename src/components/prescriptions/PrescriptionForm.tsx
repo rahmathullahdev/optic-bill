@@ -20,6 +20,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useFetch } from "@/hooks/useApi";
 
 const eyeMeasurementSchema = z.object({
   sph: z.string().optional().nullable(),
@@ -90,6 +91,10 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
   const [customerSearch, setCustomerSearch] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [activeTestTab, setActiveTestTab] = useState<string>("SPECTACLE");
+
+  // Doctors = active optometrist users + every doctor name already used on a prescription
+  const { data: doctorsRes, isLoading: doctorsLoading } = useFetch<{ success: boolean; data: { id: string; name: string; source: "staff" | "history" }[] }>("/doctors");
+  const doctors = doctorsRes?.data || [];
 
   const form = useForm<PrescriptionValues>({
     resolver: zodResolver(prescriptionSchema),
@@ -389,10 +394,25 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
         <div className="space-y-2">
           <Label>Doctor / Optometrist Name</Label>
           <div className="flex gap-2">
-            <Select onValueChange={(v: string | null) => { if (v) form.setValue("doctorName", v === "dr_smith" ? "Dr. Smith" : v); }}>
-              <SelectTrigger><SelectValue placeholder="Select Doctor" /></SelectTrigger>
+            <Select
+              value={doctors.some((d) => d.name === form.watch("doctorName")) ? form.watch("doctorName") : ""}
+              onValueChange={(v: string | null) => { if (v) form.setValue("doctorName", v, { shouldDirty: true }); }}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder={doctorsLoading ? "Loading doctors…" : doctors.length ? "Select Doctor" : "No doctors yet"} />
+              </SelectTrigger>
               <SelectContent>
-                <SelectItem value="dr_smith">Dr. Smith</SelectItem>
+                {!doctorsLoading && doctors.length === 0 && (
+                  <div className="px-3 py-2 text-sm text-muted-foreground">
+                    No doctors found. Add optometrist users under Users, or type the doctor&apos;s name.
+                  </div>
+                )}
+                {doctors.map((d) => (
+                  <SelectItem key={d.id} value={d.name}>
+                    {d.name}
+                    {d.source === "staff" && <span className="ml-2 text-xs text-muted-foreground">(staff)</span>}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
             <Input placeholder="Or type name..." {...form.register("doctorName")} />
