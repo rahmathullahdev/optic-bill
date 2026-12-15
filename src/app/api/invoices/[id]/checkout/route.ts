@@ -3,9 +3,20 @@ import { z } from 'zod';
 import { SanityStore, nextDocumentNumber } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { computeInvoiceTotals, deriveInvoiceStatus } from '@/lib/billing';
+import { findOrCreateCustomer } from '@/lib/customers/duplicates';
 
 const checkoutSchema = z.object({
   customerId: z.union([z.string(), z.number()]).transform(v => String(v)).nullish(),
+  // Walk-in flow: details typed on the POS screen instead of an id. The
+  // customer that owns the mobile number is reused, or a new one is created.
+  customer: z.object({
+    fullName: z.string().min(2),
+    phone: z.string().min(6),
+    email: z.string().nullish(),
+    gender: z.string().nullish(),
+    dateOfBirth: z.string().nullish(),
+    age: z.union([z.string(), z.number()]).nullish(),
+  }).nullish(),
   idempotencyKey: z.string().min(4).optional(),
   discountPercent: z.coerce.number().min(0).max(100).optional(),
   discountAmount: z.coerce.number().min(0).optional(),
@@ -200,6 +211,29 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
     const balanceAmount = Math.max(0, totals.grandTotal - paidAmount);
     const status = deriveInvoiceStatus(totals.grandTotal, paidAmount);
+
+    // Resolve the customer before stock is touched, so a bad customer payload
+    // cannot leave a deduction behind.
+    let customer: any = null;
+    if (body.customerId) {
+      customer = await SanityStore.fetchOne('customer', body.customerId);
+    } else if (body.customer) {
+      const resolved = await findOrCreateCustomer(
+        {
+          fullName: body.customer.fullName,
+          phone: body.customer.phone,
+          email: body.customer.email || undefined,
+          gender: body.customer.gender || undefined,
+          dateOfBirth: body.customer.dateOfBirth || undefined,
+          age: body.customer.age ?? undefined,
+        },
+        authGuard.id
+      );
+      customer = resolved.customer;
+    }
+    const customerName = customer?.name || customer?.fullName || 'Walk-in Customer';
+    const customerPhone = customer?.phone || '';
+
     const invoiceNumber = await nextDocumentNumber('invoice', 'INV', 1000);
 
     // Deduct stock with compensation on failure. For custom/lab items (trackInventory=false)
@@ -239,18 +273,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         await SanityStore.update('product', d.id, { stockQuantity: d.prev, stock: d.prev }).catch(() => null);
       }
       return NextResponse.json({ success: false, message: stockErr.message || 'Stock update failed' }, { status: stockErr.status || 409 });
-    }
-
-    let customerName = 'Walk-in Customer';
-    let customerPhone = '';
-    let customer: any = null;
-
-    if (body.customerId) {
-      customer = await SanityStore.fetchOne('customer', body.customerId);
-      if (customer) {
-        customerName = customer.name || customer.fullName || customerName;
-        customerPhone = customer.phone || '';
-      }
     }
 
     let newInvoice: any;
@@ -322,11 +344,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
     return NextResponse.json({
       success: true,
-      data: { invoiceId: newInvoice.id, invoice: newInvoice },
+      data: { invoiceId: newInvoice.id, invoice: newInvoice, customerId: customer?.id },
     });
   } catch (error: any) {
     console.error('Checkout error:', error);
-    return NextResponse.json({ success: false, message: 'Checkout failed' }, { status: 500 });
+    const message = /customer name and a valid mobile/i.test(String(error?.message)) ? error.message : 'Checkout failed';
+    return NextResponse.json({ success: false, message }, { status: message === 'Checkout failed' ? 500 : 400 });
   }
 }
 

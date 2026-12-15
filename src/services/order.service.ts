@@ -4,6 +4,8 @@ import { ApiInvoice, PaymentMethod } from "@/types/order";
 export interface CheckoutPayload {
   invoiceId?: string;
   customerId?: number | string;
+  /** Walk-in details typed at the POS; the API reuses the customer with this mobile number or creates one. */
+  customer?: { fullName: string; phone: string; email?: string; gender?: string; dateOfBirth?: string; age?: string | number };
   items: { productId: number | string; quantity: number; discountPercent?: number }[];
   offerId?: number | string;
   locationId?: number | string;
@@ -35,8 +37,8 @@ export class OrderService {
     }
   }
 
-  static async createOrder(id: string, payload: CheckoutPayload): Promise<{ invoiceId: string; idempotent?: boolean }> {
-    const response = await fetchClient<{ success: boolean; data: { invoiceId: string; idempotent?: boolean }; }>(`/invoices/${id}/checkout`, { method: "POST", data: payload });
+  static async createOrder(id: string, payload: CheckoutPayload): Promise<{ invoiceId: string; customerId?: string; idempotent?: boolean }> {
+    const response = await fetchClient<{ success: boolean; data: { invoiceId: string; customerId?: string; idempotent?: boolean }; }>(`/invoices/${id}/checkout`, { method: "POST", data: payload });
     return response.data;
   }
 

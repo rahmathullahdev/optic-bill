@@ -15,7 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { CustomerSelector } from "@/components/orders/CustomerSelector";
+import { WalkInCustomerFields, WalkInCustomerValue, EMPTY_WALK_IN, hasWalkInDetails, toInlineCustomerPayload, phoneKey } from "@/components/customers/WalkInCustomerFields";
 import { ProductOrderSelector } from "@/components/orders/ProductOrderSelector";
 import { InvoiceLineItems, InvoiceLineItem } from "@/components/orders/InvoiceLineItems";
 import { PaymentSection } from "@/components/orders/PaymentSection";
@@ -47,8 +47,11 @@ export default function CreateOrderPage() {
   const [settings, setSettings] = useState<ApiSettings | null>(null);
 
   // Form State
-  const [customerId, setCustomerId] = useState<string | undefined>(undefined);
+  // Customer typed directly on the screen (existing one linked by mobile number, or a new one
+  // created at checkout). Empty = walk-in guest.
+  const [walkIn, setWalkIn] = useState<WalkInCustomerValue>(EMPTY_WALK_IN);
   const [customer, setCustomer] = useState<ApiCustomer | null>(null);
+  const customerId = walkIn.customerId || undefined;
   const [lineItems, setLineItems] = useState<InvoiceLineItem[]>([]);
   const [deliveryDate, setDeliveryDate] = useState<string>("");
   const [salespersonId, setSalespersonId] = useState<string | undefined>(undefined);
@@ -81,7 +84,8 @@ export default function CreateOrderPage() {
         const saved = localStorage.getItem("order_cart_draft");
         if (saved) {
           const parsed = JSON.parse(saved);
-          if (parsed.customerId !== undefined) setCustomerId(parsed.customerId);
+          if (parsed.walkIn) setWalkIn({ ...EMPTY_WALK_IN, ...parsed.walkIn });
+          else if (parsed.customerId) setWalkIn({ ...EMPTY_WALK_IN, customerId: String(parsed.customerId) });
           if (parsed.customer) setCustomer(parsed.customer);
           if (parsed.lineItems) setLineItems(parsed.lineItems);
           if (parsed.paymentMethod) setPaymentMethod(parsed.paymentMethod);
@@ -95,7 +99,7 @@ export default function CreateOrderPage() {
         if (queryCustomerId) {
           const id = queryCustomerId;
           if (id) {
-            setCustomerId(id);
+            setWalkIn({ ...EMPTY_WALK_IN, customerId: id });
             CustomerService.getCustomerById(id).then(c => {
               if (c) setCustomer(c);
             }).catch(console.error);
@@ -125,13 +129,14 @@ export default function CreateOrderPage() {
     if (!isLoaded) return;
     
     // Clear draft if cart is completely empty
-    if (lineItems.length === 0 && !customerId && amountPaid === 0) {
+    if (lineItems.length === 0 && !customerId && !walkIn.phone && !walkIn.fullName && amountPaid === 0) {
       localStorage.removeItem("order_cart_draft");
       return;
     }
     
     localStorage.setItem("order_cart_draft", JSON.stringify({
       customerId,
+      walkIn,
       customer,
       lineItems,
       paymentMethod,
@@ -141,7 +146,7 @@ export default function CreateOrderPage() {
 
     // Generate a new idempotency key whenever the cart logic actually changes
     sessionIdRef.current = `SESS-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
-  }, [isLoaded, customerId, customer, lineItems, paymentMethod, amountPaid, referenceNumber]);
+  }, [isLoaded, customerId, walkIn, customer, lineItems, paymentMethod, amountPaid, referenceNumber]);
 
   const totals = useMemo(() => {
     let sub = 0;
@@ -316,12 +321,20 @@ export default function CreateOrderPage() {
       return;
     }
 
+    // Either a linked customer, full walk-in details, or nothing (guest). Half-typed details are a mistake.
+    const typedSomething = phoneKey(walkIn.phone).length > 0 || walkIn.fullName.trim().length > 0;
+    if (!customerId && typedSomething && !hasWalkInDetails(walkIn)) {
+      toast.error("Enter the customer's name and a valid mobile number, or leave both blank for a walk-in guest.");
+      return;
+    }
+
     if (isSubmitting) return; // Prevent duplicate submissions
 
     setIsSubmitting(true);
     try {
       const payload = {
         customerId,
+        customer: !customerId && hasWalkInDetails(walkIn) ? toInlineCustomerPayload(walkIn) : undefined,
         items: lineItems.map(i => ({ productId: i.product.id, quantity: i.quantity, discountPercent: i.discountPercent || 0 })),
         offerId: selectedOfferId,
         deliveryDate: deliveryDate || undefined,
@@ -342,7 +355,7 @@ export default function CreateOrderPage() {
       toast.success("Order created successfully!");
       // Reset state immediately so useEffect doesn't re-save the draft
       setLineItems([]);
-      setCustomerId(undefined);
+      setWalkIn(EMPTY_WALK_IN);
       setCustomer(null);
       setAmountPaid(0);
       setReferenceNumber("");
@@ -411,9 +424,10 @@ export default function CreateOrderPage() {
           break;
         case "F4":
           e.preventDefault();
-          const customerBtn = document.getElementById("pos-customer-search-btn");
-          if (customerBtn) {
-            customerBtn.click();
+          const phoneInput = document.getElementById("pos-customer-phone");
+          if (phoneInput instanceof HTMLInputElement) {
+            phoneInput.focus();
+            phoneInput.select();
           }
           break;
         case "F8":
@@ -440,7 +454,7 @@ export default function CreateOrderPage() {
             if (confirm("Clear current cart?")) {
               setLineItems([]);
               setAmountPaid(0);
-              setCustomerId(undefined);
+              setWalkIn(EMPTY_WALK_IN);
               setCustomer(null);
               toast.info("Cart cleared");
             }
@@ -527,17 +541,18 @@ export default function CreateOrderPage() {
           <Card>
             <CardHeader className="pb-4">
               <CardTitle className="text-lg">Customer Information</CardTitle>
-              <CardDescription>Select a registered customer or leave blank for a walk-in guest.</CardDescription>
+              <CardDescription>Type the mobile number: a known customer fills in automatically, a new one is saved at checkout. Leave blank for a walk-in guest. [F4]</CardDescription>
             </CardHeader>
             <CardContent>
-              <CustomerSelector 
-                value={customerId} 
-                customer={customer}
-                onChange={(id, c) => {
-                  setCustomerId(id);
-                  setCustomer(c);
-                }} 
+              <WalkInCustomerFields
+                value={walkIn}
+                onChange={(next, linked) => {
+                  setWalkIn(next);
+                  setCustomer(linked);
+                }}
+                required={false}
                 disabled={isSubmitting}
+                idPrefix="pos-customer"
               />
             </CardContent>
           </Card>
@@ -722,10 +737,12 @@ export default function CreateOrderPage() {
               <CardContent className="p-0">
                 <div className="p-6 pb-2">
                   <div className="text-sm font-medium mb-1 text-muted-foreground uppercase tracking-wider">Bill To</div>
-                  <div className="font-semibold text-lg">{customer ? customer.fullName : "Walk-in Customer"}</div>
-                  {customer && (
+                  <div className="font-semibold text-lg">
+                    {customer ? customer.fullName : hasWalkInDetails(walkIn) ? walkIn.fullName.trim() : "Walk-in Customer"}
+                  </div>
+                  {(customer || hasWalkInDetails(walkIn)) && (
                     <div className="text-sm text-muted-foreground mt-1">
-                      {customer.phone || customer.email}
+                      {customer ? customer.phone || customer.email : `${walkIn.phone.trim()} · new customer`}
                     </div>
                   )}
                 </div>

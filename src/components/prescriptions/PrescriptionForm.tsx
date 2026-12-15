@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect } from "react";
 import { useForm, useFieldArray } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -9,11 +9,9 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
-import { CheckCircle, UserCheck, UserPlus } from "lucide-react";
+import { CheckCircle } from "lucide-react";
 import { Prescription } from "@/types/prescription";
-import { CustomerService } from "@/services/customer.service";
 import { PrescriptionService } from "@/services/prescription.service";
-import { ApiCustomer } from "@/types/customer";
 import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -21,24 +19,8 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useFetch } from "@/hooks/useApi";
+import { WalkInCustomerFields, WalkInCustomerValue, GENDERS, asGender, phoneKey, ageFromDob } from "@/components/customers/WalkInCustomerFields";
 
-/** Last 10 digits of a mobile number: "+91 98765 43210" and "9876543210" compare equal. */
-const phoneKey = (value: unknown) => {
-  const digits = String(value ?? "").replace(/\D/g, "");
-  return digits.length > 10 ? digits.slice(-10) : digits;
-};
-
-const ageFromDob = (dob?: string | null) => {
-  if (!dob) return "";
-  const birth = new Date(dob);
-  if (Number.isNaN(birth.getTime())) return "";
-  const years = Math.floor((Date.now() - birth.getTime()) / (365.25 * 24 * 60 * 60 * 1000));
-  return years >= 0 ? String(years) : "";
-};
-
-const GENDERS = ["Male", "Female", "Other"] as const;
-type Gender = (typeof GENDERS)[number];
-const asGender = (v: unknown): Gender | undefined => (GENDERS.includes(v as Gender) ? (v as Gender) : undefined);
 
 const eyeMeasurementSchema = z.object({
   sph: z.string().optional().nullable(),
@@ -121,10 +103,6 @@ const TEST_TYPES = [
 
 export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
   const router = useRouter();
-  const [customers, setCustomers] = useState<ApiCustomer[]>([]);
-  const [customersLoaded, setCustomersLoaded] = useState(false);
-  const [linked, setLinked] = useState<ApiCustomer | null>(null);
-  const [lookup, setLookup] = useState<"phone" | "name" | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [activeTestTab, setActiveTestTab] = useState<string>("SPECTACLE");
   const [prescriptionDateTime, setPrescriptionDateTime] = useState(() =>
@@ -167,133 +145,34 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
     },
   });
 
-  /** Use an existing customer; `fill` copies their details into the form. */
-  const linkCustomer = useCallback((cust: ApiCustomer, fill = true) => {
-    form.setValue("customerId", String(cust.id));
-    if (fill) {
-      form.setValue("customerName", cust.fullName || "", { shouldValidate: true });
-      form.setValue("customerPhone", cust.phone || "", { shouldValidate: true });
-      const gender = asGender(cust.gender);
-      if (gender) form.setValue("customerGender", gender);
-      if (cust.dateOfBirth) {
-        const dob = String(cust.dateOfBirth).split("T")[0];
-        form.setValue("customerDob", dob);
-        form.setValue("customerAge", ageFromDob(dob));
-      } else if (typeof (cust as any).ageYears === "number") {
-        // Age recorded at a visit without a date of birth: add the years since.
-        const recorded = new Date((cust as any).ageRecordedAt || cust.createdAt || Date.now());
-        const elapsed = Math.max(0, Math.floor((Date.now() - recorded.getTime()) / (365.25 * 24 * 60 * 60 * 1000)));
-        form.setValue("customerAge", String((cust as any).ageYears + elapsed));
-      }
-      if (cust.email) form.setValue("customerEmail", cust.email);
-    }
-    setLinked(cust);
-    setLookup(null);
+  /** Bridge between react-hook-form and the shared customer block. */
+  const walkIn: WalkInCustomerValue = {
+    customerId: form.watch("customerId") || "",
+    fullName: form.watch("customerName") || "",
+    phone: form.watch("customerPhone") || "",
+    gender: form.watch("customerGender"),
+    age: form.watch("customerAge") || "",
+    dob: form.watch("customerDob") || "",
+    email: form.watch("customerEmail") || "",
+  };
+  const onWalkInChange = (next: WalkInCustomerValue) => {
+    const validate = { shouldValidate: form.formState.isSubmitted };
+    form.setValue("customerId", next.customerId);
+    form.setValue("customerName", next.fullName, validate);
+    form.setValue("customerPhone", next.phone, validate);
+    form.setValue("customerGender", next.gender);
+    form.setValue("customerAge", next.age);
+    form.setValue("customerDob", next.dob);
+    form.setValue("customerEmail", next.email, validate);
+  };
+
+  // "Create prescription" from a customer profile passes ?customerId=
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("customerId");
+    if (id && !form.getValues("customerId")) form.setValue("customerId", id);
   }, [form]);
 
-  /**
-   * Drop the link to an existing customer. Details that were filled in from
-   * that customer are cleared too, so they are not saved onto whoever is
-   * typed next; anything the operator changed by hand is kept.
-   */
-  const unlinkCustomer = useCallback(() => {
-    const prev = linked;
-    form.setValue("customerId", "");
-    if (prev) {
-      if (form.getValues("customerName") === (prev.fullName || "")) form.setValue("customerName", "");
-      if (form.getValues("customerEmail") === (prev.email || "")) form.setValue("customerEmail", "");
-      if (form.getValues("customerGender") === asGender(prev.gender)) form.setValue("customerGender", undefined);
-      const prevDob = prev.dateOfBirth ? String(prev.dateOfBirth).split("T")[0] : "";
-      if (prevDob && form.getValues("customerDob") === prevDob) {
-        form.setValue("customerDob", "");
-        form.setValue("customerAge", "");
-      } else if (!prevDob && typeof (prev as any).ageYears === "number" && form.getValues("customerAge")) {
-        form.setValue("customerAge", "");
-      }
-    }
-    setLinked(null);
-  }, [form, linked]);
-
-  useEffect(() => {
-    async function loadCustomers() {
-      try {
-        const data = await CustomerService.getCustomers();
-        setCustomers(data);
-        const queryCustomerId = new URLSearchParams(window.location.search).get("customerId");
-        const targetId = queryCustomerId || (initialData?.customerId ? String(initialData.customerId) : "");
-        if (targetId) {
-          const matched = data.find((c) => String(c.id) === String(targetId));
-          // When editing, keep what was saved on the prescription; only fill for a fresh form.
-          if (matched) linkCustomer(matched, !initialData);
-        }
-      } catch {
-        toast.error("Failed to load customers");
-      } finally {
-        setCustomersLoaded(true);
-      }
-    }
-    loadCustomers();
-  }, [linkCustomer, initialData]);
-
-  const customerPhone = form.watch("customerPhone");
-  const customerName = form.watch("customerName");
   const forSomeoneElse = form.watch("forSomeoneElse");
-
-  const handlePhoneChange = (value: string) => {
-    form.setValue("customerPhone", value, { shouldValidate: form.formState.isSubmitted });
-    if (linked && phoneKey(value) !== phoneKey(linked.phone)) unlinkCustomer();
-    const key = phoneKey(value);
-    if (!linked && key.length >= 10) {
-      const exact = customers.find((c) => phoneKey(c.phone) === key);
-      if (exact) {
-        linkCustomer(exact);
-        toast.success(`Existing customer: ${exact.fullName}`);
-        return;
-      }
-    }
-    setLookup("phone");
-  };
-
-  const handleNameChange = (value: string) => {
-    form.setValue("customerName", value, { shouldValidate: form.formState.isSubmitted });
-    setLookup("name");
-  };
-
-  // Matches shown under the field being typed in, like the reference ERP's lookup.
-  const suggestions = useMemo(() => {
-    if (!lookup || linked) return [];
-    if (lookup === "phone") {
-      const q = phoneKey(customerPhone);
-      if (q.length < 3) return [];
-      return customers.filter((c) => phoneKey(c.phone).includes(q)).slice(0, 6);
-    }
-    const q = (customerName || "").trim().toLowerCase();
-    if (q.length < 2) return [];
-    return customers.filter((c) => (c.fullName || "").toLowerCase().includes(q)).slice(0, 6);
-  }, [lookup, linked, customerPhone, customerName, customers]);
-
-  const closeLookupSoon = () => setTimeout(() => setLookup(null), 150);
-
-  const renderSuggestions = (kind: "phone" | "name") =>
-    lookup === kind && suggestions.length > 0 ? (
-      <ul className="absolute z-20 mt-1 w-full max-h-56 overflow-auto rounded-md border bg-popover text-popover-foreground shadow-md">
-        {suggestions.map((c) => (
-          <li key={c.id}>
-            <button
-              type="button"
-              className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-accent"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => { linkCustomer(c); toast.success(`Existing customer: ${c.fullName}`); }}
-            >
-              <span className="font-medium truncate">{c.fullName}</span>
-              <span className="text-muted-foreground font-mono text-xs shrink-0">{c.phone}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    ) : null;
-
-  const isNewCustomer = !linked && phoneKey(customerPhone).length >= 6 && (customerName || "").trim().length >= 2;
 
   const { fields: testFields } = useFieldArray({
     control: form.control,
@@ -397,114 +276,17 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
           <CardTitle className="text-lg">Customer</CardTitle>
         </CardHeader>
         <CardContent className="pt-6 space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="space-y-2 relative">
-              <Label htmlFor="customerPhone">Mobile No <span className="text-destructive">*</span></Label>
-              <Input
-                id="customerPhone"
-                inputMode="tel"
-                autoComplete="off"
-                placeholder="10-digit mobile number"
-                value={customerPhone || ""}
-                onChange={(e) => handlePhoneChange(e.target.value)}
-                onFocus={() => setLookup("phone")}
-                onBlur={closeLookupSoon}
-                className={errors.customerPhone ? "border-destructive" : ""}
-              />
-              {renderSuggestions("phone")}
-              {errors.customerPhone && <p className="text-xs text-destructive">{errors.customerPhone.message}</p>}
-            </div>
-            <div className="space-y-2 relative">
-              <Label htmlFor="customerName">Full Name <span className="text-destructive">*</span></Label>
-              <Input
-                id="customerName"
-                autoComplete="off"
-                placeholder="Customer name"
-                value={customerName || ""}
-                onChange={(e) => handleNameChange(e.target.value)}
-                onFocus={() => setLookup("name")}
-                onBlur={closeLookupSoon}
-                className={errors.customerName ? "border-destructive" : ""}
-              />
-              {renderSuggestions("name")}
-              {errors.customerName && <p className="text-xs text-destructive">{errors.customerName.message}</p>}
-            </div>
-            <div className="space-y-2">
-              <Label className="invisible md:visible">Status</Label>
-              {linked ? (
-                <div className="flex items-start justify-between gap-2 rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm dark:border-green-900 dark:bg-green-950/40">
-                  <div className="flex items-start gap-2 min-w-0">
-                    <UserCheck className="h-4 w-4 mt-0.5 text-green-600 shrink-0" />
-                    <div className="min-w-0">
-                      <div className="font-medium truncate">Existing customer</div>
-                      <div className="text-xs text-muted-foreground truncate">
-                        {linked.fullName}{(linked as any).customerCode ? ` · ${(linked as any).customerCode}` : ""}
-                      </div>
-                    </div>
-                  </div>
-                  <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs shrink-0" onClick={unlinkCustomer}>
-                    Change
-                  </Button>
-                </div>
-              ) : isNewCustomer ? (
-                <div className="flex items-start gap-2 rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm dark:border-blue-900 dark:bg-blue-950/40">
-                  <UserPlus className="h-4 w-4 mt-0.5 text-blue-600 shrink-0" />
-                  <div>
-                    <div className="font-medium">New customer</div>
-                    <div className="text-xs text-muted-foreground">Saved to Customers when you save this prescription.</div>
-                  </div>
-                </div>
-              ) : (
-                <p className="text-xs text-muted-foreground pt-2">
-                  {customersLoaded
-                    ? "Type the mobile number first. Known customers fill in automatically."
-                    : "Loading customers…"}
-                </p>
-              )}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="space-y-2">
-              <Label>Gender</Label>
-              <RadioGroup
-                value={form.watch("customerGender") ?? ""}
-                className="flex gap-4 mt-2"
-                onValueChange={(v: any) => form.setValue("customerGender", asGender(v))}
-              >
-                {GENDERS.map((g) => (
-                  <div key={g} className="flex items-center space-x-2">
-                    <RadioGroupItem value={g} id={`cg-${g}`} />
-                    <Label htmlFor={`cg-${g}`}>{g}</Label>
-                  </div>
-                ))}
-              </RadioGroup>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-2">
-                <Label htmlFor="customerAge">Age</Label>
-                <Input id="customerAge" type="number" min={0} max={120} placeholder="Years" {...form.register("customerAge")} />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="customerDob">Date of Birth</Label>
-                <Input
-                  id="customerDob"
-                  type="date"
-                  value={form.watch("customerDob") || ""}
-                  onChange={(e) => {
-                    form.setValue("customerDob", e.target.value);
-                    const age = ageFromDob(e.target.value);
-                    if (age) form.setValue("customerAge", age);
-                  }}
-                />
-              </div>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="customerEmail">Email</Label>
-              <Input id="customerEmail" type="email" placeholder="Optional" {...form.register("customerEmail")} />
-              {errors.customerEmail && <p className="text-xs text-destructive">{errors.customerEmail.message}</p>}
-            </div>
-          </div>
+          <WalkInCustomerFields
+            value={walkIn}
+            onChange={onWalkInChange}
+            fillOnResolve={!initialData}
+            idPrefix="customer"
+            errors={{
+              phone: errors.customerPhone?.message,
+              fullName: errors.customerName?.message,
+              email: errors.customerEmail?.message,
+            }}
+          />
 
           <div className="space-y-4">
             <div className="flex items-center space-x-2">
