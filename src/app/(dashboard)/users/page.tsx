@@ -6,8 +6,8 @@ import { ProductHeader } from "@/components/products/ProductHeader";
 import { UserTable } from "@/components/users/UserTable";
 import { UserService, User } from "@/services/user.service";
 import { toast } from "sonner";
-import { Loader2 } from "lucide-react";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
+import { OpticsLoader } from "@/components/ui/optics-loader";
 
 export default function UsersListPage() {
   const [users, setUsers] = useState<User[]>([]);
@@ -44,7 +44,7 @@ export default function UsersListPage() {
         
         {isLoading ? (
           <div className="flex justify-center items-center h-64">
-            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            <OpticsLoader size="lg" />
           </div>
         ) : (
           <UserTable data={users} />

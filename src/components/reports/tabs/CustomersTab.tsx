@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { ReportCard } from "@/components/reports/ReportCard";
-import { Users, TrendingUp, Loader2 } from "lucide-react";
+import { Users, TrendingUp } from "lucide-react";
 import { ReportService, CustomerReportData } from "@/services/report.service";
 import { CustomerGrowthChart } from "../charts/CustomerGrowthChart";
+import { OpticsLoader } from "@/components/ui/optics-loader";
 
 export function CustomersTab() {
   const [data, setData] = useState<CustomerReportData | null>(null);
@@ -29,7 +30,7 @@ export function CustomersTab() {
   if (loading) {
     return (
       <div className="flex h-64 items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <OpticsLoader size="lg" />
       </div>
     );
   }

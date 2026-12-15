@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { ReportCard } from "@/components/reports/ReportCard";
-import { Grid, DollarSign, Package, Loader2 } from "lucide-react";
+import { Grid, DollarSign, Package } from "lucide-react";
 import { ReportService, CategoryReportData } from "@/services/report.service";
 import { CategoryRevenueChart } from "../categories/CategoryRevenueChart";
 import { formatCurrency } from "@/lib/utils";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { ArrowRight } from "lucide-react";
+import { OpticsLoader } from "@/components/ui/optics-loader";
 
 export function CategoriesTab() {
   const [data, setData] = useState<CategoryReportData | null>(null);
@@ -38,7 +39,7 @@ export function CategoriesTab() {
   if (loading) {
     return (
       <div className="flex h-64 items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <OpticsLoader size="lg" />
       </div>
     );
   }

@@ -6,7 +6,6 @@ import { ProductHeader } from "@/components/products/ProductHeader";
 import { OrderService } from "@/services/order.service";
 import { ApiInvoice } from "@/types/order";
 import { DateRange } from "react-day-picker";
-import { Loader2 } from "lucide-react";
 
 import { OrdersAnalyticsCards } from "@/components/orders/analytics/OrdersAnalyticsCards";
 import dynamic from "next/dynamic";
@@ -19,6 +18,7 @@ import { TopCustomersTable, TopCustomer } from "@/components/orders/analytics/To
 import { OrderAnalyticsFilters } from "@/components/orders/analytics/OrderAnalyticsFilters";
 import { format, isAfter, isBefore, startOfDay, endOfDay } from "date-fns";
 import { toast } from "sonner";
+import { OpticsLoader } from "@/components/ui/optics-loader";
 
 export default function OrderAnalyticsPage() {
   const [orders, setOrders] = useState<ApiInvoice[]>([]);
@@ -165,7 +165,7 @@ export default function OrderAnalyticsPage() {
 
         {isLoading ? (
           <div className="flex justify-center items-center p-20">
-            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            <OpticsLoader size="lg" />
           </div>
         ) : (
           <div className="flex flex-col gap-6 font-sans pb-10">

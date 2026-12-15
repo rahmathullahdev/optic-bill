@@ -14,9 +14,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { MultiSelect } from "@/components/ui/multi-select";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Trash2, Plus, Edit2, Loader2, Save, Tag } from "lucide-react";
+import { Trash2, Plus, Edit2, Save, Tag } from "lucide-react";
 import { format } from "date-fns";
 import { PageContainer } from "@/components/layout/PageContainer";
+import { OpticsLoader } from "@/components/ui/optics-loader";
 
 export default function OffersPage() {
   const [offers, setOffers] = useState<Offer[]>([]);
@@ -84,7 +85,7 @@ export default function OffersPage() {
   if (isLoading) {
     return (
       <div className="flex justify-center p-8">
-        <Loader2 className="h-6 w-6 animate-spin text-primary" />
+        <OpticsLoader size="md" />
       </div>
     );
   }

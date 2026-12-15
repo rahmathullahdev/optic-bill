@@ -4,13 +4,14 @@ import { useEffect, useState } from "react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { SectionCard } from "@/components/dashboard/SectionCard";
 import { OrderTable } from "@/components/orders/OrderTable";
-import { Users, FileText, Package, IndianRupee, Loader2 } from "lucide-react";
+import { Users, FileText, Package, IndianRupee } from "lucide-react";
 import { ReportService, SalesReportData, CustomerReportData } from "@/services/report.service";
 import { OrderService } from "@/services/order.service";
 import { ApiInvoice } from "@/types/order";
 import { formatCurrency } from "@/lib/utils";
 import { startOfMonth, endOfMonth } from "date-fns";
 import Link from "next/link";
+import { OpticsLoader } from "@/components/ui/optics-loader";
 
 export default function DashboardPage() {
   const [salesData, setSalesData] = useState<SalesReportData | null>(null);
@@ -52,7 +53,7 @@ export default function DashboardPage() {
     return (
       <PageContainer title="Dashboard" description="Overview of your business metrics and recent activity.">
         <div className="flex justify-center items-center p-20">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          <OpticsLoader size="lg" />
         </div>
       </PageContainer>
     );

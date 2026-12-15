@@ -7,7 +7,7 @@ import { OrderService } from "@/services/order.service";
 import { CustomerService } from "@/services/customer.service";
 import { ApiInvoice } from "@/types/order";
 import { ApiCustomer } from "@/types/customer";
-import { Loader2, ArrowLeft, FlaskConical } from "lucide-react";
+import { ArrowLeft, FlaskConical } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 
@@ -24,6 +24,7 @@ import { PaymentSummaryCard } from "@/components/orders/payment/PaymentSummaryCa
 import { PaymentHistoryList } from "@/components/orders/payment/PaymentHistoryList";
 import { PaymentEntryModal } from "@/components/orders/payment/PaymentEntryModal";
 import { SettingsService, ApiSettings } from "@/services/settings.service";
+import { OpticsLoader } from "@/components/ui/optics-loader";
 
 export default function OrderDetailsPage() {
   const { id } = useParams() as { id: string };
@@ -129,9 +130,8 @@ export default function OrderDetailsPage() {
     >
       <div>
         {isLoading ? (
-          <div className="flex flex-col justify-center items-center p-20 gap-4">
-            <Loader2 className="h-8 w-8 animate-spin text-primary" />
-            <p className="text-muted-foreground animate-pulse">Loading order details...</p>
+          <div className="flex justify-center items-center p-20">
+            <OpticsLoader size="lg" label="Loading order details..." />
           </div>
         ) : error || !invoice ? (
           <div className="bg-destructive/10 text-destructive border border-destructive/20 p-8 rounded-lg text-center max-w-2xl mx-auto">

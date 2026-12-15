@@ -6,7 +6,6 @@ import { ProductHeader } from "@/components/products/ProductHeader";
 import { ReportService, CategoryReportData } from "@/services/report.service";
 import { exportToCSV } from "@/lib/export";
 import { DateRange } from "react-day-picker";
-import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { startOfMonth, endOfMonth } from "date-fns";
 
@@ -14,6 +13,7 @@ import { CategoryOverviewCards } from "@/components/reports/categories/CategoryO
 import { CategoryRevenueChart } from "@/components/reports/categories/CategoryRevenueChart";
 import { CategoryTableAnalytics } from "@/components/reports/categories/CategoryTableAnalytics";
 import { InventoryFilterBar } from "@/components/reports/inventory/InventoryFilterBar"; // Reusing for date range
+import { OpticsLoader } from "@/components/ui/optics-loader";
 
 export default function CategoryReportPage() {
   const [reportData, setReportData] = useState<CategoryReportData | null>(null);
@@ -95,7 +95,7 @@ export default function CategoryReportPage() {
 
         {isLoading && !reportData ? (
           <div className="flex justify-center items-center p-20">
-            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            <OpticsLoader size="lg" />
           </div>
         ) : reportData ? (
           <div className="flex flex-col gap-6 font-sans pb-10">

@@ -8,7 +8,7 @@ import { CustomerCard } from "@/components/customers/CustomerCard";
 import { CustomerStatsCard } from "@/components/customers/CustomerStatsCard";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ShoppingBag, Calendar, DollarSign, Loader2, FileText, BookOpen } from "lucide-react";
+import { ShoppingBag, Calendar, DollarSign, FileText, BookOpen } from "lucide-react";
 import { useFetch } from "@/hooks/useApi";
 import { ApiCustomer } from "@/types/customer";
 import { ApiSettings } from "@/services/settings.service";
@@ -17,6 +17,7 @@ import { OrderTable } from "@/components/orders/OrderTable";
 import { ApiInvoice, ApiPayment } from "@/types/order";
 import { Prescription } from "@/types/prescription";
 import { formatCurrency } from "@/lib/utils";
+import { OpticsLoader } from "@/components/ui/optics-loader";
 
 interface CustomerWithDetails extends ApiCustomer {
   prescriptions?: Prescription[];
@@ -39,7 +40,7 @@ export default function CustomerProfilePage({ params }: { params: Promise<{ id: 
     return (
       <PageContainer title="Customers">
         <div className="flex items-center justify-center h-64">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          <OpticsLoader size="lg" />
         </div>
       </PageContainer>
     );

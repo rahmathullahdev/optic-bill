@@ -3,12 +3,13 @@
 import { useState, useEffect } from "react";
 import { useFetch } from "@/hooks/useApi";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Loader2, Gift, Medal, ArrowRight, User } from "lucide-react";
+import { Gift, Medal, ArrowRight, User } from "lucide-react";
 import { toast } from "sonner";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { StockPagination } from "@/components/inventory/StockPagination";
 import { PageContainer } from "@/components/layout/PageContainer";
+import { OpticsLoader } from "@/components/ui/optics-loader";
 
 interface Customer {
   id: string;
@@ -37,7 +38,7 @@ export default function LoyaltyPage() {
   if (isLoading) {
     return (
       <div className="flex justify-center p-20">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <OpticsLoader size="lg" />
       </div>
     );
   }

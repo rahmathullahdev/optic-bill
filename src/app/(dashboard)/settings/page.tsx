@@ -14,11 +14,12 @@ import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { SettingsService, ApiSettings } from "@/services/settings.service";
 import { toast } from "sonner";
-import { Loader2, Activity, Database, ChevronRight, ClipboardList } from "lucide-react";
+import { Activity, Database, ChevronRight, ClipboardList } from "lucide-react";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import { fetchClient } from "@/lib/api-client";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
+import { OpticsLoader } from "@/components/ui/optics-loader";
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -85,7 +86,7 @@ export default function SettingsPage() {
     return (
       <PageContainer title="System Settings" description="Configure your ERP/POS system preferences.">
         <div className="flex justify-center items-center p-20">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          <OpticsLoader size="lg" />
         </div>
       </PageContainer>
     );

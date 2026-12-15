@@ -10,7 +10,7 @@ import { BranchSelector } from "./BranchSelector";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Menu, WifiOff, ChevronLeft } from "lucide-react";
+import { Menu, WifiOff, ChevronLeft, Glasses } from "lucide-react";
 
 export function Header() {
   const pathname = usePathname();
@@ -31,8 +31,11 @@ export function Header() {
             </Button>
           </SheetTrigger>
           <SheetContent side="left" className="w-[85vw] max-w-[320px] p-0">
-            <div className="h-16 flex items-center px-6 border-b border-border">
-              <span className="font-bold text-lg text-primary tracking-tight">Optics ERP</span>
+            <div className="h-16 flex items-center gap-2.5 px-6 border-b border-border">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm shrink-0">
+                <Glasses className="h-4 w-4" />
+              </div>
+              <span className="font-bold text-base text-foreground tracking-tight">Optics ERP</span>
             </div>
             <MobileNav
               pathname={pathname}
@@ -55,7 +58,7 @@ export function Header() {
         </Button>
 
         <h2 className="text-base sm:text-lg font-medium text-foreground tracking-tight hidden sm:block truncate">
-          Welcome back
+          {user?.name ? `Welcome back, ${user.name.split(" ")[0]}` : "Welcome back"}
         </h2>
         <h2 className="text-base sm:text-lg font-bold text-primary tracking-tight sm:hidden truncate">
           Optics ERP

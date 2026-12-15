@@ -6,7 +6,6 @@ import { ProductHeader } from "@/components/products/ProductHeader";
 import { ReportService, CustomerReportData } from "@/services/report.service";
 import { ExportService } from "@/services/export.service";
 import { DateRange } from "react-day-picker";
-import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { startOfDay, endOfDay } from "date-fns";
 
@@ -16,6 +15,7 @@ const CustomerGrowthChart = dynamic(() => import("@/components/reports/customers
 const CustomerSegmentsChart = dynamic(() => import("@/components/reports/customers/CustomerSegmentsChart").then(mod => mod.CustomerSegmentsChart), { ssr: false });
 import { TopCustomersAnalytics } from "@/components/reports/customers/TopCustomersAnalytics";
 import { CustomerFilters } from "@/components/reports/customers/CustomerFilters";
+import { OpticsLoader } from "@/components/ui/optics-loader";
 
 export default function CustomerInsightsPage() {
   const [reportData, setReportData] = useState<CustomerReportData | null>(null);
@@ -84,7 +84,7 @@ export default function CustomerInsightsPage() {
 
         {isLoading && !reportData ? (
           <div className="flex justify-center items-center p-20">
-            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            <OpticsLoader size="lg" />
           </div>
         ) : reportData ? (
           <div className="flex flex-col gap-6 font-sans pb-10">

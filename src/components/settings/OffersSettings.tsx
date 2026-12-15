@@ -13,8 +13,9 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { MultiSelect } from "@/components/ui/multi-select";
-import { Trash2, Plus, Edit2, Loader2, Save } from "lucide-react";
+import { Trash2, Plus, Edit2, Save } from "lucide-react";
 import { format } from "date-fns";
+import { OpticsLoader } from "@/components/ui/optics-loader";
 
 export function OffersSettings() {
   const [offers, setOffers] = useState<Offer[]>([]);
@@ -82,7 +83,7 @@ export function OffersSettings() {
   if (isLoading) {
     return (
       <div className="flex justify-center p-8">
-        <Loader2 className="h-6 w-6 animate-spin text-primary" />
+        <OpticsLoader size="md" />
       </div>
     );
   }

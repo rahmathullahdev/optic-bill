@@ -6,8 +6,8 @@ import { ProductHeader } from "@/components/products/ProductHeader";
 import { SectionCard } from "@/components/dashboard/SectionCard";
 import { CategoryForm } from "@/components/categories/CategoryForm";
 import { CategoryService, ApiCategory } from "@/services/category.service";
-import { Loader2 } from "lucide-react";
 import { use } from "react";
+import { OpticsLoader } from "@/components/ui/optics-loader";
 
 export default function EditCategoryPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params);
@@ -36,7 +36,7 @@ export default function EditCategoryPage({ params }: { params: Promise<{ id: str
     return (
       <PageContainer title="Edit Category" description="Loading category...">
         <div className="flex items-center justify-center py-24">
-          <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+          <OpticsLoader size="lg" />
         </div>
       </PageContainer>
     );

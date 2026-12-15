@@ -24,6 +24,7 @@ import {
   PlusCircle,
   ListOrdered,
   Layers,
+  Glasses,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useState } from "react";
@@ -234,8 +235,11 @@ export function Sidebar() {
   return (
     <aside className="w-56 bg-card border-r border-border h-full flex flex-col transition-all duration-300">
       {/* Logo */}
-      <div className="h-16 flex items-center px-5 border-b border-border shrink-0">
-        <span className="font-bold text-lg text-primary tracking-tight">Optics ERP</span>
+      <div className="h-16 flex items-center gap-2.5 px-5 border-b border-border shrink-0">
+        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm shrink-0">
+          <Glasses className="h-4 w-4" />
+        </div>
+        <span className="font-bold text-base text-foreground tracking-tight">Optics ERP</span>
       </div>
 
       {/* Nav */}

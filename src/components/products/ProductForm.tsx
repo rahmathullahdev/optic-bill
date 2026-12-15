@@ -5,7 +5,6 @@ import { useForm, FormProvider } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { useRouter } from "next/navigation";
-import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { useFetch } from "@/hooks/useApi";
 import { fetchClient } from "@/lib/api-client";
@@ -28,6 +27,7 @@ import { ProductFormActions } from "./ProductFormActions";
 import { ProductUpdateActions } from "./ProductUpdateActions";
 import { ProductEditHeader } from "./ProductEditHeader";
 import { UnsavedChangesGuard } from "./UnsavedChangesGuard";
+import { OpticsLoader } from "@/components/ui/optics-loader";
 
 const productSchema = z.object({
   name: z.string().min(2, "Name is required"),
@@ -304,7 +304,7 @@ export function ProductForm({ initialData }: ProductFormProps) {
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-24">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        <OpticsLoader size="lg" />
       </div>
     );
   }

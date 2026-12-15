@@ -6,7 +6,7 @@ import { ProductForm } from "@/components/products/ProductForm";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { useFetch } from "@/hooks/useApi";
 import { ApiProduct } from "@/services/product.service";
-import { Loader2 } from "lucide-react";
+import { OpticsLoader } from "@/components/ui/optics-loader";
 
 export default function EditProductPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params);
@@ -17,7 +17,7 @@ export default function EditProductPage({ params }: { params: Promise<{ id: stri
     return (
       <PageContainer title="Products" description="Update product details.">
         <div className="flex h-64 items-center justify-center">
-          <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+          <OpticsLoader size="lg" />
         </div>
       </PageContainer>
     );

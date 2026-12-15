@@ -6,10 +6,11 @@ import { RoleBadge } from "@/components/users/RoleBadge";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import Link from "next/link";
-import { ArrowLeft, Edit, Mail, Phone, Calendar, Clock, Shield, Loader2 } from "lucide-react";
+import { ArrowLeft, Edit, Mail, Phone, Calendar, Clock, Shield } from "lucide-react";
 import { useFetch } from "@/hooks/useApi";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { User } from "@/services/user.service";
+import { OpticsLoader } from "@/components/ui/optics-loader";
 
 export default function UserDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params);
@@ -23,7 +24,7 @@ export default function UserDetailPage({ params }: { params: Promise<{ id: strin
     return (
       <PageContainer title="User Profile" description="View and manage staff member details.">
         <div className="flex justify-center items-center h-64">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          <OpticsLoader size="lg" />
         </div>
       </PageContainer>
     );

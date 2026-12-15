@@ -7,8 +7,8 @@ import { InventoryTable } from "@/components/inventory/InventoryTable";
 import { InventoryService, InventoryLedgerRecord } from "@/services/inventory.service";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { OpticsLoader } from "@/components/ui/optics-loader";
 
 export default function InventoryLedgerPage() {
   const [data, setData] = useState<InventoryLedgerRecord[]>([]);
@@ -43,7 +43,7 @@ export default function InventoryLedgerPage() {
       
       {loading ? (
         <div className="flex justify-center p-12">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          <OpticsLoader size="lg" />
         </div>
       ) : (
         <InventoryTable data={data as any} />

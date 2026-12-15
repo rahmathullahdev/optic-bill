@@ -6,7 +6,6 @@ import { ProductHeader } from "@/components/products/ProductHeader";
 import { ReportService, SalesReportData, RevenueTrendData } from "@/services/report.service";
 import { ExportService } from "@/services/export.service";
 import { DateRange } from "react-day-picker";
-import { Loader2 } from "lucide-react";
 import { startOfDay, endOfDay, startOfWeek, startOfMonth } from "date-fns";
 
 import { SalesOverviewCards } from "@/components/reports/sales/SalesOverviewCards";
@@ -16,6 +15,7 @@ import { TopProductsReport } from "@/components/reports/sales/TopProductsReport"
 import { TopCustomersReport } from "@/components/reports/sales/TopCustomersReport";
 import { SalesReportToolbar } from "@/components/reports/sales/SalesReportToolbar";
 import { toast } from "sonner";
+import { OpticsLoader } from "@/components/ui/optics-loader";
 
 export default function SalesReportPage() {
   const [salesData, setSalesData] = useState<SalesReportData | null>(null);
@@ -103,7 +103,7 @@ export default function SalesReportPage() {
 
         {isLoading && !salesData ? (
           <div className="flex justify-center items-center p-20">
-            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            <OpticsLoader size="lg" />
           </div>
         ) : salesData ? (
           <div className="flex flex-col gap-6 font-sans pb-10">

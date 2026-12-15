@@ -8,7 +8,7 @@ import { SectionCard } from "@/components/dashboard/SectionCard";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { useFetch } from "@/hooks/useApi";
 import { ApiCustomer } from "@/types/customer";
-import { Loader2 } from "lucide-react";
+import { OpticsLoader } from "@/components/ui/optics-loader";
 
 export default function EditCustomerPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params);
@@ -21,7 +21,7 @@ export default function EditCustomerPage({ params }: { params: Promise<{ id: str
     return (
       <PageContainer title="Customers">
         <div className="flex items-center justify-center h-64">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          <OpticsLoader size="lg" />
         </div>
       </PageContainer>
     );

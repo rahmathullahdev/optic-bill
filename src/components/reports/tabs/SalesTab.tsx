@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { ReportCard } from "@/components/reports/ReportCard";
-import { DollarSign, TrendingUp, Receipt, Loader2 } from "lucide-react";
+import { DollarSign, TrendingUp, Receipt } from "lucide-react";
 import { ReportService, SalesReportData, RevenueTrendData } from "@/services/report.service";
 import { RevenueLineChart } from "../charts/RevenueLineChart";
 import { TopProductsPieChart } from "../charts/TopProductsPieChart";
+import { OpticsLoader } from "@/components/ui/optics-loader";
 
 export function SalesTab() {
   const [salesData, setSalesData] = useState<SalesReportData | null>(null);
@@ -41,7 +42,7 @@ export function SalesTab() {
   if (loading) {
     return (
       <div className="flex h-64 items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <OpticsLoader size="lg" />
       </div>
     );
   }

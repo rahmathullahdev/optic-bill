@@ -8,13 +8,13 @@ import { OrderService } from "@/services/order.service";
 import { CustomerService } from "@/services/customer.service";
 import { ApiInvoice } from "@/types/order";
 import { ApiCustomer } from "@/types/customer";
-import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { InvoiceLineItem } from "@/components/orders/InvoiceLineItems";
 
 import { EditableOrderForm } from "@/components/orders/edit/EditableOrderForm";
 import { EditSummaryPanel } from "@/components/orders/edit/EditSummaryPanel";
 import { UnsavedChangesDialog } from "@/components/orders/edit/UnsavedChangesDialog";
+import { OpticsLoader } from "@/components/ui/optics-loader";
 
 export default function EditOrderPage() {
   const { id } = useParams() as { id: string };
@@ -216,10 +216,9 @@ export default function EditOrderPage() {
       <ProductHeader title={`Edit Order ${originalInvoice?.invoiceNumber || ""}`} />
 
       {isLoading ? (
-        <div className="flex flex-col justify-center items-center p-20 gap-4">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
-          <p className="text-gray-500 animate-pulse">Loading order details...</p>
-        </div>
+        <div className="flex justify-center items-center p-20">
+            <OpticsLoader size="lg" label="Loading order details..." />
+          </div>
       ) : error || !originalInvoice ? (
         <div className="bg-destructive/10 text-destructive border border-destructive/20 p-8 rounded-lg text-center max-w-2xl mx-auto mt-6">
           <h2 className="text-xl font-semibold mb-2">Invoice Not Found</h2>

@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { ReportCard } from "@/components/reports/ReportCard";
-import { Package, TrendingUp, Loader2 } from "lucide-react";
+import { Package, TrendingUp } from "lucide-react";
 import { ReportService, InventoryReportData } from "@/services/report.service";
+import { OpticsLoader } from "@/components/ui/optics-loader";
 
 export function InventoryTab() {
   const [data, setData] = useState<InventoryReportData | null>(null);
@@ -28,7 +29,7 @@ export function InventoryTab() {
   if (loading) {
     return (
       <div className="flex h-64 items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <OpticsLoader size="lg" />
       </div>
     );
   }

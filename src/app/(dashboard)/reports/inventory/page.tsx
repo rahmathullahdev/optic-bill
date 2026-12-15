@@ -7,7 +7,6 @@ import { CategoryService, ApiCategory } from "@/services/category.service";
 import { ReportService, InventoryReportData } from "@/services/report.service";
 import { ExportService } from "@/services/export.service";
 import { DateRange } from "react-day-picker";
-import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { startOfDay, endOfDay, startOfWeek, startOfMonth } from "date-fns";
 
@@ -16,6 +15,7 @@ import dynamic from "next/dynamic";
 import { LowStockTable, LowStockItem } from "@/components/reports/inventory/LowStockTable";
 import { StockMovementReport, StockMovement } from "@/components/reports/inventory/StockMovementReport";
 import { InventoryFilterBar } from "@/components/reports/inventory/InventoryFilterBar";
+import { OpticsLoader } from "@/components/ui/optics-loader";
 
 const StockHealthChart = dynamic(() => import("@/components/reports/inventory/StockHealthChart").then(m => m.StockHealthChart), { ssr: false });
 const CategoryBreakdownChart = dynamic(() => import("@/components/reports/inventory/CategoryBreakdownChart").then(m => m.CategoryBreakdownChart), { ssr: false });
@@ -148,7 +148,7 @@ export default function InventoryReportPage() {
 
         {isLoading && !inventoryData ? (
           <div className="flex justify-center items-center p-20">
-            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            <OpticsLoader size="lg" />
           </div>
         ) : inventoryData ? (
           <div className="flex flex-col gap-6 font-sans pb-10">

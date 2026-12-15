@@ -4,12 +4,13 @@ import { useState, useEffect } from "react";
 import { fetchClient } from "@/lib/api-client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, Users, Trophy, Handshake, ArrowRight, Gift } from "lucide-react";
+import { Users, Trophy, Handshake, ArrowRight, Gift } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import Link from "next/link";
 import { StockPagination } from "@/components/inventory/StockPagination";
 import { PageContainer } from "@/components/layout/PageContainer";
+import { OpticsLoader } from "@/components/ui/optics-loader";
 
 interface Referrer {
   id: string;
@@ -46,7 +47,7 @@ export default function ReferralsPage() {
   if (isLoading) {
     return (
       <div className="flex justify-center p-20">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <OpticsLoader size="lg" />
       </div>
     );
   }

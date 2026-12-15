@@ -18,6 +18,7 @@ import { DynamicFieldRenderer } from "@/components/products/DynamicFieldRenderer
 import { buildDynamicSchema } from "@/lib/dynamic-schema";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
+import { OpticsLoader } from "@/components/ui/optics-loader";
 
 const baseCustomerSchema = z.object({
   fullName: z.string().min(2, "Name is required"),
@@ -282,7 +283,7 @@ export function CustomerForm({ initialData }: CustomerFormProps) {
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-12">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        <OpticsLoader size="lg" />
       </div>
     );
   }

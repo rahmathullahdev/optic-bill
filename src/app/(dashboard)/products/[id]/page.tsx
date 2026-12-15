@@ -21,6 +21,7 @@ import { SettingsService } from "@/services/settings.service";
 import { CustomField } from "@/types/custom-field";
 import { InventoryService } from "@/services/inventory.service";
 import { formatCurrency } from "@/lib/utils";
+import { OpticsLoader } from "@/components/ui/optics-loader";
 
 export default function ProductDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params);
@@ -54,7 +55,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
     return (
       <PageContainer title="">
         <div className="flex h-[60vh] items-center justify-center">
-          <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+          <OpticsLoader size="lg" />
         </div>
       </PageContainer>
     );

@@ -12,6 +12,7 @@ import { Switch } from "@/components/ui/switch";
 import { useEffect, useState } from "react";
 import { UserService } from "@/services/user.service";
 import { toast } from "sonner";
+import { OpticsLoader } from "@/components/ui/optics-loader";
 
 const userSchema = z.object({
   fullName: z.string().min(2, "Name must be at least 2 characters"),
@@ -95,7 +96,7 @@ export function UserForm() {
   if (isLoading) {
     return (
       <div className="flex justify-center items-center h-64">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <OpticsLoader size="lg" />
       </div>
     );
   }

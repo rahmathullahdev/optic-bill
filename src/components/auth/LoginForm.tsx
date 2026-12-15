@@ -1,16 +1,22 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { Eye, EyeOff, Loader2 } from "lucide-react";
+import { AlertCircle, ArrowRight, Eye, EyeOff, Loader2, Lock, Mail } from "lucide-react";
 
 import { useAuth } from "@/lib/auth-context";
 import { useRouter } from "next/navigation";
-import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group";
 
 const loginSchema = z.object({
   email: z.string().trim().email({ message: "Please enter a valid email address." }),
@@ -21,9 +27,9 @@ const loginSchema = z.object({
 type LoginValues = z.infer<typeof loginSchema>;
 
 export function LoginForm() {
-  const { login } = useAuth();
+  const { login, user } = useAuth();
   const router = useRouter();
-  
+
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -37,10 +43,12 @@ export function LoginForm() {
     },
   });
 
+  const rememberMe = useWatch({ control: form.control, name: "rememberMe" });
+
   const onSubmit = async (values: LoginValues) => {
     setIsLoading(true);
     setError(null);
-    
+
     try {
       if (values.rememberMe) {
         localStorage.setItem("optics_remembered_email", values.email);
@@ -50,8 +58,8 @@ export function LoginForm() {
 
       await login(values.email, values.password, values.rememberMe);
       router.push("/");
-    } catch (err: any) {
-      setError(err.message || "An unexpected error occurred.");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "An unexpected error occurred.");
     } finally {
       setIsLoading(false);
     }
@@ -59,7 +67,6 @@ export function LoginForm() {
 
   useEffect(() => {
     if (typeof window !== "undefined") {
-      // Pre-fill remembered email
       const savedEmail = localStorage.getItem("optics_remembered_email");
       if (savedEmail) {
         form.setValue("email", savedEmail);
@@ -68,15 +75,14 @@ export function LoginForm() {
 
       const urlParams = new URLSearchParams(window.location.search);
       if (urlParams.get("expired") === "true") {
-        setError("Your session has expired. Please log in again.");
-        // Clean up the URL
+        void Promise.resolve().then(() => {
+          setError("Your session has expired. Please log in again.");
+        });
         window.history.replaceState({}, document.title, window.location.pathname);
       }
     }
   }, [form]);
 
-  // Redirect to dashboard if already logged in
-  const { user } = useAuth();
   useEffect(() => {
     if (user) {
       router.push("/");
@@ -84,77 +90,104 @@ export function LoginForm() {
   }, [user, router]);
 
   return (
-    <div className="space-y-6">
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-        
-        <div className="space-y-2">
-          <label className="text-sm font-medium text-foreground">Email</label>
-          <Input 
-            type="email" 
-            placeholder="admin@opticspos.com" 
+    <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
+      <div className="space-y-2">
+        <Label htmlFor="login-email">Email Address</Label>
+        <InputGroup className="h-10 bg-muted/35 focus-within:bg-background border-border/80 transition-colors">
+          <InputGroupAddon>
+            <Mail className="h-4 w-4 text-muted-foreground" />
+          </InputGroupAddon>
+          <InputGroupInput
+            id="login-email"
+            type="email"
+            placeholder="admin@opticspos.com"
             autoComplete="email"
+            aria-invalid={!!form.formState.errors.email}
             {...form.register("email")}
-            className={form.formState.errors.email ? "border-destructive" : ""}
           />
-          {form.formState.errors.email && (
-            <p className="text-xs text-destructive">{form.formState.errors.email.message}</p>
-          )}
-        </div>
+        </InputGroup>
+        {form.formState.errors.email && (
+          <p className="text-xs text-destructive font-medium">
+            {form.formState.errors.email.message}
+          </p>
+        )}
+      </div>
 
-        <div className="space-y-2">
-          <label className="text-sm font-medium text-foreground">Password</label>
-          <div className="relative">
-            <Input 
-              type={showPassword ? "text" : "password"} 
-              placeholder="••••••••" 
-              autoComplete="current-password"
-              {...form.register("password")}
-              className={form.formState.errors.password ? "border-destructive pr-10" : "pr-10"}
-            />
-            <button
-              type="button"
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-              onClick={() => setShowPassword(!showPassword)}
+      <div className="space-y-2">
+        <Label htmlFor="login-password">Password</Label>
+        <InputGroup className="h-10 bg-muted/35 focus-within:bg-background border-border/80 transition-colors">
+          <InputGroupAddon>
+            <Lock className="h-4 w-4 text-muted-foreground" />
+          </InputGroupAddon>
+          <InputGroupInput
+            id="login-password"
+            type={showPassword ? "text" : "password"}
+            placeholder="Enter your password"
+            autoComplete="current-password"
+            aria-invalid={!!form.formState.errors.password}
+            {...form.register("password")}
+          />
+          <InputGroupAddon align="inline-end">
+            <InputGroupButton
+              size="icon-sm"
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              onClick={() => setShowPassword((prev) => !prev)}
             >
-              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-            </button>
-          </div>
-          {form.formState.errors.password && (
-            <p className="text-xs text-destructive">{form.formState.errors.password.message}</p>
-          )}
-        </div>
+              {showPassword ? (
+                <EyeOff className="h-4 w-4" />
+              ) : (
+                <Eye className="h-4 w-4" />
+              )}
+            </InputGroupButton>
+          </InputGroupAddon>
+        </InputGroup>
+        {form.formState.errors.password && (
+          <p className="text-xs text-destructive font-medium">
+            {form.formState.errors.password.message}
+          </p>
+        )}
+      </div>
 
-        <div className="flex items-center space-x-2 pt-2">
-          <Checkbox 
-            id="rememberMe" 
-            checked={form.watch("rememberMe")}
-            onCheckedChange={(checked) => form.setValue("rememberMe", checked as boolean)}
+      <div className="flex items-center justify-between pt-0.5">
+        <div className="flex items-center space-x-2">
+          <Checkbox
+            id="rememberMe"
+            checked={rememberMe}
+            onCheckedChange={(checked) => form.setValue("rememberMe", checked === true)}
+            className="border-muted-foreground/45 bg-background"
           />
-          <label 
-            htmlFor="rememberMe" 
-            className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 text-muted-foreground"
+          <Label
+            htmlFor="rememberMe"
+            className="text-sm font-normal text-muted-foreground cursor-pointer"
           >
             Remember me
-          </label>
+          </Label>
         </div>
+      </div>
 
-        {error && (
-          <div className="p-3 rounded bg-destructive/10 border border-destructive/20">
-            <p className="text-sm text-destructive font-medium">{error}</p>
-          </div>
+      {error && (
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive"
+        >
+          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+          <p className="text-sm font-medium leading-snug">{error}</p>
+        </div>
+      )}
+
+      <Button type="submit" className="w-full h-10 font-medium shadow-md shadow-primary/20 gap-2" disabled={isLoading}>
+        {isLoading ? (
+          <>
+            <Loader2 className="h-4 w-4 animate-spin" />
+            Signing in...
+          </>
+        ) : (
+          <>
+            Sign In
+            <ArrowRight className="h-4 w-4" />
+          </>
         )}
-
-        <Button type="submit" className="w-full" disabled={isLoading}>
-          {isLoading ? (
-            <>
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              Signing in...
-            </>
-          ) : (
-            "Sign In"
-          )}
-        </Button>
-      </form>
-    </div>
+      </Button>
+    </form>
   );
 }

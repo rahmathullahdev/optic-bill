@@ -23,11 +23,11 @@ import {
   Check,
   Cake,
   Heart,
-  Loader2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { PageContainer } from "@/components/layout/PageContainer";
+import { OpticsLoader } from "@/components/ui/optics-loader";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -381,7 +381,7 @@ export default function MarketingDashboard() {
 
         {loading ? (
           <div className="flex items-center justify-center h-48">
-            <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+            <OpticsLoader size="md" />
           </div>
         ) : (
           <>
