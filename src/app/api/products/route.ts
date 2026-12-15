@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { SanityStore, nextDocumentNumber } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { categoryIdForms } from '@/lib/category-id';
+import { nextBarcode, productWithBarcode } from '@/lib/products/barcode';
 
 export async function GET(req: Request) {
   const authGuard = await requireAuth(req);
@@ -52,8 +53,13 @@ export async function POST(req: Request) {
       body.sku = await nextDocumentNumber('product-sku', 'SKU', 1000);
     }
 
-    if (!body.barcode) {
-      body.barcode = body.sku;
+    // Barcodes are 6-digit store numbers unless the product carries a real one.
+    body.barcode = String(body.barcode || '').trim();
+    if (body.barcode) {
+      const clash = await productWithBarcode(body.barcode);
+      if (clash) return NextResponse.json({ success: false, message: `Barcode ${body.barcode} is already used by "${clash.name}"` }, { status: 409 });
+    } else {
+      body.barcode = await nextBarcode();
     }
 
     const initialStock = Number(body.initialStock ?? body.stockQuantity ?? body.stock ?? 0) || 0;

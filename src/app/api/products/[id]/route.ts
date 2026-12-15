@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
+import { nextBarcode, productWithBarcode } from '@/lib/products/barcode';
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const authGuard = await requireAuth(req);
@@ -46,6 +47,17 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   try {
     const { id } = await params;
     const body = await req.json();
+
+    if (typeof body.barcode === 'string') {
+      body.barcode = body.barcode.trim();
+      if (body.barcode) {
+        const existing = await SanityStore.fetchOne('product', id);
+        const clash = await productWithBarcode(body.barcode, existing?.id || id);
+        if (clash) return NextResponse.json({ success: false, message: `Barcode ${body.barcode} is already used by "${clash.name}"` }, { status: 409 });
+      } else {
+        body.barcode = await nextBarcode();
+      }
+    }
 
     const updated = await SanityStore.update('product', id, body);
     return NextResponse.json({ success: true, data: updated });

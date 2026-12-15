@@ -1,6 +1,9 @@
 "use client";
 
+import { useState } from "react";
 import { useFormContext, Controller, useWatch } from "react-hook-form";
+import { fetchClient } from "@/lib/api-client";
+import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -54,14 +57,21 @@ export function ProductFormFields({ categories, isEditMode = false, children }: 
   const marginPercent = costPrice > 0 ? ((profitPerUnit / costPrice) * 100).toFixed(1) : "0.0";
   const mrpDiscount = mrp && mrp > sellingPrice ? mrp - sellingPrice : 0;
 
-  // Auto-generate barcode helper
-  const handleGenerateBarcode = () => {
-    const timestamp = Date.now().toString().slice(-8);
-    const random = Math.floor(Math.random() * 900 + 100);
-    const code = `OPT-${timestamp}${random}`;
-    setValue("barcode", code, { shouldDirty: true });
-    if (!String(getValues("sku") ?? "").trim()) {
-      setValue("sku", code, { shouldDirty: true });
+  // Auto-Gen asks the server for the next 6-digit store barcode (unique across products).
+  const [generating, setGenerating] = useState(false);
+  const handleGenerateBarcode = async () => {
+    if (generating) return;
+    setGenerating(true);
+    try {
+      const res = await fetchClient<{ success: boolean; data: { barcode: string } }>("/products/next-barcode", { method: "POST" });
+      setValue("barcode", res.data.barcode, { shouldDirty: true });
+      if (!String(getValues("sku") ?? "").trim()) {
+        setValue("sku", res.data.barcode, { shouldDirty: true });
+      }
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Could not generate a barcode");
+    } finally {
+      setGenerating(false);
     }
   };
 
@@ -134,10 +144,11 @@ export function ProductFormFields({ categories, isEditMode = false, children }: 
                 <button
                   type="button"
                   onClick={handleGenerateBarcode}
-                  className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline font-medium"
+                  disabled={generating}
+                  className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline font-medium disabled:opacity-60"
                 >
                   <Wand2 className="h-3 w-3" />
-                  <span>Auto-Gen</span>
+                  <span>{generating ? "Generating..." : "Auto-Gen (6 digits)"}</span>
                 </button>
               </div>
               <div className="relative">
