@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
+import { findCustomerByPhone, duplicatePhoneResponse } from '@/lib/customers/duplicates';
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const authGuard = await requireAuth(req);
@@ -35,7 +36,17 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     const { id } = await params;
     const body = await req.json();
 
-    const updated = await SanityStore.update('customer', id, body);
+    const existing = await SanityStore.fetchOne('customer', id);
+    if (!existing) {
+      return NextResponse.json({ success: false, message: 'Customer not found' }, { status: 404 });
+    }
+
+    if (body.phone) {
+      const duplicate = await findCustomerByPhone(body.phone, existing.id);
+      if (duplicate) return duplicatePhoneResponse(duplicate);
+    }
+
+    const updated = await SanityStore.update('customer', existing.id, body);
     return NextResponse.json({ success: true, data: updated });
   } catch (error: any) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });

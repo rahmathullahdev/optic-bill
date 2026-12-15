@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { SanityStore, nextDocumentNumber } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
+import { findCustomerByPhone, duplicatePhoneResponse } from '@/lib/customers/duplicates';
 
 export async function GET(req: Request) {
   const authGuard = await requireAuth(req);
@@ -36,6 +37,11 @@ export async function POST(req: Request) {
     if (!name || !body.phone) {
       return NextResponse.json({ success: false, message: 'Name and phone are required' }, { status: 400 });
     }
+
+    // One customer per mobile number. The 409 carries the existing record so
+    // callers (checkout, prescription) can simply select it instead.
+    const duplicate = await findCustomerByPhone(body.phone);
+    if (duplicate) return duplicatePhoneResponse(duplicate);
 
     if (!body.customerCode) {
       body.customerCode = await nextDocumentNumber('customer', 'CUST', 1000);

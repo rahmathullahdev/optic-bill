@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { SanityStore, nextDocumentNumber } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
+import { findOrCreateCustomer } from '@/lib/customers/duplicates';
 
 export async function GET(req: Request) {
   const authGuard = await requireAuth(req);
@@ -60,19 +61,33 @@ export async function POST(req: Request) {
   try {
     const body = await req.json();
 
-    if (!body.prescriptionNumber) {
-      body.prescriptionNumber = await nextDocumentNumber('prescription', 'RX', 1000);
+    // Walk-in flow: the form sends the customer's details instead of an id.
+    // Reuse the customer that owns this mobile number or create one.
+    const { customer: inlineCustomer, ...rest } = body;
+    let customerId = rest.customerId ? String(rest.customerId) : '';
+    let customerCreated = false;
+    if (!customerId && inlineCustomer) {
+      const result = await findOrCreateCustomer(inlineCustomer, authGuard.id);
+      customerId = String(result.customer.id);
+      customerCreated = result.created;
+    }
+    if (!customerId) {
+      return NextResponse.json({ success: false, message: 'A customer (id or name + mobile) is required' }, { status: 400 });
+    }
+
+    if (!rest.prescriptionNumber) {
+      rest.prescriptionNumber = await nextDocumentNumber('prescription', 'RX', 1000);
     }
 
     const newPrescription = await SanityStore.create('prescription', {
-      ...body,
-      customerId: body.customerId ? String(body.customerId) : body.customerId,
-      patientId: body.patientId ? String(body.patientId) : body.patientId,
+      ...rest,
+      customerId,
+      patientId: rest.patientId ? String(rest.patientId) : rest.patientId,
       createdBy: authGuard.id,
-      prescriptionDate: body.prescriptionDate || new Date().toISOString(),
+      prescriptionDate: rest.prescriptionDate || new Date().toISOString(),
     });
 
-    return NextResponse.json({ success: true, data: newPrescription });
+    return NextResponse.json({ success: true, data: newPrescription, meta: { customerId, customerCreated } });
   } catch (error: any) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });
   }

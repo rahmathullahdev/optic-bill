@@ -7,6 +7,7 @@ import { Loader2, PlusCircle } from "lucide-react";
 import { CustomerService } from "@/services/customer.service";
 import { ApiCustomer } from "@/types/customer";
 import { toast } from "sonner";
+import { ApiError } from "@/lib/api-client";
 
 interface CustomerQuickAddModalProps {
   open: boolean;
@@ -47,6 +48,17 @@ export function CustomerQuickAddModal({ open, onOpenChange, onSuccess }: Custome
       onSuccess(newCustomer);
       onOpenChange(false);
     } catch (error: any) {
+      // The server refuses a second customer with the same mobile number and
+      // returns the existing one: select it instead of failing.
+      if (error instanceof ApiError && error.status === 409 && error.data?.data) {
+        const existing = error.data.data;
+        const normalized: ApiCustomer = { ...existing, id: String(existing.id ?? existing._id ?? "") };
+        toast.info(`${normalized.fullName} already exists with this number — selected.`);
+        setFormData({ fullName: "", phone: "", email: "" });
+        onSuccess(normalized);
+        onOpenChange(false);
+        return;
+      }
       let errorMessage = "Failed to create customer. Phone number might already exist.";
       
       if (error.data?.details && Array.isArray(error.data.details)) {

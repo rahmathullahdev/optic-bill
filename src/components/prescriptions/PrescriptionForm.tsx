@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { useForm, useFieldArray } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -9,8 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
-import { CheckCircle, Plus, Trash2, CalendarIcon } from "lucide-react";
-import { Prescription, PrescriptionTest } from "@/types/prescription";
+import { CheckCircle, UserCheck, UserPlus } from "lucide-react";
+import { Prescription } from "@/types/prescription";
 import { CustomerService } from "@/services/customer.service";
 import { PrescriptionService } from "@/services/prescription.service";
 import { ApiCustomer } from "@/types/customer";
@@ -19,9 +19,26 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useFetch } from "@/hooks/useApi";
+
+/** Last 10 digits of a mobile number: "+91 98765 43210" and "9876543210" compare equal. */
+const phoneKey = (value: unknown) => {
+  const digits = String(value ?? "").replace(/\D/g, "");
+  return digits.length > 10 ? digits.slice(-10) : digits;
+};
+
+const ageFromDob = (dob?: string | null) => {
+  if (!dob) return "";
+  const birth = new Date(dob);
+  if (Number.isNaN(birth.getTime())) return "";
+  const years = Math.floor((Date.now() - birth.getTime()) / (365.25 * 24 * 60 * 60 * 1000));
+  return years >= 0 ? String(years) : "";
+};
+
+const GENDERS = ["Male", "Female", "Other"] as const;
+type Gender = (typeof GENDERS)[number];
+const asGender = (v: unknown): Gender | undefined => (GENDERS.includes(v as Gender) ? (v as Gender) : undefined);
 
 const eyeMeasurementSchema = z.object({
   sph: z.string().optional().nullable(),
@@ -48,28 +65,44 @@ const prescriptionTestSchema = z.object({
   leftEyeDia: z.string().optional().nullable(),
 });
 
-const prescriptionSchema = z.object({
-  customerId: z.string().min(1, "Customer is required"),
-  patientName: z.string().min(1, "Patient name is required"),
-  patientMobile: z.string().optional(),
-  patientEmail: z.string().email().optional().or(z.literal("")),
-  patientDob: z.string().optional(),
-  patientGender: z.enum(["Male", "Female", "Other"]).optional(),
-  
-  prescriptionType: z.enum(["EYEWEAR", "CONTACT_LENS"]),
-  cardDescription: z.string().optional().nullable(),
-  countInRecords: z.boolean(),
-  
-  lensTypes: z.array(z.string()),
-  lensRecommendations: z.array(z.string()).optional(),
-  notes: z.string().optional().nullable(),
-  
-  tests: z.array(prescriptionTestSchema),
-  
-  branchName: z.string().optional(),
-  referralCode: z.string().optional(),
-  doctorName: z.string().optional(),
-});
+const prescriptionSchema = z
+  .object({
+    // Customer block: typed directly on the form (like the reference ERP).
+    // customerId is set when the mobile number matches an existing customer;
+    // otherwise the server creates the customer when the prescription is saved.
+    customerId: z.string().optional(),
+    customerName: z.string().min(2, "Customer name is required"),
+    customerPhone: z.string().refine((v) => phoneKey(v).length >= 6, "Enter a valid mobile number"),
+    customerGender: z.enum(GENDERS).optional(),
+    customerDob: z.string().optional(),
+    customerAge: z.string().optional(),
+    customerEmail: z.string().email("Invalid email").optional().or(z.literal("")),
+
+    // The prescription is usually for the customer; a family member can be named instead.
+    forSomeoneElse: z.boolean(),
+    patientName: z.string().optional(),
+    patientAge: z.string().optional(),
+    patientGender: z.enum(GENDERS).optional(),
+
+    prescriptionType: z.enum(["EYEWEAR", "CONTACT_LENS"]),
+    cardDescription: z.string().optional().nullable(),
+    countInRecords: z.boolean(),
+
+    lensTypes: z.array(z.string()),
+    lensRecommendations: z.array(z.string()).optional(),
+    notes: z.string().optional().nullable(),
+
+    tests: z.array(prescriptionTestSchema),
+
+    branchName: z.string().optional(),
+    referralCode: z.string().optional(),
+    doctorName: z.string().optional(),
+  })
+  .superRefine((v, ctx) => {
+    if (v.forSomeoneElse && !(v.patientName || "").trim()) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["patientName"], message: "Patient name is required" });
+    }
+  });
 
 type PrescriptionValues = z.infer<typeof prescriptionSchema>;
 
@@ -89,7 +122,9 @@ const TEST_TYPES = [
 export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
   const router = useRouter();
   const [customers, setCustomers] = useState<ApiCustomer[]>([]);
-  const [customerSearch, setCustomerSearch] = useState("");
+  const [customersLoaded, setCustomersLoaded] = useState(false);
+  const [linked, setLinked] = useState<ApiCustomer | null>(null);
+  const [lookup, setLookup] = useState<"phone" | "name" | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [activeTestTab, setActiveTestTab] = useState<string>("SPECTACLE");
   const [prescriptionDateTime, setPrescriptionDateTime] = useState(() =>
@@ -100,25 +135,29 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
   const { data: doctorsRes, isLoading: doctorsLoading } = useFetch<{ success: boolean; data: { id: string; name: string; source: "staff" | "history" }[] }>("/doctors");
   const doctors = doctorsRes?.data || [];
 
-  // Inline "new customer" dialog (Bug 6): walk-in patients who are not yet
-  // in the Customers module can be created here without leaving the form.
-  const [newCustomerOpen, setNewCustomerOpen] = useState(false);
-  const [newCustomer, setNewCustomer] = useState({ fullName: "", phone: "", email: "" });
-  const [creatingCustomer, setCreatingCustomer] = useState(false);
-
+  const initial = initialData as any;
   const form = useForm<PrescriptionValues>({
     resolver: zodResolver(prescriptionSchema),
     defaultValues: {
       customerId: initialData?.customerId ? String(initialData.customerId) : "",
-      patientName: (initialData as any)?.patientName || "",
-      patientMobile: (initialData as any)?.patientMobile || "",
-      patientEmail: (initialData as any)?.patientEmail || "",
-      patientDob: (initialData as any)?.patientDob || "",
-      doctorName: (initialData as any)?.doctorName || "",
+      customerName: initial?.isForFamilyMember ? "" : initial?.patientName || "",
+      customerPhone: initial?.patientMobile || "",
+      customerEmail: initial?.patientEmail || "",
+      customerDob: initial?.patientDob ? String(initial.patientDob).split("T")[0] : "",
+      customerAge: initial?.isForFamilyMember ? "" : initial?.patientAge || ageFromDob(initial?.patientDob),
+      customerGender: initial?.isForFamilyMember ? undefined : asGender(initial?.patientGender),
+      forSomeoneElse: Boolean(initial?.isForFamilyMember),
+      patientName: initial?.isForFamilyMember ? initial?.patientName || "" : "",
+      patientAge: initial?.isForFamilyMember ? initial?.patientAge || "" : "",
+      patientGender: initial?.isForFamilyMember ? asGender(initial?.patientGender) : undefined,
+      doctorName: initial?.doctorName || "",
+      referralCode: initial?.referralCode || "",
+      cardDescription: initial?.cardDescription || "",
+      notes: initial?.notes || "",
       prescriptionType: initialData?.prescriptionType || "EYEWEAR",
       countInRecords: initialData?.countInRecords ?? true,
       lensTypes: initialData?.lensTypes || [],
-      lensRecommendations: (initialData as any)?.lensRecommendations || [],
+      lensRecommendations: initial?.lensRecommendations || [],
       tests: initialData?.tests?.length ? initialData.tests : [
         { testType: "SPECTACLE" },
         { testType: "OLD_LENS" },
@@ -128,15 +167,52 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
     },
   });
 
-  const applyCustomerToPatient = useCallback((cust: ApiCustomer) => {
-    form.setValue("customerId", String(cust.id), { shouldValidate: true });
-    if (!form.getValues("patientName")) form.setValue("patientName", cust.fullName || "", { shouldValidate: true });
-    if (!form.getValues("patientMobile")) form.setValue("patientMobile", cust.phone || "");
-    if (!form.getValues("patientEmail") && cust.email) form.setValue("patientEmail", cust.email);
-    if (!form.getValues("patientDob") && cust.dateOfBirth) {
-      form.setValue("patientDob", String(cust.dateOfBirth).split("T")[0]);
+  /** Use an existing customer; `fill` copies their details into the form. */
+  const linkCustomer = useCallback((cust: ApiCustomer, fill = true) => {
+    form.setValue("customerId", String(cust.id));
+    if (fill) {
+      form.setValue("customerName", cust.fullName || "", { shouldValidate: true });
+      form.setValue("customerPhone", cust.phone || "", { shouldValidate: true });
+      const gender = asGender(cust.gender);
+      if (gender) form.setValue("customerGender", gender);
+      if (cust.dateOfBirth) {
+        const dob = String(cust.dateOfBirth).split("T")[0];
+        form.setValue("customerDob", dob);
+        form.setValue("customerAge", ageFromDob(dob));
+      } else if (typeof (cust as any).ageYears === "number") {
+        // Age recorded at a visit without a date of birth: add the years since.
+        const recorded = new Date((cust as any).ageRecordedAt || cust.createdAt || Date.now());
+        const elapsed = Math.max(0, Math.floor((Date.now() - recorded.getTime()) / (365.25 * 24 * 60 * 60 * 1000)));
+        form.setValue("customerAge", String((cust as any).ageYears + elapsed));
+      }
+      if (cust.email) form.setValue("customerEmail", cust.email);
     }
+    setLinked(cust);
+    setLookup(null);
   }, [form]);
+
+  /**
+   * Drop the link to an existing customer. Details that were filled in from
+   * that customer are cleared too, so they are not saved onto whoever is
+   * typed next; anything the operator changed by hand is kept.
+   */
+  const unlinkCustomer = useCallback(() => {
+    const prev = linked;
+    form.setValue("customerId", "");
+    if (prev) {
+      if (form.getValues("customerName") === (prev.fullName || "")) form.setValue("customerName", "");
+      if (form.getValues("customerEmail") === (prev.email || "")) form.setValue("customerEmail", "");
+      if (form.getValues("customerGender") === asGender(prev.gender)) form.setValue("customerGender", undefined);
+      const prevDob = prev.dateOfBirth ? String(prev.dateOfBirth).split("T")[0] : "";
+      if (prevDob && form.getValues("customerDob") === prevDob) {
+        form.setValue("customerDob", "");
+        form.setValue("customerAge", "");
+      } else if (!prevDob && typeof (prev as any).ageYears === "number" && form.getValues("customerAge")) {
+        form.setValue("customerAge", "");
+      }
+    }
+    setLinked(null);
+  }, [form, linked]);
 
   useEffect(() => {
     async function loadCustomers() {
@@ -147,84 +223,77 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
         const targetId = queryCustomerId || (initialData?.customerId ? String(initialData.customerId) : "");
         if (targetId) {
           const matched = data.find((c) => String(c.id) === String(targetId));
-          if (matched) applyCustomerToPatient(matched);
+          // When editing, keep what was saved on the prescription; only fill for a fresh form.
+          if (matched) linkCustomer(matched, !initialData);
         }
-      } catch (error) {
+      } catch {
         toast.error("Failed to load customers");
+      } finally {
+        setCustomersLoaded(true);
       }
     }
     loadCustomers();
-  }, [applyCustomerToPatient, initialData?.customerId]);
+  }, [linkCustomer, initialData]);
 
-  const handleCustomerSearch = () => {
-    const q = customerSearch.trim().toLowerCase();
-    if (!q) {
-      toast.info("Enter a mobile number or customer name to search.");
-      return;
+  const customerPhone = form.watch("customerPhone");
+  const customerName = form.watch("customerName");
+  const forSomeoneElse = form.watch("forSomeoneElse");
+
+  const handlePhoneChange = (value: string) => {
+    form.setValue("customerPhone", value, { shouldValidate: form.formState.isSubmitted });
+    if (linked && phoneKey(value) !== phoneKey(linked.phone)) unlinkCustomer();
+    const key = phoneKey(value);
+    if (!linked && key.length >= 10) {
+      const exact = customers.find((c) => phoneKey(c.phone) === key);
+      if (exact) {
+        linkCustomer(exact);
+        toast.success(`Existing customer: ${exact.fullName}`);
+        return;
+      }
     }
-    const found = customers.find(
-      (c) =>
-        (c.phone || "").toLowerCase().includes(q) ||
-        (c.fullName || "").toLowerCase().includes(q) ||
-        String(c.id).toLowerCase() === q
-    );
-    if (found) {
-      applyCustomerToPatient(found);
-      toast.success(`Selected ${found.fullName}`);
-    } else {
-      // Not found → offer to create them right here, pre-filled with the search text
-      toast.info("No matching customer found — add them as a new customer.");
-      openNewCustomer(customerSearch.trim());
-    }
+    setLookup("phone");
   };
 
-  const openNewCustomer = (prefill = "") => {
-    const looksLikePhone = /^[\d+\s-]{6,}$/.test(prefill);
-    setNewCustomer({
-      fullName: looksLikePhone ? form.getValues("patientName") || "" : prefill,
-      phone: looksLikePhone ? prefill.replace(/\s/g, "") : form.getValues("patientMobile") || "",
-      email: form.getValues("patientEmail") || "",
-    });
-    setNewCustomerOpen(true);
+  const handleNameChange = (value: string) => {
+    form.setValue("customerName", value, { shouldValidate: form.formState.isSubmitted });
+    setLookup("name");
   };
 
-  const handleCreateCustomer = async () => {
-    const fullName = newCustomer.fullName.trim();
-    const phone = newCustomer.phone.trim();
-    if (!fullName || !phone) {
-      toast.error("Name and mobile number are required.");
-      return;
+  // Matches shown under the field being typed in, like the reference ERP's lookup.
+  const suggestions = useMemo(() => {
+    if (!lookup || linked) return [];
+    if (lookup === "phone") {
+      const q = phoneKey(customerPhone);
+      if (q.length < 3) return [];
+      return customers.filter((c) => phoneKey(c.phone).includes(q)).slice(0, 6);
     }
-    const duplicate = customers.find((c) => (c.phone || "").replace(/\s/g, "") === phone.replace(/\s/g, ""));
-    if (duplicate) {
-      applyCustomerToPatient(duplicate);
-      setNewCustomerOpen(false);
-      toast.info(`${duplicate.fullName} already exists with this number — selected.`);
-      return;
-    }
-    setCreatingCustomer(true);
-    try {
-      const created = await CustomerService.createCustomer({
-        fullName,
-        phone,
-        email: newCustomer.email.trim() || undefined,
-      });
-      const normalized: ApiCustomer = { ...created, id: String((created as any).id ?? (created as any)._id ?? "") };
-      setCustomers((prev) => [normalized, ...prev]);
-      // Overwrite patient fields with the new customer's details
-      form.setValue("patientName", normalized.fullName || "", { shouldValidate: true });
-      form.setValue("patientMobile", normalized.phone || "");
-      if (normalized.email) form.setValue("patientEmail", normalized.email);
-      applyCustomerToPatient(normalized);
-      setCustomerSearch("");
-      setNewCustomerOpen(false);
-      toast.success(`Customer ${normalized.fullName} created and selected.`);
-    } catch (error: any) {
-      toast.error(error?.message || "Failed to create customer");
-    } finally {
-      setCreatingCustomer(false);
-    }
-  };
+    const q = (customerName || "").trim().toLowerCase();
+    if (q.length < 2) return [];
+    return customers.filter((c) => (c.fullName || "").toLowerCase().includes(q)).slice(0, 6);
+  }, [lookup, linked, customerPhone, customerName, customers]);
+
+  const closeLookupSoon = () => setTimeout(() => setLookup(null), 150);
+
+  const renderSuggestions = (kind: "phone" | "name") =>
+    lookup === kind && suggestions.length > 0 ? (
+      <ul className="absolute z-20 mt-1 w-full max-h-56 overflow-auto rounded-md border bg-popover text-popover-foreground shadow-md">
+        {suggestions.map((c) => (
+          <li key={c.id}>
+            <button
+              type="button"
+              className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-accent"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => { linkCustomer(c); toast.success(`Existing customer: ${c.fullName}`); }}
+            >
+              <span className="font-medium truncate">{c.fullName}</span>
+              <span className="text-muted-foreground font-mono text-xs shrink-0">{c.phone}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    ) : null;
+
+  const isNewCustomer = !linked && phoneKey(customerPhone).length >= 6 && (customerName || "").trim().length >= 2;
 
   const { fields: testFields } = useFieldArray({
     control: form.control,
@@ -237,7 +306,7 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
   const calculateNV = (testIndex: number, eye: "rightEye" | "leftEye") => {
     const dvSph = form.getValues(`tests.${testIndex}.${eye}Dv.sph`);
     const add = form.getValues(`tests.${testIndex}.${eye}Add`);
-    
+
     if (dvSph && add) {
       const dvVal = parseFloat(dvSph);
       const addVal = parseFloat(add);
@@ -260,17 +329,32 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
     setIsSubmitting(true);
     try {
       // Filter out empty tests to only send ones with actual data
-      const activeTests = values.tests?.filter(t => 
+      const activeTests = values.tests?.filter(t =>
         t.rightEyeDv?.sph || t.leftEyeDv?.sph || t.rightEyeNv?.sph || t.leftEyeNv?.sph
       ) || [];
-      
+
+      const customer = {
+        fullName: values.customerName.trim(),
+        phone: values.customerPhone.trim(),
+        email: values.customerEmail?.trim() || undefined,
+        gender: values.customerGender,
+        dateOfBirth: values.customerDob ? new Date(values.customerDob).toISOString() : undefined,
+        age: values.customerAge || undefined,
+      };
+      const forOther = values.forSomeoneElse;
+
       const payload: Record<string, any> = {
-        customerId: values.customerId,
-        patientName: values.patientName,
-        patientMobile: values.patientMobile,
-        patientEmail: values.patientEmail,
-        patientDob: values.patientDob,
-        patientGender: values.patientGender,
+        // Existing customer → id. New customer → details; the server reuses
+        // the record that owns this mobile number or creates one.
+        customerId: values.customerId || undefined,
+        customer: values.customerId ? undefined : customer,
+        patientName: forOther ? (values.patientName || "").trim() : customer.fullName,
+        patientMobile: customer.phone,
+        patientEmail: values.customerEmail || "",
+        patientDob: forOther ? undefined : values.customerDob || undefined,
+        patientAge: forOther ? values.patientAge || undefined : values.customerAge || undefined,
+        patientGender: forOther ? values.patientGender : values.customerGender,
+        isForFamilyMember: forOther,
         doctorName: values.doctorName,
         referralCode: values.referralCode,
         prescriptionType: values.prescriptionType,
@@ -280,6 +364,7 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
         lensRecommendations: values.lensRecommendations,
         notes: values.notes,
         tests: activeTests,
+        prescriptionDate: prescriptionDateTime ? new Date(prescriptionDateTime).toISOString() : undefined,
       };
 
       if (initialData) {
@@ -287,134 +372,179 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
         toast.success("Prescription updated successfully");
       } else {
         await PrescriptionService.createPrescription(payload);
-        toast.success("Prescription created successfully");
+        toast.success(
+          values.customerId
+            ? "Prescription saved"
+            : `Prescription saved. ${customer.fullName} was added to Customers.`
+        );
       }
       router.push("/prescriptions");
       router.refresh();
-    } catch (error) {
-      toast.error("Failed to save prescription");
+    } catch (error: any) {
+      toast.error(error?.message || "Failed to save prescription");
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  return (
-    <>
-    <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6 w-full pb-20">
-      {/* Top Meta Data row */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-muted/30 p-4 rounded-lg border">
-        <div className="space-y-2">
-          <Label>Referral Code / Mobile</Label>
-          <Input placeholder="Search..." {...form.register("referralCode")} />
-        </div>
-        <div className="space-y-2">
-          <Label>Mobile No 1 <span className="text-destructive">*</span></Label>
-          <div className="flex gap-2">
-            <Input
-              placeholder="Search Customer"
-              className="flex-1"
-              value={customerSearch}
-              onChange={(e) => setCustomerSearch(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleCustomerSearch(); } }}
-            />
-            <Button type="button" variant="secondary" onClick={handleCustomerSearch}>Search</Button>
-          </div>
-        </div>
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <Label>Customer <span className="text-destructive">*</span></Label>
-            <Button
-              type="button"
-              variant="link"
-              size="sm"
-              className="h-auto p-0 text-xs"
-              onClick={() => openNewCustomer(customerSearch.trim())}
-            >
-              <Plus className="mr-1 h-3 w-3" /> New customer
-            </Button>
-          </div>
-          <Select
-            value={form.watch("customerId") || ""}
-            onValueChange={(v: string | null) => {
-              if (!v) return;
-              const matched = customers.find((c) => String(c.id) === v);
-              if (matched) applyCustomerToPatient(matched);
-              else form.setValue("customerId", v, { shouldValidate: true });
-            }}
-          >
-            <SelectTrigger className={`w-full ${form.formState.errors.customerId ? "border-destructive" : ""}`}>
-              <SelectValue placeholder="Select Customer Profile" />
-            </SelectTrigger>
-            <SelectContent>
-              {customers.length === 0 && (
-                <div className="px-3 py-2 text-sm text-muted-foreground">
-                  No customers yet — use &quot;New customer&quot; above.
-                </div>
-              )}
-              {customers.map(c => (
-                <SelectItem key={c.id} value={c.id.toString()}>{c.fullName} ({c.phone})</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
+  const errors = form.formState.errors;
 
-      {/* Patient Information Section */}
+  return (
+    <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6 w-full pb-20">
+      {/* Customer block: type the mobile number first; a known number fills the rest in. */}
       <Card>
         <CardHeader className="py-3 border-b bg-muted/10">
-          <CardTitle className="text-lg">Patient Information</CardTitle>
+          <CardTitle className="text-lg">Customer</CardTitle>
         </CardHeader>
-        <CardContent className="pt-6 grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="space-y-2">
-            <Label>Patient Name <span className="text-destructive">*</span></Label>
-            <Input {...form.register("patientName")} />
-            {form.formState.errors.patientName && <p className="text-xs text-destructive">{form.formState.errors.patientName.message}</p>}
+        <CardContent className="pt-6 space-y-6">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="space-y-2 relative">
+              <Label htmlFor="customerPhone">Mobile No <span className="text-destructive">*</span></Label>
+              <Input
+                id="customerPhone"
+                inputMode="tel"
+                autoComplete="off"
+                placeholder="10-digit mobile number"
+                value={customerPhone || ""}
+                onChange={(e) => handlePhoneChange(e.target.value)}
+                onFocus={() => setLookup("phone")}
+                onBlur={closeLookupSoon}
+                className={errors.customerPhone ? "border-destructive" : ""}
+              />
+              {renderSuggestions("phone")}
+              {errors.customerPhone && <p className="text-xs text-destructive">{errors.customerPhone.message}</p>}
+            </div>
+            <div className="space-y-2 relative">
+              <Label htmlFor="customerName">Full Name <span className="text-destructive">*</span></Label>
+              <Input
+                id="customerName"
+                autoComplete="off"
+                placeholder="Customer name"
+                value={customerName || ""}
+                onChange={(e) => handleNameChange(e.target.value)}
+                onFocus={() => setLookup("name")}
+                onBlur={closeLookupSoon}
+                className={errors.customerName ? "border-destructive" : ""}
+              />
+              {renderSuggestions("name")}
+              {errors.customerName && <p className="text-xs text-destructive">{errors.customerName.message}</p>}
+            </div>
+            <div className="space-y-2">
+              <Label className="invisible md:visible">Status</Label>
+              {linked ? (
+                <div className="flex items-start justify-between gap-2 rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm dark:border-green-900 dark:bg-green-950/40">
+                  <div className="flex items-start gap-2 min-w-0">
+                    <UserCheck className="h-4 w-4 mt-0.5 text-green-600 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="font-medium truncate">Existing customer</div>
+                      <div className="text-xs text-muted-foreground truncate">
+                        {linked.fullName}{(linked as any).customerCode ? ` · ${(linked as any).customerCode}` : ""}
+                      </div>
+                    </div>
+                  </div>
+                  <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs shrink-0" onClick={unlinkCustomer}>
+                    Change
+                  </Button>
+                </div>
+              ) : isNewCustomer ? (
+                <div className="flex items-start gap-2 rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm dark:border-blue-900 dark:bg-blue-950/40">
+                  <UserPlus className="h-4 w-4 mt-0.5 text-blue-600 shrink-0" />
+                  <div>
+                    <div className="font-medium">New customer</div>
+                    <div className="text-xs text-muted-foreground">Saved to Customers when you save this prescription.</div>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground pt-2">
+                  {customersLoaded
+                    ? "Type the mobile number first. Known customers fill in automatically."
+                    : "Loading customers…"}
+                </p>
+              )}
+            </div>
           </div>
-          <div className="space-y-2">
-            <Label>Patient Mobile Number</Label>
-            <Input {...form.register("patientMobile")} />
-          </div>
-          <div className="space-y-2">
-            <Label>Patient Email</Label>
-            <Input type="email" {...form.register("patientEmail")} />
-          </div>
-          <div className="space-y-2">
-            <Label>Date Of Birth</Label>
-            <Input type="date" {...form.register("patientDob")} />
-          </div>
-          <div className="space-y-2">
-            <Label>Patient Age</Label>
-            <Input
-              type="number"
-              readOnly
-              className="bg-muted"
-              placeholder="Auto-calculated"
-              value={(() => {
-                const dob = form.watch("patientDob");
-                if (!dob) return "";
-                const birth = new Date(dob);
-                if (Number.isNaN(birth.getTime())) return "";
-                const diff = Date.now() - birth.getTime();
-                return Math.max(0, Math.floor(diff / (365.25 * 24 * 60 * 60 * 1000))).toString();
-              })()}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label>Patient Gender</Label>
-            <RadioGroup defaultValue="Male" className="flex gap-4 mt-2" onValueChange={(v: any) => form.setValue("patientGender", v)}>
-              <div className="flex items-center space-x-2">
-                <RadioGroupItem value="Male" id="r1" />
-                <Label htmlFor="r1">Male</Label>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="space-y-2">
+              <Label>Gender</Label>
+              <RadioGroup
+                value={form.watch("customerGender") ?? ""}
+                className="flex gap-4 mt-2"
+                onValueChange={(v: any) => form.setValue("customerGender", asGender(v))}
+              >
+                {GENDERS.map((g) => (
+                  <div key={g} className="flex items-center space-x-2">
+                    <RadioGroupItem value={g} id={`cg-${g}`} />
+                    <Label htmlFor={`cg-${g}`}>{g}</Label>
+                  </div>
+                ))}
+              </RadioGroup>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-2">
+                <Label htmlFor="customerAge">Age</Label>
+                <Input id="customerAge" type="number" min={0} max={120} placeholder="Years" {...form.register("customerAge")} />
               </div>
-              <div className="flex items-center space-x-2">
-                <RadioGroupItem value="Female" id="r2" />
-                <Label htmlFor="r2">Female</Label>
+              <div className="space-y-2">
+                <Label htmlFor="customerDob">Date of Birth</Label>
+                <Input
+                  id="customerDob"
+                  type="date"
+                  value={form.watch("customerDob") || ""}
+                  onChange={(e) => {
+                    form.setValue("customerDob", e.target.value);
+                    const age = ageFromDob(e.target.value);
+                    if (age) form.setValue("customerAge", age);
+                  }}
+                />
               </div>
-              <div className="flex items-center space-x-2">
-                <RadioGroupItem value="Other" id="r3" />
-                <Label htmlFor="r3">Other</Label>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="customerEmail">Email</Label>
+              <Input id="customerEmail" type="email" placeholder="Optional" {...form.register("customerEmail")} />
+              {errors.customerEmail && <p className="text-xs text-destructive">{errors.customerEmail.message}</p>}
+            </div>
+          </div>
+
+          <div className="space-y-4">
+            <div className="flex items-center space-x-2">
+              <Checkbox
+                id="forSomeoneElse"
+                checked={forSomeoneElse}
+                onCheckedChange={(checked) => form.setValue("forSomeoneElse", Boolean(checked))}
+              />
+              <Label htmlFor="forSomeoneElse" className="font-normal">
+                This prescription is for someone else (family member)
+              </Label>
+            </div>
+            {forSomeoneElse && (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6 rounded-md border bg-muted/20 p-4">
+                <div className="space-y-2">
+                  <Label htmlFor="patientName">Patient Name <span className="text-destructive">*</span></Label>
+                  <Input id="patientName" {...form.register("patientName")} className={errors.patientName ? "border-destructive" : ""} />
+                  {errors.patientName && <p className="text-xs text-destructive">{errors.patientName.message}</p>}
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="patientAge">Patient Age</Label>
+                  <Input id="patientAge" type="number" min={0} max={120} placeholder="Years" {...form.register("patientAge")} />
+                </div>
+                <div className="space-y-2">
+                  <Label>Patient Gender</Label>
+                  <RadioGroup
+                    value={form.watch("patientGender") ?? ""}
+                    className="flex gap-4 mt-2"
+                    onValueChange={(v: any) => form.setValue("patientGender", asGender(v))}
+                  >
+                    {GENDERS.map((g) => (
+                      <div key={g} className="flex items-center space-x-2">
+                        <RadioGroupItem value={g} id={`pg-${g}`} />
+                        <Label htmlFor={`pg-${g}`}>{g}</Label>
+                      </div>
+                    ))}
+                  </RadioGroup>
+                </div>
               </div>
-            </RadioGroup>
+            )}
           </div>
         </CardContent>
       </Card>
@@ -423,8 +553,8 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <div className="space-y-2">
           <Label>Prescription Type</Label>
-          <RadioGroup 
-            value={form.watch("prescriptionType")} 
+          <RadioGroup
+            value={form.watch("prescriptionType")}
             className="flex gap-4 mt-2"
             onValueChange={(v: any) => form.setValue("prescriptionType", v)}
           >
@@ -444,8 +574,8 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
         </div>
         <div className="space-y-2">
           <Label>Count In Eye Testing Records?</Label>
-          <RadioGroup 
-            defaultValue="Yes" 
+          <RadioGroup
+            value={form.watch("countInRecords") ? "Yes" : "No"}
             className="flex gap-4 mt-2"
             onValueChange={(v) => form.setValue("countInRecords", v === "Yes")}
           >
@@ -461,16 +591,14 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <div className="space-y-2">
           <Label>Prescription Date & Time</Label>
-          <div className="flex gap-2">
-            <Input
-              type="datetime-local"
-              value={prescriptionDateTime}
-              onChange={(e) => setPrescriptionDateTime(e.target.value)}
-            />
-          </div>
+          <Input
+            type="datetime-local"
+            value={prescriptionDateTime}
+            onChange={(e) => setPrescriptionDateTime(e.target.value)}
+          />
         </div>
         <div className="space-y-2">
           <Label>Doctor / Optometrist Name</Label>
@@ -499,6 +627,10 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
             <Input placeholder="Or type name..." {...form.register("doctorName")} />
           </div>
         </div>
+        <div className="space-y-2">
+          <Label>Referral Code</Label>
+          <Input placeholder="Optional" {...form.register("referralCode")} />
+        </div>
       </div>
 
       {/* Power Details Grid */}
@@ -516,7 +648,7 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
           </Tabs>
         </CardHeader>
         <CardContent className="p-0">
-          {TEST_TYPES.map((testType, testIndex) => {
+          {TEST_TYPES.map((testType) => {
             // Find the correct index in our form array
             const formIndex = testFields.findIndex(f => f.testType === testType.id);
             if (formIndex === -1 || activeTestTab !== testType.id) return null;
@@ -538,7 +670,7 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
                     <div>PRISM</div>
                     <div>PD</div>
                   </div>
-                  
+
                   {/* DV Row */}
                   <div className="grid grid-cols-8 gap-2 items-center">
                     <div className="col-span-2 font-medium text-sm text-muted-foreground pl-2">Distance Vision (DV)</div>
@@ -594,7 +726,7 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
                     <div>PRISM</div>
                     <div>PD</div>
                   </div>
-                  
+
                   {/* DV Row */}
                   <div className="grid grid-cols-8 gap-2 items-center">
                     <div className="col-span-2 font-medium text-sm text-muted-foreground pl-2">Distance Vision (DV)</div>
@@ -648,12 +780,12 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
             <div className="grid grid-cols-2 gap-3">
               {LENS_TYPES.map(type => (
                 <div key={type} className="flex items-center space-x-2">
-                  <Checkbox 
-                    id={`type-${type}`} 
+                  <Checkbox
+                    id={`type-${type}`}
                     checked={form.watch("lensTypes").includes(type)}
                     onCheckedChange={(checked) => {
                       const current = form.getValues("lensTypes");
-                      const updated = checked 
+                      const updated = checked
                         ? [...current, type]
                         : current.filter(t => t !== type);
                       form.setValue("lensTypes", updated);
@@ -690,7 +822,7 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
       <Card>
         <CardContent className="pt-6">
           <Label className="text-base font-semibold mb-2 block">Clinical Notes / Comments</Label>
-          <Textarea 
+          <Textarea
             placeholder="Any special instructions for lenses, tinting, or general notes..."
             className="h-24 resize-none"
             {...form.register("notes")}
@@ -707,57 +839,5 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
         </Button>
       </div>
     </form>
-
-    {/* Inline new-customer dialog (kept outside the <form> so its inputs don't submit the prescription) */}
-    <Dialog open={newCustomerOpen} onOpenChange={(open) => { if (!creatingCustomer) setNewCustomerOpen(open); }}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>New customer</DialogTitle>
-          <DialogDescription>
-            Create the customer profile now; it is saved to Customers and selected for this prescription.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="space-y-4 py-2">
-          <div className="space-y-2">
-            <Label htmlFor="newCustomerName">Full name <span className="text-destructive">*</span></Label>
-            <Input
-              id="newCustomerName"
-              autoFocus
-              value={newCustomer.fullName}
-              onChange={(e) => setNewCustomer((s) => ({ ...s, fullName: e.target.value }))}
-              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleCreateCustomer(); } }}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="newCustomerPhone">Mobile number <span className="text-destructive">*</span></Label>
-            <Input
-              id="newCustomerPhone"
-              inputMode="tel"
-              value={newCustomer.phone}
-              onChange={(e) => setNewCustomer((s) => ({ ...s, phone: e.target.value }))}
-              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleCreateCustomer(); } }}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="newCustomerEmail">Email (optional)</Label>
-            <Input
-              id="newCustomerEmail"
-              type="email"
-              value={newCustomer.email}
-              onChange={(e) => setNewCustomer((s) => ({ ...s, email: e.target.value }))}
-            />
-          </div>
-        </div>
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => setNewCustomerOpen(false)} disabled={creatingCustomer}>
-            Cancel
-          </Button>
-          <Button type="button" onClick={handleCreateCustomer} disabled={creatingCustomer}>
-            {creatingCustomer ? "Creating…" : "Create & select"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-    </>
   );
 }

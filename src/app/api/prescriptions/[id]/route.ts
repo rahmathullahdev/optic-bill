@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
+import { findOrCreateCustomer } from '@/lib/customers/duplicates';
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const authGuard = await requireAuth(req);
@@ -24,7 +25,12 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
 
   try {
     const { id } = await params;
-    const body = await req.json();
+    const { customer: inlineCustomer, ...body } = await req.json();
+    // Same walk-in rule as POST: details instead of an id → reuse or create.
+    if (!body.customerId && inlineCustomer) {
+      const result = await findOrCreateCustomer(inlineCustomer, authGuard.id);
+      body.customerId = String(result.customer.id);
+    }
     const updated = await SanityStore.update('prescription', id, body);
     return NextResponse.json({ success: true, data: updated });
   } catch (error: any) {
