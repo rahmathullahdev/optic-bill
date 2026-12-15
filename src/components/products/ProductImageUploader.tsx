@@ -3,9 +3,10 @@
 import { useState, useRef } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { UploadCloud, X, Image as ImageIcon } from "lucide-react";
+import { UploadCloud, X, Loader2, Image as ImageIcon } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { formatImageBytes, optimizeImageToWebp } from "@/lib/image-optimizer";
 
 interface ProductImageUploaderProps {
   maxImages?: number;
@@ -14,6 +15,7 @@ interface ProductImageUploaderProps {
 export function ProductImageUploader({ maxImages = 5 }: ProductImageUploaderProps) {
   const [images, setImages] = useState<{ id: string; url: string; file: File }[]>([]);
   const [isDragging, setIsDragging] = useState(false);
+  const [isOptimizing, setIsOptimizing] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleDragOver = (e: React.DragEvent) => {
@@ -45,23 +47,39 @@ export function ProductImageUploader({ maxImages = 5 }: ProductImageUploaderProp
     }
   };
 
-  const processFiles = (files: File[]) => {
-    const validImageFiles = files.filter(f => f.type.startsWith("image/"));
-    
+  const processFiles = async (files: File[]) => {
+    const validImageFiles = files.filter((f) => f.type.startsWith("image/"));
+
     if (validImageFiles.length === 0) return;
-    
+
     if (images.length + validImageFiles.length > maxImages) {
       toast.error(`You can only upload up to ${maxImages} images.`);
       return;
     }
 
-    const newImages = validImageFiles.map(file => ({
-      id: Math.random().toString(36).substring(7),
-      url: URL.createObjectURL(file),
-      file
-    }));
+    setIsOptimizing(true);
+    try {
+      const optimizedFiles = await Promise.all(
+        validImageFiles.map((file) =>
+          optimizeImageToWebp(file, { maxDimension: 1200, quality: 0.82 })
+        )
+      );
 
-    setImages(prev => [...prev, ...newImages]);
+      const newImages = optimizedFiles.map((file) => ({
+        id: Math.random().toString(36).substring(7),
+        url: URL.createObjectURL(file),
+        file,
+      }));
+
+      setImages((prev) => [...prev, ...newImages]);
+      toast.success(
+        optimizedFiles.length === 1
+          ? `Image optimized to WebP (${formatImageBytes(optimizedFiles[0].size)})`
+          : `${optimizedFiles.length} images optimized to WebP`
+      );
+    } finally {
+      setIsOptimizing(false);
+    }
   };
 
   const removeImage = (id: string) => {
@@ -108,16 +126,20 @@ export function ProductImageUploader({ maxImages = 5 }: ProductImageUploaderProp
             disabled={images.length >= maxImages}
           />
           <div className="rounded-full bg-primary/10 p-4 mb-4">
-            <UploadCloud className="h-6 w-6 text-primary" />
+            {isOptimizing ? (
+              <Loader2 className="h-6 w-6 text-primary animate-spin" />
+            ) : (
+              <UploadCloud className="h-6 w-6 text-primary" />
+            )}
           </div>
           <p className="text-sm font-medium mb-1">
-            Drag & drop your images here
+            {isOptimizing ? "Optimizing images to WebP..." : "Drag & drop your images here"}
           </p>
           <p className="text-xs text-muted-foreground">
             or click to browse from your computer
           </p>
           <p className="text-xs text-muted-foreground mt-2">
-            Supports: JPG, PNG, WEBP (Max 5MB each)
+            Auto-converts JPG, PNG &amp; WEBP to optimized WebP (Max 1200px)
           </p>
         </div>
 
@@ -149,6 +171,9 @@ export function ProductImageUploader({ maxImages = 5 }: ProductImageUploaderProp
                     Thumbnail
                   </div>
                 )}
+                <div className="absolute bottom-2 right-2 bg-background/85 backdrop-blur-xs text-foreground text-[10px] px-2 py-0.5 rounded-full border border-border/60 font-medium">
+                  WebP &bull; {formatImageBytes(image.file.size)}
+                </div>
               </div>
             ))}
             

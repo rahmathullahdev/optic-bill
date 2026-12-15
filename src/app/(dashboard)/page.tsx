@@ -69,45 +69,45 @@ export default function DashboardPage() {
     >
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <div className="bg-card border border-border rounded-lg p-4 sm:p-5 flex items-center gap-3 sm:space-x-4 shadow-sm">
-          <div className="bg-primary/10 p-3 rounded-full text-primary shrink-0">
-            <IndianRupee className="h-6 w-6" />
+        <div className="group bg-card border border-border/80 rounded-xl p-4 sm:p-5 flex items-center gap-3 sm:space-x-4 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_6px_18px_-4px_rgba(15,23,42,0.04)] hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md transition-all duration-200">
+          <div className="bg-primary/10 ring-1 ring-primary/15 p-3 rounded-xl text-primary shrink-0 group-hover:bg-primary/15 transition-colors">
+            <IndianRupee className="h-5 w-5" />
           </div>
           <div className="min-w-0">
-            <p className="text-sm font-medium text-muted-foreground">Total Revenue (This Month)</p>
-            <p className="text-2xl font-semibold text-foreground">
+            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Total Revenue (This Month)</p>
+            <p className="text-2xl font-bold tracking-tight text-foreground mt-0.5">
               {formatCurrency(salesData?.kpis?.revenue || 0)}
             </p>
           </div>
         </div>
 
-        <div className="bg-card border border-border rounded-lg p-4 sm:p-5 flex items-center gap-3 sm:space-x-4 shadow-sm">
-          <div className="bg-primary/10 p-3 rounded-full text-primary shrink-0">
-            <FileText className="h-6 w-6" />
+        <div className="group bg-card border border-border/80 rounded-xl p-4 sm:p-5 flex items-center gap-3 sm:space-x-4 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_6px_18px_-4px_rgba(15,23,42,0.04)] hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md transition-all duration-200">
+          <div className="bg-primary/10 ring-1 ring-primary/15 p-3 rounded-xl text-primary shrink-0 group-hover:bg-primary/15 transition-colors">
+            <FileText className="h-5 w-5" />
           </div>
           <div className="min-w-0">
-            <p className="text-sm font-medium text-muted-foreground">Invoices (This Month)</p>
-            <p className="text-2xl font-semibold text-foreground">{salesData?.kpis?.totalInvoices || 0}</p>
+            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Invoices (This Month)</p>
+            <p className="text-2xl font-bold tracking-tight text-foreground mt-0.5">{salesData?.kpis?.totalInvoices || 0}</p>
           </div>
         </div>
 
-        <div className="bg-card border border-border rounded-lg p-4 sm:p-5 flex items-center gap-3 sm:space-x-4 shadow-sm">
-          <div className="bg-primary/10 p-3 rounded-full text-primary shrink-0">
-            <Users className="h-6 w-6" />
+        <div className="group bg-card border border-border/80 rounded-xl p-4 sm:p-5 flex items-center gap-3 sm:space-x-4 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_6px_18px_-4px_rgba(15,23,42,0.04)] hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md transition-all duration-200">
+          <div className="bg-primary/10 ring-1 ring-primary/15 p-3 rounded-xl text-primary shrink-0 group-hover:bg-primary/15 transition-colors">
+            <Users className="h-5 w-5" />
           </div>
           <div className="min-w-0">
-            <p className="text-sm font-medium text-muted-foreground">New Customers</p>
-            <p className="text-2xl font-semibold text-foreground">{customerData?.kpis?.newCustomers || 0}</p>
+            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">New Customers</p>
+            <p className="text-2xl font-bold tracking-tight text-foreground mt-0.5">{customerData?.kpis?.newCustomers || 0}</p>
           </div>
         </div>
 
-        <div className="bg-card border border-border rounded-lg p-4 sm:p-5 flex items-center gap-3 sm:space-x-4 shadow-sm">
-          <div className="bg-primary/10 p-3 rounded-full text-primary shrink-0">
-            <Package className="h-6 w-6" />
+        <div className="group bg-card border border-border/80 rounded-xl p-4 sm:p-5 flex items-center gap-3 sm:space-x-4 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_6px_18px_-4px_rgba(15,23,42,0.04)] hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md transition-all duration-200">
+          <div className="bg-primary/10 ring-1 ring-primary/15 p-3 rounded-xl text-primary shrink-0 group-hover:bg-primary/15 transition-colors">
+            <Package className="h-5 w-5" />
           </div>
           <div className="min-w-0">
-            <p className="text-sm font-medium text-muted-foreground">Products Sold (Top 5)</p>
-            <p className="text-2xl font-semibold text-foreground">{totalProductsSold}</p>
+            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Products Sold (Top 5)</p>
+            <p className="text-2xl font-bold tracking-tight text-foreground mt-0.5">{totalProductsSold}</p>
           </div>
         </div>
       </div>

@@ -11,7 +11,7 @@ export default function LoginPage() {
       {/* Optical Pattern Background */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-0">
         <Image
-          src="/images/optical-pattern-v2.jpg"
+          src="/images/optical-pattern-v2.webp"
           alt=""
           fill
           priority
@@ -50,7 +50,7 @@ export default function LoginPage() {
               {/* Subtle Inverted Pattern Texture */}
               <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-12">
                 <Image
-                  src="/images/optical-pattern-v2.jpg"
+                  src="/images/optical-pattern-v2.webp"
                   alt=""
                   fill
                   sizes="400px"

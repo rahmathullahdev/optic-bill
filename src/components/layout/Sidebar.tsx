@@ -233,18 +233,18 @@ export function Sidebar() {
   const { user } = useAuth();
 
   return (
-    <aside className="w-56 bg-card border-r border-border h-full flex flex-col transition-all duration-300">
+    <aside className="w-60 bg-sidebar border-r border-sidebar-border h-full flex flex-col transition-all duration-300">
       {/* Logo */}
-      <div className="h-16 flex items-center gap-2.5 px-5 border-b border-border shrink-0">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm shrink-0">
+      <div className="h-16 flex items-center gap-2.5 px-5 border-b border-sidebar-border shrink-0">
+        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm shadow-primary/20 shrink-0">
           <Glasses className="h-4 w-4" />
         </div>
         <span className="font-bold text-base text-foreground tracking-tight">Optics ERP</span>
       </div>
 
       {/* Nav */}
-      <nav className="flex-1 py-4 px-3 overflow-y-auto flex flex-col">
-        <div className="space-y-0.5">
+      <nav className="flex-1 py-4 px-3 overflow-y-auto [scrollbar-width:thin] flex flex-col">
+        <div className="space-y-1">
           {NAV_ITEMS.filter((item) => item.name !== "Settings" && (!user || item.roles.includes(user.role))).map((item) => {
             if (item.children) {
               return (
@@ -267,14 +267,14 @@ export function Sidebar() {
                 key={item.name}
                 href={item.href}
                 className={cn(
-                  "flex items-center px-3 py-2 text-sm font-medium rounded-md transition-colors",
+                  "flex items-center px-3 py-2 text-sm font-medium rounded-lg transition-all",
                   isActive
-                    ? "bg-primary/10 text-primary"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                    ? "bg-primary/10 text-primary border border-primary/15 shadow-xs font-semibold"
+                    : "text-muted-foreground hover:bg-muted/80 hover:text-foreground border border-transparent"
                 )}
               >
                 <item.icon
-                  className={cn("mr-3 h-5 w-5 shrink-0", isActive ? "text-primary" : "text-muted-foreground")}
+                  className={cn("mr-3 h-4 w-4 shrink-0", isActive ? "text-primary" : "text-muted-foreground")}
                 />
                 {item.name}
               </Link>
@@ -282,7 +282,7 @@ export function Sidebar() {
           })}
         </div>
 
-        <div className="mt-auto pt-4 space-y-0.5">
+        <div className="mt-auto pt-4 border-t border-border/60 space-y-1">
           {NAV_ITEMS.filter((item) => item.name === "Settings" && (!user || item.roles.includes(user.role))).map((item) => {
             const isActive =
               item.href === "/"
@@ -294,14 +294,14 @@ export function Sidebar() {
                 key={item.name}
                 href={item.href}
                 className={cn(
-                  "flex items-center px-3 py-2 text-sm font-medium rounded-md transition-colors",
+                  "flex items-center px-3 py-2 text-sm font-medium rounded-lg transition-all",
                   isActive
-                    ? "bg-primary/10 text-primary"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                    ? "bg-primary/10 text-primary border border-primary/15 shadow-xs font-semibold"
+                    : "text-muted-foreground hover:bg-muted/80 hover:text-foreground border border-transparent"
                 )}
               >
                 <item.icon
-                  className={cn("mr-3 h-5 w-5 shrink-0", isActive ? "text-primary" : "text-muted-foreground")}
+                  className={cn("mr-3 h-4 w-4 shrink-0", isActive ? "text-primary" : "text-muted-foreground")}
                 />
                 {item.name}
               </Link>

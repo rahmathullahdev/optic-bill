@@ -277,11 +277,11 @@ export default function MarketingDashboard() {
       }
     >
       {/* Stat Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="border-none bg-gradient-to-br from-violet-500/10 to-violet-500/5">
-          <CardContent className="p-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <Card className="border-violet-500/20 bg-gradient-to-br from-violet-500/10 to-violet-500/5 py-0">
+          <CardContent className="p-4 sm:p-5">
             <div className="flex items-center gap-3">
-              <div className="p-2 bg-violet-500/20 rounded-lg">
+              <div className="p-2.5 bg-violet-500/15 rounded-xl">
                 <Cake className="h-5 w-5 text-violet-600 dark:text-violet-400" />
               </div>
               <div>
@@ -292,10 +292,10 @@ export default function MarketingDashboard() {
           </CardContent>
         </Card>
 
-        <Card className="border-none bg-gradient-to-br from-rose-500/10 to-rose-500/5">
-          <CardContent className="p-4">
+        <Card className="border-rose-500/20 bg-gradient-to-br from-rose-500/10 to-rose-500/5 py-0">
+          <CardContent className="p-4 sm:p-5">
             <div className="flex items-center gap-3">
-              <div className="p-2 bg-rose-500/20 rounded-lg">
+              <div className="p-2.5 bg-rose-500/15 rounded-xl">
                 <Heart className="h-5 w-5 text-rose-600 dark:text-rose-400" />
               </div>
               <div>
@@ -306,10 +306,10 @@ export default function MarketingDashboard() {
           </CardContent>
         </Card>
 
-        <Card className="border-none bg-gradient-to-br from-amber-500/10 to-amber-500/5">
-          <CardContent className="p-4">
+        <Card className="border-amber-500/20 bg-gradient-to-br from-amber-500/10 to-amber-500/5 py-0">
+          <CardContent className="p-4 sm:p-5">
             <div className="flex items-center gap-3">
-              <div className="p-2 bg-amber-500/20 rounded-lg">
+              <div className="p-2.5 bg-amber-500/15 rounded-xl">
                 <Gift className="h-5 w-5 text-amber-600 dark:text-amber-400" />
               </div>
               <div>
@@ -320,10 +320,10 @@ export default function MarketingDashboard() {
           </CardContent>
         </Card>
 
-        <Card className="border-none bg-gradient-to-br from-slate-500/10 to-slate-500/5">
-          <CardContent className="p-4">
+        <Card className="border-border/80 bg-gradient-to-br from-slate-500/10 to-slate-500/5 py-0">
+          <CardContent className="p-4 sm:p-5">
             <div className="flex items-center gap-3">
-              <div className="p-2 bg-slate-500/20 rounded-lg">
+              <div className="p-2.5 bg-slate-500/15 rounded-xl">
                 <VolumeX className="h-5 w-5 text-slate-600 dark:text-slate-400" />
               </div>
               <div>
@@ -335,112 +335,115 @@ export default function MarketingDashboard() {
         </Card>
       </div>
 
-      {/* Filters */}
-      <div className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            className="pl-9"
-            placeholder="Search by name or phone..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
-        <Button
-          variant={hideDnd ? "default" : "outline"}
-          onClick={() => setHideDnd((v) => !v)}
-          className="gap-2"
-        >
-          <VolumeX className="h-4 w-4" />
-          {hideDnd ? "Showing non-DND only" : "Include DND"}
-        </Button>
-      </div>
-
-      {/* Tabs */}
-      <Tabs defaultValue="birthdays">
-        <TabsList className="mb-4 bg-muted/50">
-          <TabsTrigger value="birthdays" className="gap-2 data-[state=active]:bg-background">
-            <Cake className="w-4 h-4" />
-            Birthdays
-            {birthdays.length > 0 && (
-              <Badge variant="secondary" className="ml-1 h-5 min-w-5 rounded-full px-1.5 text-xs">
-                {filteredBdays.length}
-              </Badge>
-            )}
-          </TabsTrigger>
-          <TabsTrigger value="anniversaries" className="gap-2 data-[state=active]:bg-background">
-            <Heart className="w-4 h-4" />
-            Anniversaries
-            {anniversaries.length > 0 && (
-              <Badge variant="secondary" className="ml-1 h-5 min-w-5 rounded-full px-1.5 text-xs">
-                {filteredAnnivs.length}
-              </Badge>
-            )}
-          </TabsTrigger>
-        </TabsList>
-
-        {loading ? (
-          <div className="flex items-center justify-center h-48">
-            <OpticsLoader size="md" />
+      {/* Filters & Celebrations List */}
+      <Card className="py-0">
+        <CardContent className="p-4 sm:p-6 space-y-5">
+          <div className="flex flex-col sm:flex-row gap-3">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                className="pl-9"
+                placeholder="Search by name or phone..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+            <Button
+              variant={hideDnd ? "default" : "outline"}
+              onClick={() => setHideDnd((v) => !v)}
+              className="gap-2 shrink-0"
+            >
+              <VolumeX className="h-4 w-4" />
+              {hideDnd ? "Showing non-DND only" : "Include DND"}
+            </Button>
           </div>
-        ) : (
-          <>
-            <TabsContent value="birthdays" className="space-y-3 mt-0">
-              {filteredBdays.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
-                  <Cake className="h-12 w-12 mb-3 opacity-20" />
-                  <p className="font-medium">No birthdays in {MONTH_NAMES[month - 1]}</p>
-                  <p className="text-sm mt-1">Make sure customers have their date of birth recorded.</p>
-                </div>
-              ) : (
-                filteredBdays
-                  .sort((a, b) => {
-                    const da = a.dateOfBirth ? daysUntil(a.dateOfBirth, month, year) : 999;
-                    const db = b.dateOfBirth ? daysUntil(b.dateOfBirth, month, year) : 999;
-                    return da - db;
-                  })
-                  .map((c) => (
-                    <CustomerCard
-                      key={c.id}
-                      customer={c}
-                      dateField="dateOfBirth"
-                      label="Birthday"
-                      month={month}
-                      year={year}
-                    />
-                  ))
-              )}
-            </TabsContent>
 
-            <TabsContent value="anniversaries" className="space-y-3 mt-0">
-              {filteredAnnivs.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
-                  <Heart className="h-12 w-12 mb-3 opacity-20" />
-                  <p className="font-medium">No anniversaries in {MONTH_NAMES[month - 1]}</p>
-                  <p className="text-sm mt-1">Make sure customers have their anniversary date recorded.</p>
-                </div>
-              ) : (
-                filteredAnnivs
-                  .sort((a, b) => {
-                    const da = a.anniversaryDate ? daysUntil(a.anniversaryDate, month, year) : 999;
-                    const db = b.anniversaryDate ? daysUntil(b.anniversaryDate, month, year) : 999;
-                    return da - db;
-                  })
-                  .map((c) => (
-                    <CustomerCard
-                      key={c.id}
-                      customer={c}
-                      dateField="anniversaryDate"
-                      label="Anniversary"
-                      month={month}
-                      year={year}
-                    />
-                  ))
-              )}
-            </TabsContent>
-          </>
-        )}
-      </Tabs>
+          <Tabs defaultValue="birthdays" className="space-y-4">
+            <TabsList className="bg-muted/60">
+              <TabsTrigger value="birthdays" className="gap-2 px-3">
+                <Cake className="w-4 h-4" />
+                Birthdays
+                {birthdays.length > 0 && (
+                  <Badge variant="secondary" className="ml-1 h-5 min-w-5 rounded-full px-1.5 text-xs">
+                    {filteredBdays.length}
+                  </Badge>
+                )}
+              </TabsTrigger>
+              <TabsTrigger value="anniversaries" className="gap-2 px-3">
+                <Heart className="w-4 h-4" />
+                Anniversaries
+                {anniversaries.length > 0 && (
+                  <Badge variant="secondary" className="ml-1 h-5 min-w-5 rounded-full px-1.5 text-xs">
+                    {filteredAnnivs.length}
+                  </Badge>
+                )}
+              </TabsTrigger>
+            </TabsList>
+
+            {loading ? (
+              <div className="flex items-center justify-center h-48">
+                <OpticsLoader size="md" />
+              </div>
+            ) : (
+              <>
+                <TabsContent value="birthdays" className="space-y-3 mt-0">
+                  {filteredBdays.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center py-14 rounded-lg border border-dashed border-border bg-muted/20 text-muted-foreground">
+                      <Cake className="h-10 w-10 mb-3 opacity-30" />
+                      <p className="font-medium text-foreground">No birthdays in {MONTH_NAMES[month - 1]}</p>
+                      <p className="text-sm mt-1">Make sure customers have their date of birth recorded.</p>
+                    </div>
+                  ) : (
+                    filteredBdays
+                      .sort((a, b) => {
+                        const da = a.dateOfBirth ? daysUntil(a.dateOfBirth, month, year) : 999;
+                        const db = b.dateOfBirth ? daysUntil(b.dateOfBirth, month, year) : 999;
+                        return da - db;
+                      })
+                      .map((c) => (
+                        <CustomerCard
+                          key={c.id}
+                          customer={c}
+                          dateField="dateOfBirth"
+                          label="Birthday"
+                          month={month}
+                          year={year}
+                        />
+                      ))
+                  )}
+                </TabsContent>
+
+                <TabsContent value="anniversaries" className="space-y-3 mt-0">
+                  {filteredAnnivs.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center py-14 rounded-lg border border-dashed border-border bg-muted/20 text-muted-foreground">
+                      <Heart className="h-10 w-10 mb-3 opacity-30" />
+                      <p className="font-medium text-foreground">No anniversaries in {MONTH_NAMES[month - 1]}</p>
+                      <p className="text-sm mt-1">Make sure customers have their anniversary date recorded.</p>
+                    </div>
+                  ) : (
+                    filteredAnnivs
+                      .sort((a, b) => {
+                        const da = a.anniversaryDate ? daysUntil(a.anniversaryDate, month, year) : 999;
+                        const db = b.anniversaryDate ? daysUntil(b.anniversaryDate, month, year) : 999;
+                        return da - db;
+                      })
+                      .map((c) => (
+                        <CustomerCard
+                          key={c.id}
+                          customer={c}
+                          dateField="anniversaryDate"
+                          label="Anniversary"
+                          month={month}
+                          year={year}
+                        />
+                      ))
+                  )}
+                </TabsContent>
+              </>
+            )}
+          </Tabs>
+        </CardContent>
+      </Card>
     </PageContainer>
   );
 }

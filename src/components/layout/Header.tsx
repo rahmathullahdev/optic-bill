@@ -20,7 +20,7 @@ export function Header() {
   const isOnline = useNetworkStatus();
 
   return (
-    <header className="h-14 sm:h-16 border-b border-border bg-card flex items-center justify-between gap-2 px-3 sm:px-4 md:px-6 shadow-sm sticky top-0 z-30">
+    <header className="h-14 sm:h-16 border-b border-border/80 bg-card/85 backdrop-blur-md flex items-center justify-between gap-2 px-3 sm:px-4 md:px-6 shadow-xs sticky top-0 z-30">
       <div className="flex items-center gap-1.5 sm:gap-4 min-w-0">
         {/* Mobile hamburger */}
         <Sheet open={open} onOpenChange={setOpen}>

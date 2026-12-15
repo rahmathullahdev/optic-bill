@@ -8,6 +8,7 @@ import { AlertCircle, ArrowRight, Eye, EyeOff, Loader2, Lock, Mail } from "lucid
 
 import { useAuth } from "@/lib/auth-context";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -75,10 +76,14 @@ export function LoginForm() {
 
       const urlParams = new URLSearchParams(window.location.search);
       if (urlParams.get("expired") === "true") {
-        void Promise.resolve().then(() => {
-          setError("Your session has expired. Please log in again.");
-        });
         window.history.replaceState({}, document.title, window.location.pathname);
+        const timer = window.setTimeout(() => {
+          toast.warning("Your session has expired. Please log in again.", {
+            id: "session-expired",
+            duration: 4000,
+          });
+        }, 50);
+        return () => window.clearTimeout(timer);
       }
     }
   }, [form]);
