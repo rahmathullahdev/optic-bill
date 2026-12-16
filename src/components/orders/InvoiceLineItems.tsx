@@ -1,8 +1,10 @@
-import { Minus, Plus, Trash2, AlertCircle } from "lucide-react";
+import { Minus, Plus, Trash2, AlertCircle, Stethoscope } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiProduct } from "@/services/product.service";
+import { needsLabJob } from "@/lib/products/product-type";
+import { powerSnapshotLines, type RxEye, type RxPowerSnapshot } from "@/lib/prescriptions/power";
 
 export interface InvoiceLineItem {
   product: ApiProduct;
@@ -11,6 +13,11 @@ export interface InvoiceLineItem {
   discountPercent?: number;
   /** Flat discount on this line, in paise, applied after the percentage */
   discountAmount?: number;
+  /** Prescription a lens line is made to, and for which eye(s). */
+  prescriptionId?: string;
+  rxEyes?: RxEye[];
+  /** Power copied from that prescription, for the live preview and prints. */
+  rxPower?: RxPowerSnapshot | null;
 }
 
 interface InvoiceLineItemsProps {
@@ -20,11 +27,40 @@ interface InvoiceLineItemsProps {
   onChangeDiscountAmount?: (productId: string, discountAmount: number) => void;
   /** Combo-offer discount already applied per product (paise), shown under the line total */
   comboDiscounts?: Record<string, number>;
+  /** Opens the prescription picker for a lens line; the button only shows when provided. */
+  onPickPrescription?: (productId: string) => void;
   onRemove: (productId: string) => void;
   disabled?: boolean;
 }
 
-export function InvoiceLineItems({ items, onChangeQuantity, onChangeDiscount, onChangeDiscountAmount, comboDiscounts = {}, onRemove, disabled }: InvoiceLineItemsProps) {
+/** The "Rx" button and the chosen power, shown under a lens line. */
+function LinePrescription({ item, onPick, disabled }: { item: InvoiceLineItem; onPick?: (productId: string) => void; disabled?: boolean }) {
+  if (!onPick || !needsLabJob(item.product as any)) return null;
+  const lines = powerSnapshotLines(item.rxPower);
+  return (
+    <div className="mt-1 flex flex-wrap items-start gap-x-2 gap-y-0.5 text-xs">
+      <Button
+        type="button"
+        variant={item.prescriptionId ? "secondary" : "outline"}
+        size="sm"
+        className="h-6 px-2 text-xs"
+        disabled={disabled}
+        onClick={() => onPick(item.product.id)}
+        data-testid={`line-rx-${item.product.id}`}
+      >
+        <Stethoscope className="h-3 w-3 mr-1" />
+        {item.prescriptionId ? `Rx ${item.rxPower?.prescriptionNumber || ""} (${(item.rxEyes || []).join("+") || "R+L"})` : "Add prescription"}
+      </Button>
+      {lines.length > 0 && (
+        <div className="text-muted-foreground font-mono" data-testid={`line-rx-power-${item.product.id}`}>
+          {lines.map((t) => <div key={t}>{t}</div>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function InvoiceLineItems({ items, onChangeQuantity, onChangeDiscount, onChangeDiscountAmount, comboDiscounts = {}, onPickPrescription, onRemove, disabled }: InvoiceLineItemsProps) {
   if (items.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-12 px-4 text-center border border-dashed rounded-md bg-muted/20">
@@ -58,7 +94,10 @@ export function InvoiceLineItems({ items, onChangeQuantity, onChangeDiscount, on
             <div key={product.id} className="p-3 sm:p-0 flex flex-col sm:grid sm:grid-cols-12 sm:gap-2 sm:items-center hover:bg-muted/30 transition-colors">
               {/* Mobile: Product Name & Delete */}
               <div className="flex justify-between items-start sm:hidden mb-2">
-                <div className="font-medium text-sm">{product.name}</div>
+                <div>
+                  <div className="font-medium text-sm">{product.name}</div>
+                  <LinePrescription item={item} onPick={onPickPrescription} disabled={disabled} />
+                </div>
                 <Button 
                   variant="ghost" 
                   size="icon" 
@@ -72,9 +111,10 @@ export function InvoiceLineItems({ items, onChangeQuantity, onChangeDiscount, on
 
               {/* Desktop: Details */}
               <div className="sm:col-span-4 sm:p-3 sm:border-r border-transparent flex justify-between items-center hidden sm:flex">
-                <div className="flex flex-col truncate pr-2">
+                <div className="flex flex-col min-w-0 pr-2">
                   <span className="font-medium text-sm truncate">{product.name}</span>
                   <span className="text-xs text-muted-foreground">SKU: {product.sku}</span>
+                  <LinePrescription item={item} onPick={onPickPrescription} disabled={disabled} />
                 </div>
               </div>
 

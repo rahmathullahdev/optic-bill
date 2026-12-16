@@ -3,6 +3,7 @@ import { ApiInvoice } from "@/types/order";
 import { ApiCustomer } from "@/types/customer";
 import { formatCurrency } from "@/lib/utils";
 import { InvoiceLineItem } from "../InvoiceLineItems";
+import { powerSnapshotLines } from "@/lib/prescriptions/power";
 
 export interface PrintableInvoiceProps {
   invoice: ApiInvoice;
@@ -68,7 +69,16 @@ export const PrintableInvoice = forwardRef<HTMLDivElement, PrintableInvoiceProps
               return (
                 <tr key={idx} className="border-b border-gray-200 align-top">
                   <td className="py-2">{idx + 1}</td>
-                  <td className="py-2"><div className="font-medium">{item.product?.name || (item as any).name}</div>{item.product?.sku && <div className="text-[10px] text-gray-600">{item.product.sku}</div>}</td>
+                  <td className="py-2">
+                    <div className="font-medium">{item.product?.name || (item as any).name}</div>
+                    {item.product?.sku && <div className="text-[10px] text-gray-600">{item.product.sku}</div>}
+                    {item.rxPower && (
+                      <div className="text-[10px] text-gray-700 mt-0.5">
+                        {item.rxPower.prescriptionNumber && <div>Rx {item.rxPower.prescriptionNumber}{item.rxPower.patientName ? ` · ${item.rxPower.patientName}` : ""}</div>}
+                        {powerSnapshotLines(item.rxPower).map((t) => <div key={t}>{t}</div>)}
+                      </div>
+                    )}
+                  </td>
                   <td className="py-2 text-right">{formatCurrency(rate)}</td>
                   <td className="py-2 text-right">{qty}</td>
                   <td className="py-2 text-right">{formatCurrency(rate * qty)}</td>
@@ -81,13 +91,14 @@ export const PrintableInvoice = forwardRef<HTMLDivElement, PrintableInvoiceProps
         <div className="ml-auto w-72 space-y-1">
           <div className="flex justify-between"><span>Subtotal</span><span>{formatCurrency(subtotal)}</span></div>
           {discount > 0 && <div className="flex justify-between"><span>Discount</span><span>-{formatCurrency(discount)}</span></div>}
-          <div className="flex justify-between"><span>Tax (GST)</span><span>{formatCurrency(tax)}</span></div>
+          <div className="flex justify-between"><span>{inv.taxMode === "INCLUSIVE" ? "GST (included in prices)" : "Tax (GST)"}</span><span>{formatCurrency(tax)}</span></div>
           <div className="flex justify-between font-bold text-base border-t pt-1"><span>Grand Total</span><span>{formatCurrency(grand)}</span></div>
           <div className="flex justify-between"><span>Paid</span><span>{formatCurrency(paid)}</span></div>
           <div className="flex justify-between font-semibold"><span>Balance Due</span><span>{formatCurrency(balance)}</span></div>
         </div>
 
         <div className="mt-10 pt-4 border-t text-center text-[10px] text-gray-600">
+          {inv.notes && <p className="text-left text-[11px] text-black mb-2 whitespace-pre-wrap">Note: {inv.notes}</p>}
           <p className="font-semibold text-black">Thank you for your business!</p>
           <p>Please retain this invoice for warranty, returns, and service records.</p>
         </div>

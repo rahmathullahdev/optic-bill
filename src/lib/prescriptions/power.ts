@@ -41,6 +41,74 @@ export function powerSummary(eye: EyeValues | undefined | null): string {
   return parts.join(" ");
 }
 
+export type RxEye = "R" | "L";
+
+export interface RxEyePower {
+  sph?: string | null;
+  cyl?: string | null;
+  axis?: number | string | null;
+  add?: string | null;
+  pd?: string | null;
+}
+
+/**
+ * The power copied onto an invoice line and its lab job when a lens is sold
+ * against a prescription. A snapshot, so later edits to the Rx do not change
+ * what the lab was told to make.
+ */
+export interface RxPowerSnapshot {
+  prescriptionId: string;
+  prescriptionNumber?: string | null;
+  patientName?: string | null;
+  testType?: string | null;
+  /** Which eyes this line is for (a single lens is one eye). */
+  eyes: RxEye[];
+  right?: RxEyePower | null;
+  left?: RxEyePower | null;
+  totalPd?: string | null;
+}
+
+const eyePower = (test: any, side: "right" | "left"): RxEyePower | null => {
+  const dv = test?.[`${side}EyeDv`] || {};
+  const add = test?.[`${side}EyeAdd`] ?? null;
+  const pd = test?.[`${side}EyePd`] ?? null;
+  if (!dv.sph && !dv.cyl && !add) return null;
+  return { sph: dv.sph ?? null, cyl: dv.cyl ?? null, axis: dv.axis ?? null, add, pd };
+};
+
+/** Builds the snapshot for the chosen eyes from the prescription's primary test. */
+export function powerSnapshot(rx: any, eyes: RxEye[]): RxPowerSnapshot {
+  const test = primaryTest(rx?.tests);
+  const chosen: RxEye[] = eyes.length ? eyes : ["R", "L"];
+  return {
+    prescriptionId: String(rx?.id ?? rx?._id ?? ""),
+    prescriptionNumber: rx?.prescriptionNumber ?? null,
+    patientName: rx?.isForFamilyMember && rx?.patientName ? rx.patientName : rx?.customerName ?? null,
+    testType: test?.testType ?? null,
+    eyes: chosen,
+    right: chosen.includes("R") ? eyePower(test, "right") : null,
+    left: chosen.includes("L") ? eyePower(test, "left") : null,
+    totalPd: test?.totalPd ?? null,
+  };
+}
+
+/** One short line per eye, e.g. "R: −1.00 / −0.50 × 90 · Add +2.00", plus the PD. */
+export function powerSnapshotLines(snap: RxPowerSnapshot | null | undefined): string[] {
+  if (!snap) return [];
+  const out: string[] = [];
+  const eye = (label: string, p: RxEyePower | null | undefined) => {
+    if (!p) return;
+    let text = `${label}: ${powerSummary(p)}`;
+    if (p.add) text += ` · Add ${p.add}`;
+    if (p.pd) text += ` · PD ${p.pd}`;
+    out.push(text);
+  };
+  eye("R", snap.right);
+  eye("L", snap.left);
+  if (snap.totalPd) out.push(`PD ${snap.totalPd}`);
+  return out;
+}
+
 /** The test whose powers represent the prescription: the spectacle Rx, else the first with data. */
 export function primaryTest(tests: any[] | undefined | null): any | undefined {
   const list = Array.isArray(tests) ? tests : [];

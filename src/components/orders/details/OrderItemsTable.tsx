@@ -2,6 +2,8 @@ import { ApiInvoiceLine } from "@/types/order";
 import { formatCurrency } from "@/lib/utils";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PackageIcon } from "lucide-react";
+import Link from "next/link";
+import { powerSnapshotLines } from "@/lib/prescriptions/power";
 
 interface OrderItemsTableProps {
   lines: ApiInvoiceLine[];
@@ -45,6 +47,20 @@ export function OrderItemsTable({ lines }: OrderItemsTableProps) {
                     <TableCell>
                       <div className="font-medium text-foreground">{productName}</div>
                       {sku && <div className="text-xs text-muted-foreground mt-1">SKU: {sku}</div>}
+                      {line.rxPower && (
+                        <div className="text-xs text-muted-foreground mt-1 space-y-0.5" data-testid="line-rx-power">
+                          <div>
+                            Rx{" "}
+                            {line.prescriptionId ? (
+                              <Link href={`/prescriptions/${line.prescriptionId}`} className="text-primary hover:underline">
+                                {line.prescriptionNumber || `#${line.prescriptionId}`}
+                              </Link>
+                            ) : line.prescriptionNumber}
+                            {line.rxPower.patientName ? ` · ${line.rxPower.patientName}` : ""}
+                          </div>
+                          {powerSnapshotLines(line.rxPower).map((t) => <div key={t}>{t}</div>)}
+                        </div>
+                      )}
                     </TableCell>
                     <TableCell className="text-right">{line.quantity}</TableCell>
                     <TableCell className="text-right">{formatCurrency(line.unitPrice)}</TableCell>

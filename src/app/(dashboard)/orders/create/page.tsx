@@ -30,7 +30,9 @@ import { computePricing, eligibleComboPairs, offerIsLive, type ComboApplication,
 import { toast } from "sonner";
 import { Loader2, Receipt, Save, CheckCircle2, ScanLine, Printer, ReceiptText, FileText, Calendar, UserCheck, Tag, TicketPercent, Layers, X } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
-import { toCents } from "@/lib/billing";
+import { toCents, TAX_MODES, normalizeTaxMode, type TaxMode } from "@/lib/billing";
+import { Textarea } from "@/components/ui/textarea";
+import { PrescriptionPickerDialog } from "@/components/orders/PrescriptionPickerDialog";
 import Link from "next/link";
 import { useBarcodeScanner } from "@/hooks/useBarcodeScanner";
 import { useFetch } from "@/hooks/useApi";
@@ -56,6 +58,11 @@ export default function CreateOrderPage() {
   const [lineItems, setLineItems] = useState<InvoiceLineItem[]>([]);
   const [deliveryDate, setDeliveryDate] = useState<string>("");
   const [salespersonId, setSalespersonId] = useState<string | undefined>(undefined);
+  const [orderNotes, setOrderNotes] = useState<string>("");
+  // Tax rule for this bill: the shop default until the cashier picks another.
+  const [taxModeOverride, setTaxModeOverride] = useState<TaxMode | null>(null);
+  // Lens line whose prescription picker is open.
+  const [rxPickFor, setRxPickFor] = useState<string | null>(null);
   
   // Load users for salesperson dropdown
   const { data: usersResponse } = useFetch<{ success: boolean; data: { id: string; fullName: string; role: string }[] }>('/users');
@@ -170,9 +177,11 @@ export default function CreateOrderPage() {
 
   const saleOffers = useMemo(() => availableOffers.filter(o => offerKind(o) === 'DISCOUNT'), [availableOffers]);
   const comboOffers = useMemo(() => availableOffers.filter(o => offerKind(o) === 'COMBO'), [availableOffers]);
+  const taxMode: TaxMode = taxModeOverride ?? normalizeTaxMode(settings?.taxMode);
 
   const pricing = useMemo(() => computePricing({
     lines: pricingLines,
+    taxMode,
     offer: selectedOfferId ? availableOffers.find(o => o.id === selectedOfferId) || null : null,
     coupon,
     combos,
@@ -183,7 +192,7 @@ export default function CreateOrderPage() {
     roundToRupee,
     rules: settings?.discountRules || null,
     customerPhone: customer?.phone || walkIn.phone,
-  }), [pricingLines, selectedOfferId, availableOffers, coupon, combos, comboOffers, cartDiscountType, cartDiscountValue, roundToRupee, settings, customer, walkIn.phone]);
+  }), [pricingLines, taxMode, selectedOfferId, availableOffers, coupon, combos, comboOffers, cartDiscountType, cartDiscountValue, roundToRupee, settings, customer, walkIn.phone]);
 
   const totals = {
     subtotal: pricing.totals.grossAmount,
@@ -261,6 +270,9 @@ export default function CreateOrderPage() {
         sellingPrice: line.unitPrice,
       } as any,
       quantity: line.quantity,
+      prescriptionId: line.prescriptionId,
+      rxEyes: line.rxEyes,
+      rxPower: line.rxPower || null,
     }));
   }, [successInvoice]);
 
@@ -327,6 +339,16 @@ export default function CreateOrderPage() {
     setLineItems(prev => prev.map(i => i.product.id === productId ? { ...i, discountAmount } : i));
   };
 
+  const handlePickPrescription = (productId: string) => {
+    if (!customerId) {
+      toast.error("Enter the customer's mobile number first, so their prescriptions can be listed.");
+      return;
+    }
+    setRxPickFor(productId);
+  };
+
+  const rxPickItem = rxPickFor ? lineItems.find(i => i.product.id === rxPickFor) : undefined;
+
   const resetDiscounts = () => {
     setSelectedOfferId(undefined);
     setCombos([]);
@@ -378,7 +400,16 @@ export default function CreateOrderPage() {
       const payload = {
         customerId,
         customer: !customerId && hasWalkInDetails(walkIn) ? toInlineCustomerPayload(walkIn) : undefined,
-        items: lineItems.map(i => ({ productId: i.product.id, quantity: i.quantity, discountPercent: i.discountPercent || 0, discountAmount: i.discountAmount || 0 })),
+        items: lineItems.map(i => ({
+          productId: i.product.id,
+          quantity: i.quantity,
+          discountPercent: i.discountPercent || 0,
+          discountAmount: i.discountAmount || 0,
+          prescriptionId: i.prescriptionId || undefined,
+          eyes: i.prescriptionId ? i.rxEyes : undefined,
+        })),
+        taxMode,
+        notes: orderNotes.trim() || undefined,
         offerId: selectedOfferId,
         couponCode: coupon?.code || undefined,
         combos: combos.length ? combos : undefined,
@@ -409,6 +440,8 @@ export default function CreateOrderPage() {
       setAmountPaid(0);
       setReferenceNumber("");
       setPaymentMethod("CASH");
+      setOrderNotes("");
+      setTaxModeOverride(null);
       resetDiscounts();
       
       setSuccessInvoice(fullInvoice);
@@ -517,21 +550,34 @@ export default function CreateOrderPage() {
   }, [isSubmitting, successInvoice, lineItems.length, handleSubmit, handlePrintReceipt, handlePrintInvoice]);
 
   if (successInvoice) {
+    const successGrand = Number(successInvoice.grandTotal ?? 0);
+    const successPaid = Number(successInvoice.paidAmount ?? successInvoice.amountPaid ?? 0);
+    const successBalance = Math.max(0, successGrand - successPaid);
+    const isAdvance = successBalance > 0;
     return (
-      <PageContainer title="Order Successful" description="The checkout session has completed.">
-        <div className="flex flex-col items-center justify-center p-12 bg-card border rounded-lg mt-12 text-center max-w-3xl mx-auto shadow-sm">
+      <PageContainer title={isAdvance ? "Order Booked" : "Order Successful"} description="The checkout session has completed.">
+        <div className="flex flex-col items-center justify-center p-12 bg-card border rounded-lg mt-12 text-center max-w-3xl mx-auto shadow-sm" data-testid="checkout-success">
           <div className="h-16 w-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mb-6">
             <CheckCircle2 className="h-8 w-8" />
           </div>
-          <h2 className="text-2xl font-bold mb-2">Invoice Created!</h2>
-          <p className="text-muted-foreground mb-8">
-            The order has been successfully saved to the ledger and inventory has been deducted.
+          <h2 className="text-2xl font-bold mb-2">{isAdvance ? "Advance Received" : "Invoice Created!"}</h2>
+          <p className="text-muted-foreground mb-2">
+            {successInvoice.invoiceNumber ? <span className="font-mono font-medium text-foreground">{successInvoice.invoiceNumber}</span> : null}
+            {successInvoice.invoiceNumber ? " · " : ""}
+            {isAdvance
+              ? "The order is saved as pending. Collect the balance on delivery."
+              : "The order has been successfully saved to the ledger and inventory has been deducted."}
           </p>
-          
+          <div className="flex flex-wrap justify-center gap-x-6 gap-y-1 text-sm mb-8" data-testid="checkout-success-amounts">
+            <span>Total <span className="font-semibold">{formatCurrency(successGrand)}</span></span>
+            <span>{isAdvance ? "Advance paid" : "Paid"} <span className="font-semibold text-emerald-600">{formatCurrency(successPaid)}</span></span>
+            {isAdvance && <span>Balance due <span className="font-semibold text-destructive">{formatCurrency(successBalance)}</span></span>}
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 w-full mb-8">
             <Button onClick={() => handlePrintReceipt()} size="lg" className="h-16 text-lg bg-emerald-600 hover:bg-emerald-700 relative">
               <ReceiptText className="mr-2 h-6 w-6" />
-              Print Thermal Receipt
+              {isAdvance ? "Print Advance Receipt" : "Print Thermal Receipt"}
               <span className="absolute right-4 text-xs font-mono opacity-80 border border-primary-foreground/30 px-1.5 py-0.5 rounded">[P]</span>
             </Button>
             <Button onClick={() => handlePrintInvoice()} size="lg" variant="outline" className="h-16 text-lg relative">
@@ -547,6 +593,11 @@ export default function CreateOrderPage() {
                 View Invoice Details
               </Link>
             </Button>
+            {isAdvance && (
+              <Button asChild variant="ghost">
+                <Link href="/orders/pending">Pending Orders</Link>
+              </Button>
+            )}
             <Button onClick={() => setSuccessInvoice(null)} variant="secondary">
               Start New Order [ESC]
             </Button>
@@ -651,6 +702,39 @@ export default function CreateOrderPage() {
                     </SelectContent>
                   </Select>
                 </div>
+                <div className="space-y-2">
+                  <Label htmlFor="pos-tax-mode" className="flex items-center gap-1.5">
+                    <Receipt className="h-4 w-4 text-muted-foreground" />
+                    Tax Rule
+                  </Label>
+                  <Select
+                    value={taxMode}
+                    onValueChange={(val) => setTaxModeOverride(val ? normalizeTaxMode(val) : null)}
+                    disabled={isSubmitting}
+                  >
+                    <SelectTrigger id="pos-tax-mode" className="w-full h-10">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {TAX_MODES.map((m) => (
+                        <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">{TAX_MODES.find(m => m.value === taxMode)?.hint}</p>
+                </div>
+                <div className="space-y-2 sm:col-span-2">
+                  <Label htmlFor="pos-order-notes">Order Notes</Label>
+                  <Textarea
+                    id="pos-order-notes"
+                    value={orderNotes}
+                    onChange={e => setOrderNotes(e.target.value)}
+                    placeholder="Printed on the bill, e.g. frame brought by customer"
+                    rows={2}
+                    maxLength={2000}
+                    disabled={isSubmitting}
+                  />
+                </div>
               </div>
             </CardContent>
           </Card>
@@ -685,12 +769,28 @@ export default function CreateOrderPage() {
                   onChangeDiscount={handleUpdateDiscount}
                   onChangeDiscountAmount={handleUpdateDiscountAmount}
                   comboDiscounts={pricing.comboByProduct}
+                  onPickPrescription={handlePickPrescription}
                   onRemove={handleRemoveProduct}
                   disabled={isSubmitting}
                 />
               </div>
             </CardContent>
           </Card>
+
+          <PrescriptionPickerDialog
+            open={!!rxPickFor}
+            onOpenChange={(open) => { if (!open) setRxPickFor(null); }}
+            customerId={customerId}
+            customerName={customer?.fullName || walkIn.fullName}
+            productName={rxPickItem?.product.name}
+            current={rxPickItem ? { prescriptionId: rxPickItem.prescriptionId, eyes: rxPickItem.rxEyes } : null}
+            onPick={(pick) => {
+              if (!rxPickFor) return;
+              setLineItems(prev => prev.map(i => i.product.id === rxPickFor
+                ? { ...i, prescriptionId: pick?.prescriptionId, rxEyes: pick?.eyes, rxPower: pick?.power || null }
+                : i));
+            }}
+          />
 
           <Card>
             <CardHeader className="pb-4">
@@ -937,8 +1037,8 @@ export default function CreateOrderPage() {
                     </div>
                   )}
                   <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">Tax</span>
-                    <span className="font-medium">{formatCurrency(totals.taxTotal)}</span>
+                    <span className="text-muted-foreground">{taxMode === 'INCLUSIVE' ? 'GST (included in prices)' : taxMode === 'NONE' ? 'Tax (not applicable)' : 'Tax'}</span>
+                    <span className="font-medium" data-testid="pos-tax-total">{formatCurrency(totals.taxTotal)}</span>
                   </div>
                   {breakdown.roundOff !== 0 && (
                     <div className="flex justify-between text-sm">
@@ -987,7 +1087,7 @@ export default function CreateOrderPage() {
                   ) : (
                     <>
                       <Save className="mr-2 h-5 w-5" />
-                      Complete Checkout
+                      {lineItems.length > 0 && balanceDue > 0 ? "Book Order & Advance Receipt" : "Complete Checkout"}
                       <span className="absolute right-4 text-xs font-mono opacity-60 border border-primary-foreground/30 px-1.5 py-0.5 rounded">[F10]</span>
                     </>
                   )}

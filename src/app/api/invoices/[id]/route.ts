@@ -76,6 +76,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       subtotal: Number(item.lineTotal ?? item.total ?? item.subtotal ?? 0),
       lineTotal: Number(item.lineTotal ?? item.total ?? item.subtotal ?? 0),
       discountPercent: Number(item.discountPercent ?? 0),
+      // Prescription the lens was made to (snapshot taken at checkout).
+      prescriptionId: item.prescriptionId || undefined,
+      prescriptionNumber: item.prescriptionNumber || undefined,
+      rxEyes: item.rxEyes || undefined,
+      rxPower: item.rxPower || undefined,
     }));
 
     const formattedPayments = (payments || []).map((p: any, idx: number) => ({

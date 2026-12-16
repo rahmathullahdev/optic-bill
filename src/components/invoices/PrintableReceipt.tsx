@@ -1,6 +1,7 @@
 import { forwardRef } from "react";
 import { ApiCustomer } from "@/types/customer";
 import { formatMoney } from "@/lib/billing";
+import { powerSnapshotLines, type RxPowerSnapshot } from "@/lib/prescriptions/power";
 
 interface ReceiptItem {
   id?: string | number;
@@ -12,6 +13,7 @@ interface ReceiptItem {
   total?: number;
   subtotal?: number;
   product?: { name: string; sellingPrice: number };
+  rxPower?: RxPowerSnapshot | null;
 }
 
 interface ReceiptInvoice {
@@ -126,6 +128,9 @@ export const PrintableReceipt = forwardRef<HTMLDivElement, PrintableReceiptProps
                     <td style={{ padding: "4px 4px 4px 0", verticalAlign: "top" }}>
                       <div style={{ fontWeight: "500", wordBreak: "break-word" }}>{name}</div>
                       <div style={{ fontSize: smallFontSize, color: "#555" }}>@ ₹{fmt(price)}</div>
+                      {item.rxPower && powerSnapshotLines(item.rxPower).map((t) => (
+                        <div key={t} style={{ fontSize: smallFontSize, color: "#333" }}>{t}</div>
+                      ))}
                     </td>
                     <td style={{ textAlign: "right", padding: "4px", verticalAlign: "top" }}>{qty}</td>
                     <td style={{ textAlign: "right", padding: "4px 0 4px 4px", verticalAlign: "top", fontWeight: "500" }}>

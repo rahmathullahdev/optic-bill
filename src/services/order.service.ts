@@ -1,12 +1,25 @@
 import { fetchClient, ApiResponse } from "@/lib/api-client";
 import { ApiInvoice, PaymentMethod } from "@/types/order";
+import type { RxEye } from "@/lib/prescriptions/power";
+import type { TaxMode } from "@/lib/billing";
 
 export interface CheckoutPayload {
   invoiceId?: string;
   customerId?: number | string;
   /** Walk-in details typed at the POS; the API reuses the customer with this mobile number or creates one. */
   customer?: { fullName: string; phone: string; email?: string; gender?: string; dateOfBirth?: string; age?: string | number };
-  items: { productId: number | string; quantity: number; discountPercent?: number; discountAmount?: number }[];
+  items: {
+    productId: number | string;
+    quantity: number;
+    discountPercent?: number;
+    discountAmount?: number;
+    /** Prescription a lens line is made to, and for which eye(s). */
+    prescriptionId?: string;
+    eyes?: RxEye[];
+  }[];
+  /** GST on top of prices, inside them, or none (defaults to the shop setting). */
+  taxMode?: TaxMode;
+  notes?: string;
   /** Whole-bill discount typed by staff: percent (0-100) or paise. */
   cartDiscount?: { type: 'PERCENT' | 'AMOUNT'; value: number } | null;
   couponCode?: string | null;
@@ -23,7 +36,7 @@ export interface CheckoutPayload {
 }
 
 export class OrderService {
-  static async getOrders(params?: { page?: number; limit?: number; search?: string; status?: string; paymentStatus?: string; deliveryStatus?: string; sortBy?: string; sortDirection?: "asc" | "desc"; }): Promise<{ data: ApiInvoice[]; total: number }> {
+  static async getOrders(params?: { page?: number; limit?: number; search?: string; status?: string; paymentStatus?: string; deliveryStatus?: string; sortBy?: string; sortDirection?: "asc" | "desc"; /** Only orders still owed money or still to be delivered. */ pending?: boolean; }): Promise<{ data: ApiInvoice[]; total: number }> {
     const query = new URLSearchParams();
     if (params) Object.entries(params).forEach(([key, value]) => { if (value !== undefined && value !== null && value !== "" && value !== "all") query.append(key, value.toString()); });
     const queryString = query.toString();

@@ -3,6 +3,9 @@ export type PaymentMethod = "CASH" | "CARD" | "UPI" | "BANK_TRANSFER";
 export type OrderStatus = "DRAFT" | "COMPLETED" | "CANCELLED" | "REFUNDED" | "VOID";
 export type DeliveryStatus = "PENDING" | "READY" | "DELIVERED";
 
+import type { RxEye, RxPowerSnapshot } from "@/lib/prescriptions/power";
+import type { TaxMode } from "@/lib/billing";
+
 export interface ApiInvoiceLine {
   id: string;
   productId: string;
@@ -12,6 +15,11 @@ export interface ApiInvoiceLine {
   unitPrice: number;
   subtotal: number;
   gstPercent?: number;
+  /** Set on lens lines sold against a prescription (snapshot taken at checkout). */
+  prescriptionId?: string;
+  prescriptionNumber?: string;
+  rxEyes?: RxEye[];
+  rxPower?: RxPowerSnapshot;
 }
 
 export interface ApiPayment {
@@ -64,4 +72,7 @@ export interface ApiInvoice {
   deliveryDate?: string;
   salespersonId?: string;
   prescriptionId?: string;
+  /** How GST was applied on this bill (see TaxMode in lib/billing). */
+  taxMode?: TaxMode;
+  labJobIds?: string[];
 }

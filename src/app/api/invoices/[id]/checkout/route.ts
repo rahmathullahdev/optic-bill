@@ -1,14 +1,19 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { SanityStore, nextDocumentNumber } from '@/lib/sanity/db';
+import { SanityStore, allocateDocumentNumbers, formatDoc } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
-import { computeInvoiceTotals, deriveInvoiceStatus } from '@/lib/billing';
+import { deriveInvoiceStatus, normalizeTaxMode } from '@/lib/billing';
 import { findOrCreateCustomer } from '@/lib/customers/duplicates';
 import { computePricing, type PricingLine } from '@/lib/pricing';
+import { needsLabJob, tracksInventory } from '@/lib/products/product-type';
+import { powerSnapshot, type RxPowerSnapshot } from '@/lib/prescriptions/power';
 import { offerKind } from '@/types/offer';
+import type { Patch } from '@sanity/client';
+
+const idString = z.union([z.string(), z.number()]).transform(v => String(v));
 
 const checkoutSchema = z.object({
-  customerId: z.union([z.string(), z.number()]).transform(v => String(v)).nullish(),
+  customerId: idString.nullish(),
   // Walk-in flow: details typed on the POS screen instead of an id. The
   // customer that owns the mobile number is reused, or a new one is created.
   customer: z.object({
@@ -23,17 +28,23 @@ const checkoutSchema = z.object({
   discountPercent: z.coerce.number().min(0).max(100).optional(),
   discountAmount: z.coerce.number().min(0).optional(),
   roundToRupee: z.boolean().optional(),
-  offerId: z.union([z.string(), z.number()]).transform(v => String(v)).nullish(),
+  /** GST on top of prices, inside them, or none; defaults to the shop setting. */
+  taxMode: z.enum(['EXCLUSIVE', 'INCLUSIVE', 'NONE']).nullish(),
+  offerId: idString.nullish(),
   deliveryDate: z.string().nullish(),
-  salespersonId: z.union([z.string(), z.number()]).transform(v => String(v)).nullish(),
-  prescriptionId: z.union([z.string(), z.number()]).transform(v => String(v)).nullish(),
+  salespersonId: idString.nullish(),
+  prescriptionId: idString.nullish(),
   loyaltyPointsRedeemed: z.coerce.number().min(0).optional(),
+  notes: z.string().max(2000).nullish(),
   items: z.array(z.object({
-    productId: z.union([z.string(), z.number()]).transform(v => String(v)).pipe(z.string().min(1)),
+    productId: idString.pipe(z.string().min(1)),
     quantity: z.coerce.number().int().positive().max(9999),
     discountPercent: z.coerce.number().min(0).max(100).optional(),
     /** Flat discount on the line, in paise. */
     discountAmount: z.coerce.number().min(0).optional(),
+    /** Prescription the lens on this line is made to, and for which eye(s). */
+    prescriptionId: idString.nullish(),
+    eyes: z.array(z.enum(['R', 'L'])).optional(),
   })).min(1, 'An invoice must contain at least one item'),
   cartDiscount: z.object({
     type: z.enum(['PERCENT', 'AMOUNT']),
@@ -53,13 +64,23 @@ const checkoutSchema = z.object({
   })).default([]),
 });
 
+const bad = (message: string, status = 400, extra: Record<string, unknown> = {}) =>
+  NextResponse.json({ success: false, message, ...extra }, { status });
+
+/** Ids may be stored bare or with their type prefix; compare them loosely. */
+const idKey = (v: unknown) => String(v ?? '').replace(/^[a-z]+\./i, '');
+const sameId = (a: unknown, b: unknown) => !!a && !!b && idKey(a) === idKey(b);
+/** Finds a fetched document by any of the ids a client may have sent. */
+const byId = <T extends { id?: string; _id?: string; sku?: string }>(docs: T[], id: string) =>
+  docs.find((d) => d.id === id || d._id === id || sameId(d.id, id) || (d.sku && d.sku === id));
+
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const authGuard = await requireAuth(req);
   if (isAuthResponse(authGuard)) return authGuard;
 
   try {
     // The client puts the idempotency key in the URL, not the body
-    // (orders/create/page.tsx:328 calls createOrder(idempotencyKey, ...)).
+    // (orders/create/page.tsx calls createOrder(idempotencyKey, ...)).
     const { id: idempotencyKeyFromUrl } = await params;
 
     const raw = await req.json().catch(() => ({}));
@@ -68,62 +89,75 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       idempotencyKey: raw.idempotencyKey ?? idempotencyKeyFromUrl,
     });
     if (!parsed.success) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: 'Invalid checkout payload',
-          errors: parsed.error.flatten().fieldErrors,
-        },
-        { status: 400 }
-      );
+      return bad('Invalid checkout payload', 400, { errors: parsed.error.flatten().fieldErrors });
     }
     const body = parsed.data;
 
-    // Idempotency: a retried or double-clicked checkout must not create a second
-    // invoice or deduct stock twice.
-    if (body.idempotencyKey) {
-      const existing = await SanityStore.findWhere(
-        'invoice',
-        'idempotencyKey == $key',
-        { key: body.idempotencyKey }
-      );
-      if (existing) {
-        return NextResponse.json({
-          success: true,
-          data: { invoiceId: existing.id, invoice: existing, replayed: true },
-        });
-      }
+    // Everything the bill needs is read in one burst: products, offers,
+    // settings, the customer, any prescriptions the lens lines point at, and
+    // the idempotency check (a retried or double-clicked checkout must not
+    // create a second invoice or deduct stock twice).
+    const couponCode = body.couponCode ? String(body.couponCode).trim().toUpperCase() : '';
+    const comboOfferIds = Array.from(new Set((body.combos || []).map((c) => c.offerId)));
+    const rxIds = Array.from(new Set(body.items.map((i) => i.prescriptionId).filter((v): v is string => !!v)));
+
+    const [existing, products, offer, coupon, comboOffers, settingsAll, customer, prescriptions] = await Promise.all([
+      body.idempotencyKey
+        ? SanityStore.findWhere<any>('invoice', 'idempotencyKey == $key', { key: body.idempotencyKey })
+        : Promise.resolve(null),
+      SanityStore.fetchMany<any>('product', body.items.map((i) => i.productId)),
+      body.offerId ? SanityStore.fetchOne<any>('offer', String(body.offerId)) : Promise.resolve(null),
+      couponCode ? SanityStore.findWhere<any>('offer', 'code == $code', { code: couponCode }) : Promise.resolve(null),
+      comboOfferIds.length ? SanityStore.fetchMany<any>('offer', comboOfferIds) : Promise.resolve([] as any[]),
+      SanityStore.fetchAll<any>('settings'),
+      body.customerId
+        ? SanityStore.fetchOne<any>('customer', body.customerId)
+        : body.customer
+          ? findOrCreateCustomer(
+              {
+                fullName: body.customer.fullName,
+                phone: body.customer.phone,
+                email: body.customer.email || undefined,
+                gender: body.customer.gender || undefined,
+                dateOfBirth: body.customer.dateOfBirth || undefined,
+                age: body.customer.age ?? undefined,
+              },
+              authGuard.id
+            ).then((r) => r.customer)
+          : Promise.resolve(null),
+      rxIds.length ? SanityStore.fetchMany<any>('prescription', rxIds) : Promise.resolve([] as any[]),
+    ]);
+    if (existing) {
+      return NextResponse.json({ success: true, data: { invoiceId: existing.id, invoice: existing, replayed: true } });
     }
+    const settingsDoc: any = settingsAll[0] || null;
+
+    if (body.offerId && !offer) return bad('Selected offer is no longer available');
+    if (couponCode && (!coupon || offerKind(coupon) !== 'COUPON')) return bad(`Coupon ${couponCode} not found`);
 
     // Prices and tax come from the product record, never from the client.
-    const lines = [] as PricingLine[];
-
+    const lines: PricingLine[] = [];
+    const lineProducts: any[] = [];
+    const linePowers: (RxPowerSnapshot | null)[] = [];
     for (const item of body.items) {
-      const product: any = await SanityStore.fetchOne('product', item.productId);
-
-      if (!product) {
-        return NextResponse.json(
-          { success: false, message: `Product ${item.productId} not found` },
-          { status: 400 }
-        );
-      }
-      if (product.isActive === false) {
-        return NextResponse.json(
-          { success: false, message: `${product.name} is not available for sale` },
-          { status: 400 }
-        );
-      }
+      const product = byId(products, item.productId);
+      if (!product) return bad(`Product ${item.productId} not found`);
+      if (product.isActive === false) return bad(`${product.name} is not available for sale`);
 
       // Made-to-order / service items (trackInventory=false) are billed without stock.
       const stock = Number(product.stockQuantity ?? product.stock ?? 0) || 0;
-      if (product.trackInventory !== false && product.isLabOrderItem !== true && item.quantity > stock) {
-        return NextResponse.json(
-          {
-            success: false,
-            message: `Only ${stock} unit(s) of ${product.name} left in stock`,
-          },
-          { status: 409 }
-        );
+      if (tracksInventory(product) && item.quantity > stock) {
+        return bad(`Only ${stock} unit(s) of ${product.name} left in stock`, 409);
+      }
+
+      let power: RxPowerSnapshot | null = null;
+      if (item.prescriptionId) {
+        const rx = byId(prescriptions, item.prescriptionId);
+        if (!rx) return bad(`Prescription ${item.prescriptionId} not found`);
+        if (customer && rx.customerId && !sameId(rx.customerId, customer.id)) {
+          return bad(`Prescription ${rx.prescriptionNumber || item.prescriptionId} belongs to another customer`);
+        }
+        power = powerSnapshot(rx, item.eyes || []);
       }
 
       lines.push({
@@ -138,53 +172,17 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         categoryId: product.categoryId != null ? String(product.categoryId) : null,
         brand: product.brand || null,
       });
+      lineProducts.push(product);
+      linePowers.push(power);
     }
+
+    const customerName = customer?.name || customer?.fullName || 'Walk-in Customer';
+    const customerPhone = customer?.phone || '';
+    const taxMode = normalizeTaxMode(body.taxMode || settingsDoc?.taxMode);
 
     // Offers, coupons, combos and the cart discount are resolved and priced
     // here with the same library the POS preview uses; the client's numbers
     // are never trusted.
-    let offer: any = null;
-    if (body.offerId) {
-      offer = await SanityStore.fetchOne('offer', String(body.offerId));
-      if (!offer) return NextResponse.json({ success: false, message: 'Selected offer is no longer available' }, { status: 400 });
-    }
-    let coupon: any = null;
-    const couponCode = body.couponCode ? String(body.couponCode).trim().toUpperCase() : '';
-    if (couponCode) {
-      coupon = await SanityStore.findWhere('offer', 'code == $code', { code: couponCode });
-      if (!coupon || offerKind(coupon) !== 'COUPON') {
-        return NextResponse.json({ success: false, message: `Coupon ${couponCode} not found` }, { status: 400 });
-      }
-    }
-    const comboOffers: any[] = [];
-    for (const app of body.combos || []) {
-      if (comboOffers.some((o) => String(o.id) === app.offerId)) continue;
-      const o = await SanityStore.fetchOne('offer', app.offerId);
-      if (o) comboOffers.push(o);
-    }
-    const settingsDoc: any = (await SanityStore.fetchAll('settings'))[0] || null;
-
-    // The customer is needed now for coupons tied to one mobile number.
-    let customer: any = null;
-    if (body.customerId) {
-      customer = await SanityStore.fetchOne('customer', body.customerId);
-    } else if (body.customer) {
-      const resolved = await findOrCreateCustomer(
-        {
-          fullName: body.customer.fullName,
-          phone: body.customer.phone,
-          email: body.customer.email || undefined,
-          gender: body.customer.gender || undefined,
-          dateOfBirth: body.customer.dateOfBirth || undefined,
-          age: body.customer.age ?? undefined,
-        },
-        authGuard.id
-      );
-      customer = resolved.customer;
-    }
-    const customerName = customer?.name || customer?.fullName || 'Walk-in Customer';
-    const customerPhone = customer?.phone || '';
-
     const pricing = computePricing({
       lines,
       offer,
@@ -193,149 +191,153 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       comboOffers,
       cartDiscount: body.cartDiscount || null,
       roundToRupee: body.roundToRupee ?? false,
+      taxMode,
       rules: settingsDoc?.discountRules || null,
       customerPhone,
     });
-    if (pricing.errors.length) {
-      return NextResponse.json({ success: false, message: pricing.errors[0], errors: pricing.errors }, { status: 400 });
-    }
+    if (pricing.errors.length) return bad(pricing.errors[0], 400, { errors: pricing.errors });
     const totals = pricing.totals;
     const offerDiscountAmount = pricing.breakdown.offerDiscount;
 
     // Reject overpayment rather than silently swallowing it.
     const paidAmount = body.payments.reduce((sum, p) => sum + p.amount, 0);
     if (paidAmount > totals.grandTotal) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: `Payment of ${paidAmount} exceeds the invoice total of ${totals.grandTotal}`,
-        },
-        { status: 400 }
-      );
+      return bad(`Payment of ${paidAmount} exceeds the invoice total of ${totals.grandTotal}`);
     }
 
     const balanceAmount = Math.max(0, totals.grandTotal - paidAmount);
     const status = deriveInvoiceStatus(totals.grandTotal, paidAmount);
+    const now = new Date().toISOString();
 
-    const invoiceNumber = await nextDocumentNumber('invoice', 'INV', 1000);
+    // ---- Writes: two requests in all. Every Sanity mutation costs about a
+    // second, so numbers are allocated in one transaction and everything else
+    // (stock, movements, invoice, lab jobs, coupon, customer) in a second,
+    // atomic one: either the whole sale is recorded or nothing is.
+    const labLines = totals.items
+      .map((line, idx) => ({ line, product: lineProducts[idx], power: linePowers[idx] }))
+      .filter(({ product }) => needsLabJob(product));
+    const stockLines = totals.items
+      .map((line, idx) => ({ line, product: lineProducts[idx] }))
+      .filter(({ product }) => tracksInventory(product));
 
-    // Deduct stock with compensation on failure. For custom/lab items (trackInventory=false)
-    // we do not block or deduct stock.
-    const deducted: { id: string; qty: number; prev: number }[] = [];
-    try {
-      for (const line of totals.items) {
-        const product: any = await SanityStore.fetchOne('product', line.productId);
-        if (!product) continue;
-        if (product.trackInventory === false || product.isLabOrderItem === true) continue;
-        const stock = Number(product.stockQuantity ?? product.stock ?? 0) || 0;
-        if (line.quantity > stock) {
-          throw Object.assign(new Error(`Stock changed for ${line.name}. Please retry.`), { status: 409 });
-        }
-        const newStock = stock - line.quantity;
-        await SanityStore.update('product', product.id, { stockQuantity: newStock, stock: newStock });
-        deducted.push({ id: product.id, qty: line.quantity, prev: stock });
-        await SanityStore.create('inventoryMovement', {
-          productId: product.id,
-          productName: product.name,
-          movementType: 'SALE',
-          quantityChange: -line.quantity,
-          quantity: line.quantity,
-          previousQuantity: stock,
-          newQuantity: newStock,
-          referenceType: 'INVOICE',
-          referenceId: invoiceNumber,
-          notes: `Sale from invoice ${invoiceNumber}`,
-          createdBy: authGuard.id,
-          createdAt: new Date().toISOString(),
-          movementDate: new Date().toISOString(),
-          product: { id: product.id, name: product.name, sku: product.sku || '' },
-        }).catch(() => null);
-      }
-    } catch (stockErr: any) {
-      for (const d of deducted) {
-        await SanityStore.update('product', d.id, { stockQuantity: d.prev, stock: d.prev }).catch(() => null);
-      }
-      return NextResponse.json({ success: false, message: stockErr.message || 'Stock update failed' }, { status: stockErr.status || 409 });
-    }
+    const [[invoiceNumber], jobNumbers] = await allocateDocumentNumbers([
+      { series: 'invoice', prefix: 'INV', count: 1, start: 1000 },
+      { series: 'lab-job', prefix: 'JOB', count: labLines.length, start: 1000 },
+    ]);
 
-    let newInvoice: any;
-    try {
-      newInvoice = await SanityStore.create('invoice', {
+    const labJobDocs = labLines.map(({ line, product, power }, i) =>
+      SanityStore.newDoc('labJob', {
+        jobTicketNumber: jobNumbers[i],
+        jobTitle: `Lab Job - ${line.name}`,
         invoiceNumber,
-        idempotencyKey: body.idempotencyKey,
         customerId: customer?.id,
         customerName,
         customerPhone,
-        prescriptionId: body.prescriptionId ? String(body.prescriptionId) : undefined,
-        items: totals.items.map((l) => ({
+        productId: product.id,
+        productName: line.name,
+        quantity: line.quantity,
+        prescriptionId: power?.prescriptionId,
+        prescriptionNumber: power?.prescriptionNumber || undefined,
+        rxEyes: power?.eyes,
+        rxPower: power || undefined,
+        status: 'PENDING',
+        expectedDate: body.deliveryDate,
+        notes: `Auto-created from invoice ${invoiceNumber}`,
+        createdBy: authGuard.id,
+      })
+    );
+    const labJobIds = labJobDocs.map((d) => d._id);
+
+    const invoiceDoc = SanityStore.newDoc('invoice', {
+      invoiceNumber,
+      idempotencyKey: body.idempotencyKey,
+      customerId: customer?.id,
+      customerName,
+      customerPhone,
+      prescriptionId: body.prescriptionId ? String(body.prescriptionId) : undefined,
+      items: totals.items.map((l, idx) => {
+        const power = linePowers[idx];
+        return {
           productId: l.productId, name: l.name, price: l.price, quantity: l.quantity,
           discountPercent: l.discountPercent, gstPercent: l.gstPercent, hsnCode: l.hsnCode,
           grossAmount: l.grossAmount, discountAmount: l.discountAmount, taxableAmount: l.taxableAmount,
           taxAmount: l.taxAmount, total: l.total,
-        })),
-        offerId: offer?.id, offerName: offer?.name, offerDiscountAmount,
-        lineDiscountAmount: pricing.breakdown.lineDiscount,
-        comboDiscountAmount: pricing.breakdown.comboDiscount,
-        comboByProduct: pricing.comboByProduct,
-        combos: body.combos || [],
-        couponId: coupon?.id, couponCode: coupon?.code, couponDiscountAmount: pricing.breakdown.couponDiscount,
-        cartDiscount: body.cartDiscount || null, cartDiscountAmount: pricing.breakdown.cartDiscount,
-        roundToRupee: body.roundToRupee ?? false,
-        deliveryDate: body.deliveryDate, salespersonId: body.salespersonId ? String(body.salespersonId) : undefined,
-        grossAmount: totals.grossAmount, totalAmount: totals.taxableAmount,
-        discountAmount: totals.discountAmount, taxTotal: totals.taxAmount,
-        cgst: totals.cgst, sgst: totals.sgst, igst: totals.igst, roundOff: totals.roundOff,
-        finalAmount: totals.grandTotal, grandTotal: totals.grandTotal,
-        paidAmount, balanceAmount, status,
-        payments: body.payments.map((p) => ({
-          ...p, amount: p.amount, paymentMethod: p.method, status: 'COMPLETED',
-          recordedAt: new Date().toISOString(), recordedBy: authGuard.id,
-        })),
-        deliveryStatus: 'PENDING', invoiceDate: new Date().toISOString(), createdBy: authGuard.id,
-      });
-    } catch (createErr) {
-      for (const d of deducted) {
-        await SanityStore.update('product', d.id, { stockQuantity: d.prev, stock: d.prev }).catch(() => null);
-      }
-      throw createErr;
-    }
+          prescriptionId: power?.prescriptionId,
+          prescriptionNumber: power?.prescriptionNumber || undefined,
+          rxEyes: power?.eyes,
+          rxPower: power || undefined,
+        };
+      }),
+      offerId: offer?.id, offerName: offer?.name, offerDiscountAmount,
+      lineDiscountAmount: pricing.breakdown.lineDiscount,
+      comboDiscountAmount: pricing.breakdown.comboDiscount,
+      comboByProduct: pricing.comboByProduct,
+      combos: body.combos || [],
+      couponId: coupon?.id, couponCode: coupon?.code, couponDiscountAmount: pricing.breakdown.couponDiscount,
+      cartDiscount: body.cartDiscount || null, cartDiscountAmount: pricing.breakdown.cartDiscount,
+      roundToRupee: body.roundToRupee ?? false,
+      taxMode,
+      notes: body.notes?.trim() || undefined,
+      deliveryDate: body.deliveryDate, salespersonId: body.salespersonId ? String(body.salespersonId) : undefined,
+      grossAmount: totals.grossAmount, totalAmount: totals.taxableAmount,
+      discountAmount: totals.discountAmount, taxTotal: totals.taxAmount,
+      cgst: totals.cgst, sgst: totals.sgst, igst: totals.igst, roundOff: totals.roundOff,
+      finalAmount: totals.grandTotal, grandTotal: totals.grandTotal,
+      paidAmount, balanceAmount, status,
+      payments: body.payments.map((p) => ({
+        ...p, amount: p.amount, paymentMethod: p.method, status: 'COMPLETED',
+        recordedAt: now, recordedBy: authGuard.id,
+      })),
+      labJobIds: labJobIds.length ? labJobIds : undefined,
+      deliveryStatus: 'PENDING', invoiceDate: now, createdBy: authGuard.id,
+    });
+    for (const job of labJobDocs) job.invoiceId = invoiceDoc._id;
 
+    let tx = SanityStore.transaction().create(invoiceDoc);
+    for (const job of labJobDocs) tx = tx.create(job);
+    for (const { line, product } of stockLines) {
+      const stock = Number(product.stockQuantity ?? product.stock ?? 0) || 0;
+      // Atomic decrement, so two counters selling the same frame at once
+      // cannot both write the same "stock - 1".
+      tx = tx.patch(product.id, (p: Patch) =>
+        p.setIfMissing({ stockQuantity: stock, stock }).dec({ stockQuantity: line.quantity, stock: line.quantity }).set({ updatedAt: now })
+      );
+      tx = tx.create(SanityStore.newDoc('inventoryMovement', {
+        productId: product.id,
+        productName: product.name,
+        movementType: 'SALE',
+        quantityChange: -line.quantity,
+        quantity: line.quantity,
+        previousQuantity: stock,
+        newQuantity: stock - line.quantity,
+        referenceType: 'INVOICE',
+        referenceId: invoiceNumber,
+        notes: `Sale from invoice ${invoiceNumber}`,
+        createdBy: authGuard.id,
+        createdAt: now,
+        movementDate: now,
+        product: { id: product.id, name: product.name, sku: product.sku || '' },
+      }));
+    }
     // A coupon is spent once the invoice exists.
     if (coupon && pricing.breakdown.couponDiscount > 0) {
-      await SanityStore.update('offer', coupon.id, { usedCount: Number(coupon.usedCount || 0) + 1 }).catch(() => null);
+      tx = tx.patch(coupon.id, (p: Patch) => p.setIfMissing({ usedCount: 0 }).inc({ usedCount: 1 }).set({ updatedAt: now }));
     }
-
-    // Auto-create lab jobs for Rx/custom items
-    const labJobIds: string[] = [];
-    for (const line of totals.items) {
-      const product: any = await SanityStore.fetchOne('product', line.productId);
-      if (!product) continue;
-      const needsLab = product.isLabOrderItem === true || product.trackInventory === false || ['LENS', 'CONTACT_LENS'].includes(String(product.productType || ''));
-      if (!needsLab) continue;
-      const jobTicketNumber = await nextDocumentNumber('lab-job', 'JOB', 1000);
-      const job = await SanityStore.create('labJob', {
-        jobTicketNumber, jobTitle: `Lab Job - ${line.name}`, invoiceId: newInvoice.id,
-        customerId: customer?.id, status: 'PENDING', expectedDate: body.deliveryDate,
-        notes: `Auto-created from invoice ${invoiceNumber}`,
-      }).catch(() => null);
-      if (job?.id) labJobIds.push(job.id);
-    }
-    if (labJobIds.length) await SanityStore.update('invoice', newInvoice.id, { labJobIds });
-
     if (customer) {
       // Loyalty points: 1 pt per ₹1 spent (totals.grandTotal / 100 paise)
       const earnedPoints = Math.floor(totals.grandTotal / 100);
       const redeemed = Number(body.loyaltyPointsRedeemed) || 0;
       const currentLoyalty = Number(customer.loyaltyPoints) || 0;
-      const updatedLoyalty = Math.max(0, currentLoyalty - redeemed + earnedPoints);
-
-      await SanityStore.update('customer', customer.id, {
+      tx = tx.patch(customer.id, (p: Patch) => p.set({
         totalPurchases: roundToSafe((Number(customer.totalPurchases) || 0) + totals.grandTotal),
         balance: roundToSafe((Number(customer.balance) || 0) + balanceAmount),
-        loyaltyPoints: updatedLoyalty,
-        lastVisit: new Date().toISOString(),
-      });
+        loyaltyPoints: Math.max(0, currentLoyalty - redeemed + earnedPoints),
+        lastVisit: now,
+        updatedAt: now,
+      }));
     }
+    await tx.commit();
+    const newInvoice: any = formatDoc(invoiceDoc);
 
     return NextResponse.json({
       success: true,

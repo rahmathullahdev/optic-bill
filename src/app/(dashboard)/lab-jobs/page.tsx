@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
+import { powerSnapshotLines } from "@/lib/prescriptions/power";
 
 // ─── Status config ──────────────────────────────────────────────────────────
 
@@ -175,17 +176,27 @@ export default function LabJobsPage() {
                 <tr key={job.id} className="hover:bg-muted/30 transition-colors">
                   <td className="px-4 py-3">
                     <div className="font-medium text-sm">{job.jobTitle}</div>
+                    {job.jobTicketNumber && <div className="text-xs font-mono text-muted-foreground">{job.jobTicketNumber}</div>}
                     {(job.prescriptionId || job.invoiceItemId) && (
                       <div className="text-xs text-muted-foreground mt-0.5">
-                        {job.prescriptionId && `Rx #${job.prescriptionId}`}
+                        {job.prescriptionId && (
+                          <Link href={`/prescriptions/${job.prescriptionId}`} className="text-primary hover:underline">
+                            Rx {job.prescriptionNumber || `#${job.prescriptionId}`}
+                          </Link>
+                        )}
                         {job.prescriptionId && job.invoiceItemId && " · "}
                         {job.invoiceItemId && `Item #${job.invoiceItemId}`}
+                      </div>
+                    )}
+                    {job.rxPower && (
+                      <div className="text-xs text-muted-foreground mt-0.5 space-y-0.5" data-testid="job-rx-power">
+                        {powerSnapshotLines(job.rxPower).map((t: string) => <div key={t}>{t}</div>)}
                       </div>
                     )}
                   </td>
                   <td className="px-4 py-3 text-sm">
                     <Link href={`/invoices/${job.invoiceId}`} className="text-primary hover:underline font-mono">
-                      #{job.invoiceId}
+                      {job.invoice?.invoiceNumber || job.invoiceNumber || `#${job.invoiceId}`}
                     </Link>
                     {job.invoice?.customer && (
                       <div className="text-xs text-muted-foreground mt-0.5">{job.invoice.customer.name}</div>

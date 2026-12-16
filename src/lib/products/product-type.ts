@@ -31,6 +31,25 @@ export function defaultGstForCategory(categoryName: string | null | undefined): 
   return 18;
 }
 
+/** Lens-like products: ordered against a prescription and fulfilled through a lab job. */
+export const LAB_PRODUCT_TYPES = ["LENS", "CONTACT_LENS"];
+
+/**
+ * Whether selling this product creates a lab job (and may carry an eye power).
+ * Shared by the checkout route and the POS line list so both agree on which
+ * lines get a prescription picker.
+ */
+export function needsLabJob(
+  product: { isLabOrderItem?: boolean | null; trackInventory?: boolean | null; productType?: string | null } | null | undefined
+): boolean {
+  if (!product) return false;
+  return (
+    product.isLabOrderItem === true ||
+    product.trackInventory === false ||
+    LAB_PRODUCT_TYPES.includes(String(product.productType || "").toUpperCase())
+  );
+}
+
 /** Whether checkout should check and deduct stock for this product. */
 export function tracksInventory(product: { trackInventory?: boolean | null; isLabOrderItem?: boolean | null } | null | undefined): boolean {
   if (!product) return true;
