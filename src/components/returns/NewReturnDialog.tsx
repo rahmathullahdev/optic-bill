@@ -4,6 +4,7 @@ import { ReactNode, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Loader2, Undo2 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -38,6 +39,10 @@ export interface NewReturnDialogProps<B extends ReturnBill> {
   submit: (bill: B, items: { productId: string; productName: string; quantity: number }[], extra: Record<string, string>, reason: string, notes: string) => Promise<void>;
   onSaved: () => void;
   idPrefix: string;
+  /** Bill to start on (e.g. opened from the order page). Applied each time the dialog opens. */
+  initialBill?: B | null;
+  /** When given, saving first shows these points and asks for confirmation. */
+  confirmNotes?: string[];
 }
 
 /** One dialog for both sales and purchase returns: pick the bill, tick the items, give a reason. */
@@ -55,6 +60,8 @@ export function NewReturnDialog<B extends ReturnBill>({
   submit,
   onSaved,
   idPrefix,
+  initialBill,
+  confirmNotes,
 }: NewReturnDialogProps<B>) {
   const [bill, setBill] = useState<B | null>(null);
   const [lines, setLines] = useState<ReturnableLine[]>([]);
@@ -64,6 +71,17 @@ export function NewReturnDialog<B extends ReturnBill>({
   const [notes, setNotes] = useState("");
   const [extra, setExtra] = useState<Record<string, string>>({});
   const [isSaving, setIsSaving] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+
+  useEffect(() => {
+    if (!open || !initialBill) return;
+    let active = true;
+    Promise.resolve().then(() => active && setBill(initialBill));
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialBill?.id]);
 
   const reset = () => {
     setBill(null);
@@ -104,6 +122,8 @@ export function NewReturnDialog<B extends ReturnBill>({
   const handleSave = async () => {
     if (!bill) return toast.error(`Select the ${billLabel.toLowerCase()} first.`);
     if (chosen.length === 0) return toast.error("Tick at least one item to return.");
+    if (confirmNotes?.length && !confirming) return setConfirming(true);
+    setConfirming(false);
     setIsSaving(true);
     try {
       await submit(bill, chosen.map(({ productId, productName, quantity }) => ({ productId, productName, quantity })), extra, reason, notes.trim());
@@ -214,6 +234,26 @@ export function NewReturnDialog<B extends ReturnBill>({
           </div>
         </DialogFooter>
       </DialogContent>
+
+      {confirmNotes?.length ? (
+        <AlertDialog open={confirming} onOpenChange={setConfirming}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Return {chosen.reduce((s, c) => s + c.quantity, 0)} item(s) worth {formatCurrency(total)}?</AlertDialogTitle>
+              <AlertDialogDescription>Please read before confirming.</AlertDialogDescription>
+            </AlertDialogHeader>
+            <ul className="list-disc pl-5 space-y-1 text-sm text-muted-foreground">
+              {confirmNotes.map((n) => (
+                <li key={n}>{n}</li>
+              ))}
+            </ul>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction id={`${idPrefix}-confirm`} onClick={() => void handleSave()}>Confirm return</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      ) : null}
     </Dialog>
   );
 }
