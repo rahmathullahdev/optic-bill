@@ -1,170 +1,151 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useRef, useState } from "react";
+import Link from "next/link";
+import { useReactToPrint } from "react-to-print";
+import { Download, Printer } from "lucide-react";
+import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
+import { PageContainer } from "@/components/layout/PageContainer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Printer, Calendar as CalendarIcon } from 'lucide-react';
-import { format } from 'date-fns';
-import { fetchClient } from '@/lib/api-client';
-import { PageContainer } from '@/components/layout/PageContainer';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useFetch } from "@/hooks/useApi";
+import { exportToXLSX } from "@/lib/export";
+import { PAYMENT_METHODS, paymentMethodLabel } from "@/lib/payment-methods";
+import type { CashEntry } from "@/lib/reports/cash-book";
+import { formatCurrency } from "@/lib/utils";
+import type { ApiSettings } from "@/services/settings.service";
 
-export default function DailyStatementPage() {
-  const [date, setDate] = useState<string>(format(new Date(), 'yyyy-MM-dd'));
-  const [data, setData] = useState<any>(null);
-  const [loading, setLoading] = useState(false);
+interface Statement {
+  billed: { count: number; amount: number };
+  returns: { count: number; amount: number };
+  received: number; refunded: number; supplierPayments: number; expenses: number; net: number;
+  byMethod: { method: string; in: number; out: number; net: number }[];
+  entries: CashEntry[];
+}
 
-  const fetchStatement = useCallback(async () => {
-    try {
-      setLoading(true);
-      const res = await fetchClient<{ success: boolean; data: any }>(`/reports/daily-statement?date=${date}`);
-      if (res.success) {
-        setData(res.data);
-      }
-    } catch (error) {
-      console.error("Failed to load daily statement", error);
-    } finally {
-      setLoading(false);
-    }
-  }, [date]);
+const KIND: Record<CashEntry["kind"], string> = { SALE: "Customer payment", REFUND: "Refund", SUPPLIER: "Supplier payment", EXPENSE: "Expense" };
+const PRESETS = { today: "Today", yesterday: "Yesterday", week: "This week", month: "This month", "last-month": "Last month", custom: "Custom dates" } as const;
+type Preset = keyof typeof PRESETS;
 
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    fetchStatement();
-  }, [fetchStatement]);
+const ymd = (d: Date) => d.toLocaleDateString("en-CA");
+function presetDates(preset: Exclude<Preset, "custom">): { from: string; to: string } {
+  const now = new Date();
+  const at = (y: number, m: number, d: number) => ymd(new Date(y, m, d));
+  const [y, m, d] = [now.getFullYear(), now.getMonth(), now.getDate()];
+  if (preset === "yesterday") return { from: at(y, m, d - 1), to: at(y, m, d - 1) };
+  if (preset === "week") return { from: at(y, m, d - ((now.getDay() + 6) % 7)), to: ymd(now) };
+  if (preset === "month") return { from: at(y, m, 1), to: ymd(now) };
+  if (preset === "last-month") return { from: at(y, m - 1, 1), to: at(y, m, 0) };
+  return { from: ymd(now), to: ymd(now) };
+}
+const day = (v: string) => new Date(`${v}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 
-  const handlePrint = () => {
-    window.print();
-  };
+function DailyStatement() {
+  const [preset, setPreset] = useState<Preset>("today");
+  const [dates, setDates] = useState(() => presetDates("today"));
+  const [method, setMethod] = useState("all");
+  const printRef = useRef<HTMLDivElement>(null);
+  const { data: res, isLoading, error } = useFetch<{ data: Statement }>(`/reports/daily-statement?startDate=${dates.from}&endDate=${dates.to}&method=${method}`);
+  const { data: settingsRes } = useFetch<{ data: ApiSettings }>("/settings");
+  const data = res?.data;
+  const title = dates.from === dates.to ? day(dates.from) : `${day(dates.from)} to ${day(dates.to)}`;
+  const fileName = `statement_${dates.from}_${dates.to}`;
+  const print = useReactToPrint({ contentRef: printRef, documentTitle: fileName });
+  const methodName = method === "all" ? "All payment methods" : paymentMethodLabel(method);
 
-  if (!data) return <PageContainer title="Daily Statement" description="End-of-day sales, refunds, and tender collections."><div className="p-8 text-muted-foreground">Loading statement...</div></PageContainer>;
+  // Balance after each movement, starting from zero at the start of the period.
+  const rows = (data?.entries || []).map((e, i, all) => ({ ...e, balance: all.slice(0, i + 1).reduce((s, x) => s + x.amount, 0) }));
+
+  const setDate = (patch: Partial<typeof dates>) => { setPreset("custom"); setDates((d) => ({ ...d, ...patch })); };
+  const exportExcel = () => exportToXLSX(
+    rows.map((e) => ({ ...e, date: new Date(e.at).toLocaleString("en-IN"), type: KIND[e.kind], method: paymentMethodLabel(e.method), in: e.amount > 0 ? e.amount / 100 : "", out: e.amount < 0 ? -e.amount / 100 : "", balance: e.balance / 100 })),
+    [["Date", "date"], ["Type", "type"], ["Reference", "reference"], ["Name / purpose", "party"], ["Method", "method"], ["In", "in"], ["Out", "out"], ["Net so far", "balance"]].map(([header, key]) => ({ header, key })),
+    fileName,
+  );
 
   return (
-    <PageContainer
-      title="Daily Statement"
-      description="End-of-day sales, refunds, and tender collections."
-      action={
-        <div className="flex items-center gap-3 print:hidden">
-          <div className="flex items-center gap-2">
-            <CalendarIcon className="w-4 h-4 text-muted-foreground" />
-            <Input 
-              type="date" 
-              value={date} 
-              onChange={(e) => setDate(e.target.value)}
-              className="w-40"
-            />
-          </div>
-          <Button onClick={handlePrint}>
-            <Printer className="w-4 h-4 mr-2" />
-            Print Statement
-          </Button>
-        </div>
-      }
-    >
-      {/* Printable Area */}
-      <div className="print-area max-w-4xl space-y-6">
-        <div className="text-center mb-8 border-b border-border pb-4">
-          <h2 className="text-2xl font-bold uppercase tracking-wider text-foreground">Billing Optics</h2>
-          <p className="text-muted-foreground mt-1">Daily Financial Statement</p>
-          <p className="text-sm font-medium mt-2">Date: {format(new Date(`${date}T00:00:00`), 'PPP')}</p>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-          <Card className="print:shadow-none print:border-gray-300">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-lg">Sales Summary</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-3">
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Total Invoices Generated</span>
-                  <span className="font-semibold">{data.sales?.totalInvoices || 0}</span>
-                </div>
-                <div className="flex justify-between text-lg">
-                  <span className="text-muted-foreground">Gross Sales</span>
-                  <span className="font-bold text-green-600 dark:text-green-400">
-                    ₹{(data.sales?.totalSales || 0).toLocaleString()}
-                  </span>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="print:shadow-none print:border-gray-300">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-lg">Returns & Refunds</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-3">
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Returns Processed</span>
-                  <span className="font-semibold">{data.returns?.totalReturns || 0}</span>
-                </div>
-                <div className="flex justify-between text-lg">
-                  <span className="text-muted-foreground">Total Refunds</span>
-                  <span className="font-bold text-red-600 dark:text-red-400">
-                    -₹{(data.returns?.totalRefunds || 0).toLocaleString()}
-                  </span>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        <Card className="print:shadow-none print:border-gray-300">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-lg">Collection by Payment Method</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {data.payments?.length > 0 ? (
-              <div className="space-y-2">
-                {data.payments.map((p: any) => (
-                  <div key={p.method} className="flex justify-between items-center p-2.5 bg-muted/50 rounded print:bg-transparent print:border-b">
-                    <span className="font-medium">{p.method}</span>
-                    <span className="font-bold">₹{(p.amount || 0).toLocaleString()}</span>
-                  </div>
-                ))}
-                <div className="flex justify-between items-center p-2 mt-4 border-t-2 border-foreground pt-2">
-                  <span className="font-bold uppercase">Net Collection</span>
-                  <span className="font-bold text-xl">
-                    ₹{data.payments.reduce((sum: number, p: any) => sum + (p.amount || 0), 0).toLocaleString()}
-                  </span>
-                </div>
-              </div>
-            ) : (
-              <p className="text-muted-foreground italic">No payments collected on this date.</p>
-            )}
-          </CardContent>
-        </Card>
-        
-        <div className="pt-16 hidden print:flex justify-between px-8">
-          <div className="text-center">
-            <div className="w-48 border-b border-black mb-2"></div>
-            <p className="text-sm font-medium">Cashier Signature</p>
-          </div>
-          <div className="text-center">
-            <div className="w-48 border-b border-black mb-2"></div>
-            <p className="text-sm font-medium">Manager Signature</p>
-          </div>
-        </div>
+    <PageContainer title="Daily Statement" description="What was billed, and every rupee that came in or went out, for a day or any period."
+      action={<>
+        <Button variant="outline" onClick={exportExcel} disabled={!rows.length}><Download className="mr-2 h-4 w-4" />Excel</Button>
+        <Button onClick={() => print()} disabled={!data}><Printer className="mr-2 h-4 w-4" />Print or save PDF</Button>
+      </>}>
+      <div className="flex flex-wrap items-center gap-2 mb-6">
+        <Select value={preset} onValueChange={(v) => { if (!v) return; setPreset(v as Preset); if (v !== "custom") setDates(presetDates(v as Exclude<Preset, "custom">)); }}>
+          <SelectTrigger id="statement-preset" className="w-40"><SelectValue>{PRESETS[preset]}</SelectValue></SelectTrigger>
+          <SelectContent>{Object.entries(PRESETS).map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}</SelectContent>
+        </Select>
+        <Input id="statement-from" aria-label="From date" type="date" className="w-40" value={dates.from} max={dates.to} onChange={(e) => e.target.value && setDate({ from: e.target.value })} />
+        <span className="text-sm text-muted-foreground">to</span>
+        <Input id="statement-to" aria-label="To date" type="date" className="w-40" value={dates.to} min={dates.from} onChange={(e) => e.target.value && setDate({ to: e.target.value })} />
+        <Select value={method} onValueChange={(v) => setMethod(v || "all")}>
+          <SelectTrigger id="statement-method" className="w-48"><SelectValue>{methodName}</SelectValue></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All payment methods</SelectItem>
+            {PAYMENT_METHODS.map((m) => <SelectItem key={m} value={m}>{paymentMethodLabel(m)}</SelectItem>)}
+          </SelectContent>
+        </Select>
       </div>
-      
-      <style dangerouslySetInnerHTML={{__html: `
-        @media print {
-          body * {
-            visibility: hidden;
-          }
-          .print-area, .print-area * {
-            visibility: visible;
-          }
-          .print-area {
-            position: absolute;
-            left: 0;
-            top: 0;
-            width: 100%;
-          }
-        }
-      `}} />
+
+      {error ? <p className="text-destructive">Could not load the statement. Try another date or reload the page.</p>
+        : !data ? <p className="text-muted-foreground">Loading statement…</p> : (
+        <div ref={printRef} className={`space-y-6 print:p-8 print:text-black ${isLoading ? "opacity-60" : ""}`} data-testid="statement">
+          <div className="hidden print:block text-center border-b pb-3">
+            <div className="text-xl font-bold">{settingsRes?.data?.businessName}</div>
+            <div>Statement, {title}{method === "all" ? "" : `, ${methodName}`}</div>
+          </div>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            {([
+              ["Billed", data.billed.amount, `${data.billed.count} bills`],
+              ["Goods returned", data.returns.amount, `${data.returns.count} returns`],
+              ["Received from customers", data.received, data.refunded ? `${formatCurrency(data.refunded)} refunded` : "No refunds"],
+              ["Net money in", data.net, `${formatCurrency(data.expenses)} expenses, ${formatCurrency(data.supplierPayments)} to suppliers`],
+            ] as const).map(([label, value, note]) => (
+              <div key={label} className="rounded-lg border bg-card p-4"><div className="text-sm text-muted-foreground">{label}</div><div className="text-xl font-semibold">{formatCurrency(value)}</div><div className="text-xs text-muted-foreground">{note}</div></div>
+            ))}
+          </div>
+
+          {method === "all" && data.byMethod.length > 0 && (
+            <div className="rounded-md border bg-card overflow-x-auto">
+              <Table>
+                <TableHeader><TableRow><TableHead>Payment method</TableHead><TableHead className="text-right">In</TableHead><TableHead className="text-right">Out</TableHead><TableHead className="text-right">Net</TableHead></TableRow></TableHeader>
+                <TableBody>{data.byMethod.map((m) => (
+                  <TableRow key={m.method} data-testid="statement-method-row"><TableCell>{paymentMethodLabel(m.method)}</TableCell><TableCell className="text-right">{formatCurrency(m.in)}</TableCell><TableCell className="text-right">{formatCurrency(m.out)}</TableCell><TableCell className="text-right font-medium">{formatCurrency(m.net)}</TableCell></TableRow>
+                ))}</TableBody>
+              </Table>
+            </div>
+          )}
+
+          <div className="rounded-md border bg-card overflow-x-auto">
+            <Table>
+              <TableHeader><TableRow>
+                <TableHead>Date</TableHead><TableHead>Type</TableHead><TableHead>Reference</TableHead><TableHead>Name / purpose</TableHead><TableHead>Method</TableHead>
+                <TableHead className="text-right">In</TableHead><TableHead className="text-right">Out</TableHead><TableHead className="text-right">Net so far</TableHead>
+              </TableRow></TableHeader>
+              <TableBody>
+                {rows.length === 0 ? <TableRow><TableCell colSpan={8} className="h-20 text-center text-muted-foreground">No money moved in this period.</TableCell></TableRow> : rows.map((e, i) => (
+                  <TableRow key={i} data-testid="statement-entry">
+                    <TableCell className="whitespace-nowrap">{new Date(e.at).toLocaleString("en-IN", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}</TableCell>
+                    <TableCell>{KIND[e.kind]}</TableCell>
+                    <TableCell>{e.href ? <Link href={e.href} className="text-primary hover:underline print:text-black">{e.reference || "Open"}</Link> : e.reference || "—"}</TableCell>
+                    <TableCell>{e.party}</TableCell>
+                    <TableCell>{paymentMethodLabel(e.method)}</TableCell>
+                    <TableCell className="text-right">{e.amount > 0 ? formatCurrency(e.amount) : ""}</TableCell>
+                    <TableCell className="text-right">{e.amount < 0 ? formatCurrency(-e.amount) : ""}</TableCell>
+                    <TableCell className="text-right">{formatCurrency(e.balance)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+          <div className="hidden print:flex justify-between pt-16"><span>Cashier signature</span><span>Manager signature</span></div>
+        </div>
+      )}
     </PageContainer>
   );
+}
+
+export default function DailyStatementPage() {
+  return <ProtectedRoute allowedRoles={["ADMIN", "OPTOMETRIST"]}><DailyStatement /></ProtectedRoute>;
 }

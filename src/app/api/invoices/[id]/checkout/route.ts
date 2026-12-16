@@ -272,6 +272,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
           discountPercent: l.discountPercent, gstPercent: l.gstPercent, hsnCode: l.hsnCode,
           grossAmount: l.grossAmount, discountAmount: l.discountAmount, taxableAmount: l.taxableAmount,
           taxAmount: l.taxAmount, total: l.total,
+          // Cost at the time of sale, so later price changes do not rewrite past profit.
+          costPrice: Number(lineProducts[idx].costPrice) || 0,
           prescriptionId: power?.prescriptionId,
           prescriptionNumber: power?.prescriptionNumber || undefined,
           rxEyes: power?.eyes,

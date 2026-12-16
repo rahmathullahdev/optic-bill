@@ -173,6 +173,7 @@ export async function applyInvoiceEdit(
     const old = oldItems.find((o) => same(o.productId, l.productId));
     return {
       // Prescription snapshot and any other detail recorded on the billed line.
+      costPrice: Number(productOf(l.productId)?.costPrice) || 0,
       ...(old || {}),
       productId: l.productId, name: l.name, price: l.price, quantity: l.quantity,
       discountPercent: l.discountPercent, gstPercent: l.gstPercent, hsnCode: l.hsnCode,

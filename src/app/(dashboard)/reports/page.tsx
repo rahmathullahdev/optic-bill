@@ -18,8 +18,13 @@ import { CategoriesTab } from "@/components/reports/tabs/CategoriesTab";
 import { DuesTab } from "@/components/reports/tabs/DuesTab";
 import { ClosingStockTab } from "@/components/reports/tabs/ClosingStockTab";
 import { LossDamageTab } from "@/components/reports/tabs/LossDamageTab";
+import { ProfitLossTab } from "@/components/reports/tabs/ProfitLossTab";
+import { useAuth } from "@/lib/auth-context";
+import Link from "next/link";
 
 export default function ReportsDashboardPage() {
+  const { user } = useAuth();
+  const isAdmin = user?.role === "ADMIN";
   const [exporting, setExporting] = useState(false);
 
   const handleExportAll = async () => {
@@ -42,6 +47,7 @@ export default function ReportsDashboardPage() {
     <ProtectedRoute allowedRoles={["ADMIN", "OPTOMETRIST"]}>
       <PageContainer title="Reports & Analytics" description="View business performance and generate reports.">
         <ProductHeader title="Analytics Dashboard">
+          <Button variant="outline" asChild><Link href="/reports/daily-statement">Daily Statement</Link></Button>
           <Button variant="outline" onClick={handleExportAll} disabled={exporting}>
             <Download className="mr-2 h-4 w-4" />
             {exporting ? "Exporting..." : "Export All"}
@@ -58,6 +64,7 @@ export default function ReportsDashboardPage() {
             <TabsTrigger value="dues" className="flex-none data-[state=active]:bg-background px-3 sm:px-6">Dues &amp; Advances</TabsTrigger>
             <TabsTrigger value="closing-stock" className="flex-none data-[state=active]:bg-background px-3 sm:px-6">Closing Stock</TabsTrigger>
             <TabsTrigger value="loss-damage" className="flex-none data-[state=active]:bg-background px-3 sm:px-6">Loss &amp; Damage</TabsTrigger>
+            {isAdmin && <TabsTrigger value="profit-loss" className="flex-none data-[state=active]:bg-background px-3 sm:px-6">Profit &amp; Loss</TabsTrigger>}
           </TabsList>
 
           <TabsContent value="sales" className="space-y-6">
@@ -91,6 +98,8 @@ export default function ReportsDashboardPage() {
           <TabsContent value="loss-damage" className="space-y-6">
             <LossDamageTab />
           </TabsContent>
+
+          {isAdmin && <TabsContent value="profit-loss" className="space-y-6"><ProfitLossTab /></TabsContent>}
         </Tabs>
       </PageContainer>
     </ProtectedRoute>
