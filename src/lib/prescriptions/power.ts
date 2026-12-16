@@ -1,0 +1,48 @@
+/** Helpers shared by the prescription form, list and detail views. */
+
+export interface EyeValues {
+  sph?: string | null;
+  cyl?: string | null;
+  axis?: number | string | null;
+  va?: string | null;
+}
+
+/** Formats a dioptre value as +2.50 / -1.25 (blank stays blank). */
+export function formatDioptre(value: number): string {
+  const rounded = Math.round(value * 100) / 100;
+  return (rounded > 0 ? "+" : "") + rounded.toFixed(2);
+}
+
+/**
+ * Transposes a sphero-cylinder between plus- and minus-cylinder forms:
+ * new sph = sph + cyl, new cyl = −cyl, axis rotated by 90°.
+ * Returns the input unchanged when there is no cylinder to transpose.
+ */
+export function transposeEye(eye: EyeValues | undefined | null): EyeValues | undefined | null {
+  if (!eye) return eye;
+  const sph = parseFloat(String(eye.sph ?? ""));
+  const cyl = parseFloat(String(eye.cyl ?? ""));
+  if (!Number.isFinite(cyl) || cyl === 0) return eye;
+  const axis = parseFloat(String(eye.axis ?? ""));
+  return {
+    ...eye,
+    sph: formatDioptre((Number.isFinite(sph) ? sph : 0) + cyl),
+    cyl: formatDioptre(-cyl),
+    axis: Number.isFinite(axis) ? ((axis + 90) % 180 || 180) : eye.axis,
+  };
+}
+
+/** Short "−1.00 / −0.50 × 90" text for a list cell; "—" when nothing recorded. */
+export function powerSummary(eye: EyeValues | undefined | null): string {
+  if (!eye || (!eye.sph && !eye.cyl)) return "—";
+  const parts = [eye.sph || "0.00"];
+  if (eye.cyl) parts.push(`/ ${eye.cyl}`);
+  if (eye.cyl && eye.axis !== undefined && eye.axis !== null && eye.axis !== "") parts.push(`× ${eye.axis}`);
+  return parts.join(" ");
+}
+
+/** The test whose powers represent the prescription: the spectacle Rx, else the first with data. */
+export function primaryTest(tests: any[] | undefined | null): any | undefined {
+  const list = Array.isArray(tests) ? tests : [];
+  return list.find((t) => t?.testType === "SPECTACLE" && (t.rightEyeDv?.sph || t.leftEyeDv?.sph)) || list.find((t) => t?.rightEyeDv?.sph || t?.leftEyeDv?.sph) || list[0];
+}

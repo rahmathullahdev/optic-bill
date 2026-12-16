@@ -7,6 +7,10 @@ export class PrescriptionService {
     limit?: number;
     search?: string;
     sortBy?: string;
+    doctor?: string;
+    from?: string;
+    to?: string;
+    customerId?: string;
   }): Promise<{ data: Prescription[]; total: number; page: number; totalPages: number }> {
     const query = new URLSearchParams();
     if (params) {
@@ -53,5 +57,9 @@ export class PrescriptionService {
       data,
     });
     return response.data;
+  }
+
+  static async deletePrescription(id: number | string): Promise<void> {
+    await fetchClient(`/prescriptions/${id}`, { method: "DELETE" });
   }
 }

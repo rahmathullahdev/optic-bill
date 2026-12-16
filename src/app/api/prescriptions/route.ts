@@ -11,6 +11,9 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const customerId = searchParams.get('customerId');
     const search = (searchParams.get('search') || '').trim().toLowerCase();
+    const doctor = (searchParams.get('doctor') || '').trim().toLowerCase();
+    const from = searchParams.get('from');
+    const to = searchParams.get('to');
     const sortBy = searchParams.get('sortBy') || 'date';
     const page = Math.max(1, Number(searchParams.get('page')) || 1);
     const limit = Math.min(1000, Math.max(1, Number(searchParams.get('limit')) || 50));
@@ -24,12 +27,40 @@ export async function GET(req: Request) {
     }
 
     let prescriptions = await SanityStore.fetchAll('prescription', filter, params);
+
+    // Older records carry only customerId; fill the customer's name and mobile
+    // from the customer document so lists never show a raw id.
+    const missing = prescriptions.some((p: any) => p.customerId && (!p.customerName || !p.customerPhone));
+    if (missing) {
+      const customers = (await SanityStore.fetchAll('customer')) as any[];
+      const byId = new Map<string, any>();
+      for (const c of customers) {
+        byId.set(String(c.id), c);
+        if (c.customerCode) byId.set(String(c.customerCode), c);
+      }
+      prescriptions = prescriptions.map((p: any) => {
+        const c = p.customerId ? byId.get(String(p.customerId)) : null;
+        return c ? { ...p, customerName: p.customerName || c.fullName || c.name || '', customerPhone: p.customerPhone || c.phone || '' } : p;
+      });
+    }
+
     if (search) {
       prescriptions = prescriptions.filter((p: any) =>
-        [p.prescriptionNumber, p.patientName, p.doctorName, p.notes].some((v) =>
+        [p.prescriptionNumber, p.patientName, p.patientMobile, p.customerName, p.customerPhone, p.doctorName, p.notes].some((v) =>
           String(v || '').toLowerCase().includes(search)
         )
       );
+    }
+    if (doctor) {
+      prescriptions = prescriptions.filter((p: any) => String(p.doctorName || '').toLowerCase() === doctor);
+    }
+    if (from || to) {
+      const start = from ? new Date(from).getTime() : -Infinity;
+      const end = to ? new Date(to).getTime() : Infinity;
+      prescriptions = prescriptions.filter((p: any) => {
+        const t = new Date(p.prescriptionDate || p.createdAt || 0).getTime();
+        return t >= start && t <= end;
+      });
     }
 
     if (sortBy === 'patient') {
@@ -73,6 +104,12 @@ export async function POST(req: Request) {
     }
     if (!customerId) {
       return NextResponse.json({ success: false, message: 'A customer (id or name + mobile) is required' }, { status: 400 });
+    }
+    const customerDoc: any = await SanityStore.fetchOne('customer', customerId);
+    if (customerDoc) {
+      customerId = String(customerDoc.id);
+      rest.customerName = customerDoc.fullName || customerDoc.name || rest.customerName || '';
+      rest.customerPhone = customerDoc.phone || rest.customerPhone || '';
     }
 
     if (!rest.prescriptionNumber) {

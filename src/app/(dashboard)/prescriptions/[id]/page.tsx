@@ -114,9 +114,22 @@ export default function PrescriptionDetailPage({ params }: { params: Promise<{ i
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               <div>
                 <span className="text-sm text-muted-foreground block mb-1">Pupillary Distance (PD)</span>
-                <span className="text-lg font-medium">{prescription.tests?.[0]?.rightEyePd || prescription.tests?.[0]?.leftEyePd || "—"}</span>
+                <span className="text-lg font-medium">
+                  {prescription.tests?.[0]?.totalPd
+                    ? `${prescription.tests[0].totalPd} total`
+                    : prescription.tests?.[0]?.rightEyePd || prescription.tests?.[0]?.leftEyePd
+                      ? `R ${prescription.tests?.[0]?.rightEyePd || "—"} / L ${prescription.tests?.[0]?.leftEyePd || "—"}`
+                      : "—"}
+                </span>
               </div>
-              <div className="md:col-span-2">
+              <div>
+                <span className="text-sm text-muted-foreground block mb-1">Doctor / Optometrist</span>
+                <span className="text-lg font-medium">{(prescription as any).doctorName || "—"}</span>
+                {(prescription as any).doctorRegistrationNumber && (
+                  <span className="block text-xs text-muted-foreground">Reg. no. {(prescription as any).doctorRegistrationNumber}</span>
+                )}
+              </div>
+              <div className="md:col-span-3">
                 <span className="text-sm text-muted-foreground block mb-1">Clinical Notes</span>
                 <p className="text-foreground">{prescription.notes || "No additional notes recorded."}</p>
               </div>

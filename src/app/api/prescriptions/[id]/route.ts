@@ -31,6 +31,14 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       const result = await findOrCreateCustomer(inlineCustomer, authGuard.id);
       body.customerId = String(result.customer.id);
     }
+    if (body.customerId) {
+      const customerDoc: any = await SanityStore.fetchOne('customer', String(body.customerId));
+      if (customerDoc) {
+        body.customerId = String(customerDoc.id);
+        body.customerName = customerDoc.fullName || customerDoc.name || '';
+        body.customerPhone = customerDoc.phone || '';
+      }
+    }
     const updated = await SanityStore.update('prescription', id, body);
     return NextResponse.json({ success: true, data: updated });
   } catch (error: any) {

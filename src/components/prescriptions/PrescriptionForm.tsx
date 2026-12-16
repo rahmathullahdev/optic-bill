@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
-import { CheckCircle } from "lucide-react";
+import { CheckCircle, Copy, ArrowLeftRight, Users } from "lucide-react";
 import { Prescription } from "@/types/prescription";
 import { PrescriptionService } from "@/services/prescription.service";
 import { toast } from "sonner";
@@ -20,6 +20,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useFetch } from "@/hooks/useApi";
 import { WalkInCustomerFields, WalkInCustomerValue, GENDERS, asGender, phoneKey, ageFromDob } from "@/components/customers/WalkInCustomerFields";
+import { transposeEye } from "@/lib/prescriptions/power";
 
 
 const eyeMeasurementSchema = z.object({
@@ -45,6 +46,8 @@ const prescriptionTestSchema = z.object({
   leftEyePrism: z.string().optional().nullable(),
   leftEyeBc: z.string().optional().nullable(),
   leftEyeDia: z.string().optional().nullable(),
+  /** Inter-pupillary distance for both eyes together (reference ERP: "IPD (Total PD)"). */
+  totalPd: z.string().optional().nullable(),
 });
 
 const prescriptionSchema = z
@@ -65,6 +68,9 @@ const prescriptionSchema = z
     patientName: z.string().optional(),
     patientAge: z.string().optional(),
     patientGender: z.enum(GENDERS).optional(),
+    patientMobile: z.string().optional(),
+    patientEmail: z.string().email("Invalid email").optional().or(z.literal("")),
+    patientDob: z.string().optional(),
 
     prescriptionType: z.enum(["EYEWEAR", "CONTACT_LENS"]),
     cardDescription: z.string().optional().nullable(),
@@ -79,6 +85,7 @@ const prescriptionSchema = z
     branchName: z.string().optional(),
     referralCode: z.string().optional(),
     doctorName: z.string().optional(),
+    doctorRegistrationNumber: z.string().optional(),
   })
   .superRefine((v, ctx) => {
     if (v.forSomeoneElse && !(v.patientName || "").trim()) {
@@ -118,9 +125,9 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
     resolver: zodResolver(prescriptionSchema),
     defaultValues: {
       customerId: initialData?.customerId ? String(initialData.customerId) : "",
-      customerName: initial?.isForFamilyMember ? "" : initial?.patientName || "",
-      customerPhone: initial?.patientMobile || "",
-      customerEmail: initial?.patientEmail || "",
+      customerName: initial?.isForFamilyMember ? initial?.customerName || "" : initial?.patientName || initial?.customerName || "",
+      customerPhone: initial?.isForFamilyMember ? initial?.customerPhone || "" : initial?.patientMobile || initial?.customerPhone || "",
+      customerEmail: initial?.isForFamilyMember ? "" : initial?.patientEmail || "",
       customerDob: initial?.patientDob ? String(initial.patientDob).split("T")[0] : "",
       customerAge: initial?.isForFamilyMember ? "" : initial?.patientAge || ageFromDob(initial?.patientDob),
       customerGender: initial?.isForFamilyMember ? undefined : asGender(initial?.patientGender),
@@ -128,7 +135,11 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
       patientName: initial?.isForFamilyMember ? initial?.patientName || "" : "",
       patientAge: initial?.isForFamilyMember ? initial?.patientAge || "" : "",
       patientGender: initial?.isForFamilyMember ? asGender(initial?.patientGender) : undefined,
+      patientMobile: initial?.isForFamilyMember ? initial?.patientMobile || "" : "",
+      patientEmail: initial?.isForFamilyMember ? initial?.patientEmail || "" : "",
+      patientDob: initial?.isForFamilyMember && initial?.patientDob ? String(initial.patientDob).split("T")[0] : "",
       doctorName: initial?.doctorName || "",
+      doctorRegistrationNumber: initial?.doctorRegistrationNumber || "",
       referralCode: initial?.referralCode || "",
       cardDescription: initial?.cardDescription || "",
       notes: initial?.notes || "",
@@ -173,6 +184,74 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
   }, [form]);
 
   const forSomeoneElse = form.watch("forSomeoneElse");
+  const linkedCustomerId = form.watch("customerId");
+
+  // Family members already seen for this customer (from earlier prescriptions),
+  // offered as one-click picks instead of retyping. Mirrors the reference ERP's
+  // "Select Patient" list.
+  const [familyPatients, setFamilyPatients] = useState<{ name: string; age?: string; gender?: string; mobile?: string; email?: string; dob?: string }[]>([]);
+  useEffect(() => {
+    if (!linkedCustomerId) { setFamilyPatients([]); return; }
+    let active = true;
+    PrescriptionService.getPrescriptions({ customerId: linkedCustomerId, limit: 500 })
+      .then((res) => {
+        if (!active) return;
+        const seen = new Map<string, { name: string; age?: string; gender?: string; mobile?: string; email?: string; dob?: string }>();
+        for (const rx of res.data as any[]) {
+          if (!rx.isForFamilyMember || !rx.patientName) continue;
+          const key = String(rx.patientName).trim().toLowerCase();
+          if (!seen.has(key)) {
+            seen.set(key, {
+              name: String(rx.patientName).trim(),
+              age: rx.patientAge ? String(rx.patientAge) : undefined,
+              gender: rx.patientGender || undefined,
+              mobile: rx.patientMobile && rx.patientMobile !== rx.customerPhone ? rx.patientMobile : undefined,
+              email: rx.patientEmail || undefined,
+              dob: rx.patientDob ? String(rx.patientDob).split("T")[0] : undefined,
+            });
+          }
+        }
+        setFamilyPatients([...seen.values()]);
+      })
+      .catch(() => { if (active) setFamilyPatients([]); });
+    return () => { active = false; };
+  }, [linkedCustomerId]);
+
+  const pickFamilyPatient = (fp: { name: string; age?: string; gender?: string; mobile?: string; email?: string; dob?: string }) => {
+    form.setValue("patientName", fp.name, { shouldValidate: true });
+    form.setValue("patientAge", fp.dob ? ageFromDob(fp.dob) : fp.age || "");
+    form.setValue("patientGender", asGender(fp.gender));
+    form.setValue("patientMobile", fp.mobile || "");
+    form.setValue("patientEmail", fp.email || "");
+    form.setValue("patientDob", fp.dob || "");
+  };
+
+  /** Copies every right-eye value of a test onto the left eye (most Rx are near-symmetric). */
+  const copyRightToLeft = (testIndex: number) => {
+    const t = form.getValues(`tests.${testIndex}`);
+    form.setValue(`tests.${testIndex}.leftEyeDv`, { ...(t.rightEyeDv || {}) });
+    form.setValue(`tests.${testIndex}.leftEyeNv`, { ...(t.rightEyeNv || {}) });
+    form.setValue(`tests.${testIndex}.leftEyeAdd`, t.rightEyeAdd || "");
+    form.setValue(`tests.${testIndex}.leftEyePd`, t.rightEyePd || "");
+    form.setValue(`tests.${testIndex}.leftEyePrism`, t.rightEyePrism || "");
+    form.setValue(`tests.${testIndex}.leftEyeBc`, t.rightEyeBc || "");
+    form.setValue(`tests.${testIndex}.leftEyeDia`, t.rightEyeDia || "");
+    toast.success("Right eye values copied to left eye");
+  };
+
+  /** Switches the active test between plus- and minus-cylinder notation. */
+  const transposeTest = (testIndex: number) => {
+    const t = form.getValues(`tests.${testIndex}`);
+    let changed = false;
+    for (const key of ["rightEyeDv", "rightEyeNv", "leftEyeDv", "leftEyeNv"] as const) {
+      const next = transposeEye(t[key]);
+      if (next && next !== t[key]) {
+        form.setValue(`tests.${testIndex}.${key}`, next as any);
+        changed = true;
+      }
+    }
+    toast[changed ? "success" : "info"](changed ? "Prescription transposed" : "Nothing to transpose (no cylinder entered)");
+  };
 
   const { fields: testFields } = useFieldArray({
     control: form.control,
@@ -228,13 +307,14 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
         customerId: values.customerId || undefined,
         customer: values.customerId ? undefined : customer,
         patientName: forOther ? (values.patientName || "").trim() : customer.fullName,
-        patientMobile: customer.phone,
-        patientEmail: values.customerEmail || "",
-        patientDob: forOther ? undefined : values.customerDob || undefined,
-        patientAge: forOther ? values.patientAge || undefined : values.customerAge || undefined,
+        patientMobile: forOther ? (values.patientMobile || "").trim() || customer.phone : customer.phone,
+        patientEmail: forOther ? values.patientEmail || "" : values.customerEmail || "",
+        patientDob: forOther ? (values.patientDob ? new Date(values.patientDob).toISOString() : undefined) : values.customerDob || undefined,
+        patientAge: forOther ? (values.patientDob ? ageFromDob(values.patientDob) : values.patientAge) || undefined : values.customerAge || undefined,
         patientGender: forOther ? values.patientGender : values.customerGender,
         isForFamilyMember: forOther,
         doctorName: values.doctorName,
+        doctorRegistrationNumber: values.doctorRegistrationNumber || "",
         referralCode: values.referralCode,
         prescriptionType: values.prescriptionType,
         cardDescription: values.cardDescription,
@@ -301,6 +381,16 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
             </div>
             {forSomeoneElse && (
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6 rounded-md border bg-muted/20 p-4">
+                {familyPatients.length > 0 && (
+                  <div className="md:col-span-3 flex flex-wrap items-center gap-2" data-testid="family-picker">
+                    <span className="text-sm text-muted-foreground flex items-center gap-1"><Users className="h-4 w-4" /> Saved patients:</span>
+                    {familyPatients.map((fp) => (
+                      <Button key={fp.name} type="button" variant="outline" size="sm" onClick={() => pickFamilyPatient(fp)}>
+                        {fp.name}{fp.age ? ` (${fp.age})` : ""}
+                      </Button>
+                    ))}
+                  </div>
+                )}
                 <div className="space-y-2">
                   <Label htmlFor="patientName">Patient Name <span className="text-destructive">*</span></Label>
                   <Input id="patientName" {...form.register("patientName")} className={errors.patientName ? "border-destructive" : ""} />
@@ -324,6 +414,19 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
                       </div>
                     ))}
                   </RadioGroup>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="patientMobile">Patient Mobile</Label>
+                  <Input id="patientMobile" inputMode="tel" placeholder="If different from customer" {...form.register("patientMobile")} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="patientEmail">Patient Email</Label>
+                  <Input id="patientEmail" type="email" placeholder="Optional" {...form.register("patientEmail")} className={errors.patientEmail ? "border-destructive" : ""} />
+                  {errors.patientEmail && <p className="text-xs text-destructive">{errors.patientEmail.message}</p>}
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="patientDob">Patient Date of Birth</Label>
+                  <Input id="patientDob" type="date" {...form.register("patientDob")} onChange={(e) => { form.setValue("patientDob", e.target.value); if (e.target.value) form.setValue("patientAge", ageFromDob(e.target.value)); }} />
                 </div>
               </div>
             )}
@@ -408,6 +511,7 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
             </Select>
             <Input placeholder="Or type name..." {...form.register("doctorName")} />
           </div>
+          <Input id="doctorRegistrationNumber" placeholder="Doctor registration no. (optional)" {...form.register("doctorRegistrationNumber")} />
         </div>
         <div className="space-y-2">
           <Label>Referral Code</Label>
@@ -419,6 +523,16 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
       <Card className="border-primary/20 shadow-md">
         <CardHeader className="py-3 bg-primary/5 border-b flex flex-row items-center justify-between">
           <CardTitle className="text-lg text-primary">Power Details</CardTitle>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            id="rx-transpose"
+            title="Switch between plus- and minus-cylinder form"
+            onClick={() => { const i = testFields.findIndex((f) => f.testType === activeTestTab); if (i >= 0) transposeTest(i); }}
+          >
+            <ArrowLeftRight className="mr-1.5 h-3.5 w-3.5" /> Transpose
+          </Button>
           <Tabs value={activeTestTab} onValueChange={setActiveTestTab} className="w-full max-w-2xl">
             <TabsList className="grid w-full grid-cols-4 h-auto p-1">
               {TEST_TYPES.map(t => (
@@ -481,6 +595,13 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
                     <div className="col-span-2" />
                   </div>
 
+                  {/* Total PD (both eyes) */}
+                  <div className="grid grid-cols-8 gap-2 items-center">
+                    <div className="col-span-2 font-medium text-sm text-muted-foreground pl-2">IPD (Total PD)</div>
+                    <Input id={`total-pd-${testType.id}`} placeholder="e.g. 62" className="text-center font-mono" {...form.register(`tests.${formIndex}.totalPd`)} />
+                    <div className="col-span-5 text-xs text-muted-foreground pl-2 italic">Distance between both pupils; per-eye PD goes in the PD column</div>
+                  </div>
+
                   {/* Contact Lens BC/DIA */}
                   {prescriptionType === "CONTACT_LENS" && (
                     <div className="grid grid-cols-8 gap-2 items-center bg-amber-50/40 p-2 rounded border border-amber-200/60">
@@ -498,6 +619,9 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
                 <div className="space-y-4">
                   <h4 className="font-semibold text-green-700 flex items-center gap-2">
                     LEFT EYE (OS)
+                    <Button type="button" variant="ghost" size="sm" className="ml-auto h-7 text-xs" id={`copy-od-${testType.id}`} onClick={() => copyRightToLeft(formIndex)}>
+                      <Copy className="mr-1 h-3.5 w-3.5" /> Same as right eye
+                    </Button>
                   </h4>
                   <div className="grid grid-cols-8 gap-2 text-center text-sm font-medium text-muted-foreground bg-muted py-2 rounded-md">
                     <div className="col-span-2 text-left pl-4">Type</div>
