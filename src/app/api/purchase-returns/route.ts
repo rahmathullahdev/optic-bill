@@ -10,10 +10,37 @@ export async function GET(req: Request) {
 
   try {
     const { searchParams } = new URL(req.url);
-    const purchaseId = searchParams.get('purchaseId');
-    const filter = purchaseId ? 'purchaseId == $purchaseId' : '';
-    const returns = await SanityStore.fetchAll('purchaseReturn', filter, purchaseId ? { purchaseId } : {});
-    return NextResponse.json({ success: true, data: returns });
+    const get = (k: string) => (searchParams.get(k) || '').trim();
+    const purchaseId = get('purchaseId');
+    const vendorId = get('vendorId');
+    const search = get('search');
+    const dateFrom = get('dateFrom');
+    const dateTo = get('dateTo');
+    const paged = searchParams.has('page') || searchParams.has('limit');
+    const page = Math.max(1, Number(searchParams.get('page')) || 1);
+    const limit = Math.min(1000, Math.max(1, Number(searchParams.get('limit')) || 20));
+    const CREATED = 'coalesce(createdAt, _createdAt)';
+
+    const filters: string[] = [];
+    const params: Record<string, any> = {};
+    if (purchaseId) { filters.push('purchaseId == $purchaseId'); params.purchaseId = purchaseId; }
+    if (vendorId) { filters.push('vendorId == $vendorId'); params.vendorId = vendorId; }
+    if (search) {
+      search.split(/\s+/).filter(Boolean).slice(0, 5).forEach((word, i) => {
+        params[`w${i}`] = `*${word}*`;
+        filters.push(`(returnNumber match $w${i} || billNumber match $w${i} || purchaseOrderNumber match $w${i} || vendorName match $w${i} || debitNoteNumber match $w${i} || count(items[productName match $w${i}]) > 0)`);
+      });
+    }
+    if (dateFrom) { filters.push(`${CREATED} >= $dateFrom`); params.dateFrom = dateFrom.length === 10 ? new Date(`${dateFrom}T00:00:00`).toISOString() : dateFrom; }
+    if (dateTo) { filters.push(`${CREATED} <= $dateTo`); params.dateTo = dateTo.length === 10 ? new Date(`${dateTo}T23:59:59.999`).toISOString() : dateTo; }
+    const filter = filters.join(' && ');
+
+    if (!paged) {
+      const returns = await SanityStore.fetchAll('purchaseReturn', filter, params);
+      return NextResponse.json({ success: true, data: returns });
+    }
+    const { data, total } = await SanityStore.fetchPaged('purchaseReturn', filter, params, `order(${CREATED} desc)`, `[${(page - 1) * limit}...${page * limit}]`);
+    return NextResponse.json({ success: true, data, meta: { totalRecords: total, totalPages: Math.max(1, Math.ceil(total / limit)), currentPage: page, pageSize: limit } });
   } catch (error: any) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });
   }
