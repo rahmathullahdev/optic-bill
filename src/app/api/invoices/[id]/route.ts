@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
+import { loadInvoiceItems } from '@/lib/invoices/items';
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const authGuard = await requireAuth(req);
@@ -25,11 +26,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
 
     if (!items || items.length === 0) {
       queries.push(
-        SanityStore.fetchAll(
-          'invoiceItem',
-          `invoiceId == $invId || invoiceId == $numId || invoiceId == $fullId`,
-          { invId: String(invId), numId: String(numId), fullId: 'invoice.' + numId }
-        ).then((res) => {
+        loadInvoiceItems(invoice).then((res) => {
           items = res;
         })
       );
@@ -39,7 +36,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       queries.push(
         SanityStore.fetchAll(
           'payment',
-          `invoiceId == $invId || invoiceId == $numId || invoiceId == $fullId`,
+          `(invoiceId == $invId || invoiceId == $numId || invoiceId == $fullId)`,
           { invId: String(invId), numId: String(numId), fullId: 'invoice.' + numId }
         ).then((res) => {
           payments = res;
@@ -53,7 +50,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       queries.push(
         SanityStore.findWhere(
           'customer',
-          `_id == $cid || id == $cid || _id == $fullCid || id == $numCid`,
+          `(_id == $cid || id == $cid || _id == $fullCid || id == $numCid)`,
           { cid, numCid, fullCid: 'customer.' + numCid }
         ).then((res) => {
           customer = res;

@@ -23,6 +23,11 @@ export async function GET(req: Request) {
       filters.push('(vendorId == $vendorId || supplierId == $vendorId)');
       params.vendorId = vendorId;
     }
+    const search = (searchParams.get('search') || '').trim();
+    if (search) {
+      filters.push('(billNumber match $search || challanNumber match $search || purchaseOrderNumber match $search || vendorName match $search)');
+      params.search = `*${search}*`;
+    }
     const purchases = await SanityStore.fetchAll('purchase', filters.join(' && '), params);
     return NextResponse.json({ success: true, data: purchases });
   } catch (error: any) {

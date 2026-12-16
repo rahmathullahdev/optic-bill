@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 const tabs = [
   { name: "Purchase Bills", href: "/purchases" },
   { name: "New Purchase", href: "/purchases/new" },
+  { name: "Purchase Returns", href: "/purchases/returns" },
   { name: "Barcodes", href: "/purchases/barcodes" },
   { name: "Exceptions", href: "/purchases/exceptions" },
 ];
