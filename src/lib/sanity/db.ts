@@ -1,3 +1,5 @@
+import { randomUUID } from 'crypto';
+import type { Patch } from '@sanity/client';
 import { sanityClient } from './client';
 
 // Helper to normalize Sanity documents so `_id` is exposed as `id`
@@ -61,21 +63,50 @@ export class SanityStore {
     return doc ? formatDoc<T>(doc) : null;
   }
 
+  /**
+   * Several documents by id in one round trip (same natural keys as
+   * `fetchOne`). Missing ids are simply absent from the result; the caller
+   * decides whether that is an error.
+   */
+  static async fetchMany<T = any>(type: string, ids: (string | number)[]): Promise<T[]> {
+    const keys = Array.from(new Set(ids.map((v) => String(v ?? '').trim()).filter(Boolean)));
+    if (!keys.length) return [];
+    const query = `*[_type == "${type}" && (_id in $ids || id in $ids || sku in $ids)]`;
+    const docs = await sanityClient.fetch(query, { ids: keys });
+    return formatDoc<T[]>(docs);
+  }
+
   static async findWhere<T = any>(type: string, filterQuery: string, params: Record<string, any> = {}): Promise<T | null> {
     const query = `*[_type == "${type}" && ${filterQuery}][0]`;
     const doc = await sanityClient.fetch(query, params);
     return doc ? formatDoc<T>(doc) : null;
   }
 
-  static async create<T = any>(type: string, data: Record<string, any>): Promise<T> {
-    const doc = {
+  /** A document ready to be created, with a fresh `_id` so it can be referenced before it is saved. */
+  static newDoc(type: string, data: Record<string, any>): Record<string, any> & { _id: string; _type: string } {
+    const now = new Date().toISOString();
+    return {
+      _id: data._id || randomUUID().replace(/-/g, ''),
       _type: type,
       ...data,
-      createdAt: data.createdAt || new Date().toISOString(),
-      updatedAt: data.updatedAt || new Date().toISOString(),
+      createdAt: data.createdAt || now,
+      updatedAt: data.updatedAt || now,
     };
-    const created = await sanityClient.create(doc);
+  }
+
+  static async create<T = any>(type: string, data: Record<string, any>): Promise<T> {
+    const created = await sanityClient.create(SanityStore.newDoc(type, data));
     return formatDoc<T>(created);
+  }
+
+  /**
+   * Several writes in one atomic request. Every Sanity mutation costs about a
+   * second end to end, so a flow that writes many documents (checkout: stock,
+   * movements, invoice, lab jobs, customer) should build one transaction with
+   * `newDoc` + `tx.create` / `tx.patch` and commit once.
+   */
+  static transaction() {
+    return sanityClient.transaction();
   }
 
   static async update<T = any>(idOrType: string, idOrData: any, maybeData?: any): Promise<T> {
@@ -146,4 +177,52 @@ export async function nextDocumentNumber(
   }
 
   return `${prefix}-${String(seq).padStart(width, '0')}`;
+}
+
+export interface DocumentNumberRequest {
+  series: string;
+  prefix: string;
+  /** How many consecutive numbers to take; 0 returns an empty list. */
+  count: number;
+  start?: number;
+  width?: number;
+}
+
+/**
+ * Allocates numbers from several series in ONE request (checkout needs an
+ * invoice number and one job number per lens line). Each series' counter is
+ * bumped by its count atomically and the numbers are derived from the
+ * returned sequence. A counter sitting below its series start is fixed by
+ * falling back to the one-at-a-time allocator.
+ */
+export async function allocateDocumentNumbers(requests: DocumentNumberRequest[]): Promise<string[][]> {
+  const active = requests.filter((r) => r.count > 0);
+  if (!active.length) return requests.map(() => []);
+
+  let tx = sanityClient.transaction();
+  for (const r of active) {
+    const counterId = `counter.${r.series}`;
+    tx = tx
+      .createIfNotExists({ _id: counterId, _type: 'counter', series: r.series, seq: r.start ?? 1000 })
+      .patch(counterId, (p: Patch) => p.inc({ seq: r.count }));
+  }
+  // Nobody queries counters, so the commit need not wait for query visibility.
+  const docs: any[] = await (tx as any).commit({ returnDocuments: true, visibility: 'async' });
+
+  return Promise.all(
+    requests.map(async (r) => {
+      if (r.count <= 0) return [];
+      const start = r.start ?? 1000;
+      const width = r.width ?? 4;
+      const doc = docs.find((d) => d?._id === `counter.${r.series}`);
+      const end = Number(doc?.seq);
+      const first = end - r.count + 1;
+      if (!Number.isFinite(end) || first <= start) {
+        const out: string[] = [];
+        for (let i = 0; i < r.count; i++) out.push(await nextDocumentNumber(r.series, r.prefix, start, width));
+        return out;
+      }
+      return Array.from({ length: r.count }, (_, i) => `${r.prefix}-${String(first + i).padStart(width, '0')}`);
+    })
+  );
 }
