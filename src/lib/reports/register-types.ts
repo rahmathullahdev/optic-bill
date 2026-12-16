@@ -4,6 +4,7 @@ export const REGISTERS = {
   'purchase-items': { label: 'Purchase items', dated: true },
   'gst-sales': { label: 'GST output, bill by bill', dated: true },
   'gst-purchases': { label: 'GST input, bill by bill', dated: true },
+  transfers: { label: 'Stock transfers', dated: true },
   expenses: { label: 'Expenses', dated: true },
   'eye-tests': { label: 'Eye testing records', dated: true },
   'order-forms': { label: 'Order forms (lab jobs)', dated: true },

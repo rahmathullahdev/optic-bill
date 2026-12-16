@@ -25,6 +25,7 @@ export default function LocationsSettingsPage() {
     code: "",
     address: "",
     contactNumber: "",
+    gstNumber: "",
     isActive: true
   });
 
@@ -39,6 +40,7 @@ export default function LocationsSettingsPage() {
         code: location.code,
         address: location.address || "",
         contactNumber: location.contactNumber || "",
+        gstNumber: location.gstNumber || "",
         isActive: location.isActive
       });
     } else {
@@ -48,6 +50,7 @@ export default function LocationsSettingsPage() {
         code: "",
         address: "",
         contactNumber: "",
+        gstNumber: "",
         isActive: true
       });
     }
@@ -102,7 +105,7 @@ export default function LocationsSettingsPage() {
         <CardHeader>
           <CardTitle>All Branches</CardTitle>
           <CardDescription>
-            You can create multiple branches and switch between them during billing and inventory management.
+            With two or more branches, pick the branch you work in at the top of the screen. The first branch is the main one: stock and bills from before belong to it.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -136,7 +139,7 @@ export default function LocationsSettingsPage() {
                   locations.map((location) => (
                     <TableRow key={location.id}>
                       <TableCell className="font-medium" data-label="Code">{location.code}</TableCell>
-                      <TableCell data-label="Name">{location.name}</TableCell>
+                      <TableCell data-label="Name">{location.name}{location.isMain && <Badge variant="outline" className="ml-2">Main</Badge>}</TableCell>
                       <TableCell data-label="Contact">{location.contactNumber || "-"}</TableCell>
                       <TableCell className="max-w-[200px] truncate" data-label="Address">{location.address || "-"}</TableCell>
                       <TableCell data-label="Status">
@@ -199,6 +202,17 @@ export default function LocationsSettingsPage() {
                 className="sm:col-span-3"
                 value={formData.contactNumber}
                 onChange={(e) => setFormData({ ...formData, contactNumber: e.target.value })}
+              />
+            </div>
+            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-4 sm:items-center sm:gap-4">
+              <Label htmlFor="gstNumber" className="text-left sm:text-right">GSTIN</Label>
+              <Input
+                id="gstNumber"
+                placeholder="Needed for GST on inter-branch sales"
+                className="sm:col-span-3"
+                maxLength={15}
+                value={formData.gstNumber}
+                onChange={(e) => setFormData({ ...formData, gstNumber: e.target.value.toUpperCase().trim() })}
               />
             </div>
             <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-4 sm:items-start sm:gap-4">

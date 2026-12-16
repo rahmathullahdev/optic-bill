@@ -28,10 +28,12 @@ export function BranchSelector() {
           const data = (response as any)?.data?.data ?? (response as any)?.data ?? [];
           setLocations(Array.isArray(data) ? data : []);
 
-          // Auto-select the first branch if none is selected yet
-          if (data.length > 0 && !activeBranch) {
-            setActiveBranch(data[0]);
-          }
+          // Start at the main branch, and drop a branch that was closed or deleted.
+          const saved = localStorage.getItem("activeBranch");
+          let savedId = "";
+          try { savedId = String(JSON.parse(saved || "null")?.id || ""); } catch { /* damaged entry */ }
+          const current = data.find((l: ApiLocation) => String(l.id) === savedId) || data[0] || null;
+          if (current || saved) setActiveBranch(current);
         }
       } catch {
         // Silently ignore — the selector simply won't render if unavailable
@@ -53,8 +55,8 @@ export function BranchSelector() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="sm" className="hidden md:flex gap-2 max-w-[180px]">
-          <Building2 className="h-4 w-4 shrink-0 text-muted-foreground" />
+        <Button variant="outline" size="sm" id="branch-selector" className="flex gap-2 max-w-[110px] sm:max-w-[180px]">
+          <Building2 className="hidden sm:block h-4 w-4 shrink-0 text-muted-foreground" />
           <span className="truncate">{activeBranch?.name ?? "Select Branch"}</span>
           <ChevronDown className="h-3 w-3 shrink-0 opacity-50" />
         </Button>

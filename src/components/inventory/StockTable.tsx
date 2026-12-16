@@ -9,6 +9,8 @@ import { StockActionsDropdown } from "./StockActionsDropdown";
 import { EmptyStockState } from "./EmptyStockState";
 import { useRouter } from "next/navigation";
 import { handleRowClick } from "@/lib/table-utils";
+import { inTransit, stockAt } from "@/lib/inventory/places";
+import type { ApiLocation } from "@/types/location";
 
 interface StockTableProps {
   products: ApiProduct[];
@@ -19,7 +21,11 @@ interface StockTableProps {
   selectedIds?: Set<string>;
   onSelectAll?: (checked: boolean) => void;
   onSelectRow?: (id: string, checked: boolean) => void;
+  /** With two or more, each branch's share shows under the total. */
+  branches?: ApiLocation[];
 }
+
+const placeOf = (b: ApiLocation) => ({ id: String(b.id), stockKey: b.stockKey ?? null });
 
 export function StockTable({
   products,
@@ -29,7 +35,8 @@ export function StockTable({
   onAdjustStock,
   selectedIds = new Set(),
   onSelectAll,
-  onSelectRow
+  onSelectRow,
+  branches = []
 }: StockTableProps) {
   const router = useRouter();
   
@@ -153,6 +160,10 @@ export function StockTable({
                 </TableCell>
                 <TableCell className="text-right font-medium" data-label="Current Stock">
                   {currentStock}
+                  {branches.length > 1 && <div className="text-xs font-normal text-muted-foreground whitespace-nowrap" data-testid="branch-stock">
+                    {branches.map((b) => <div key={b.id}>{b.name}: {stockAt(product, { branch: placeOf(b), all: branches.map(placeOf) })}</div>)}
+                    {inTransit(product) > 0 && <div>In transit: {inTransit(product)}</div>}
+                  </div>}
                 </TableCell>
                 <TableCell className="text-right text-muted-foreground text-sm" data-label="Reserved">
                   {reservedStock}

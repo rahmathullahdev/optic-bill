@@ -1,6 +1,7 @@
 import type { Patch } from '@sanity/client';
 import { SanityStore } from '@/lib/sanity/db';
-import { branchTag, type Branch, type BranchContext } from '@/lib/branches';
+import { branchTag, type Branch } from '@/lib/branches';
+import { branchShare, stockOf } from '@/lib/inventory/places';
 import { hasPowerStock, type PowerQty } from '@/lib/inventory/powers';
 
 /**
@@ -9,20 +10,10 @@ import { hasPowerStock, type PowerQty } from '@/lib/inventory/powers';
  * branch except the main one, plus goods on their way between branches; the
  * main branch has the rest. `powerStock` splits a lens by power.
  */
-export const IN_TRANSIT = 'in_transit';
+export { IN_TRANSIT, stockAt, stockOf } from '@/lib/inventory/places';
 
-export const stockOf = (product: any): number => Number(product?.stockQuantity ?? product?.stock ?? 0) || 0;
 /** Pieces a bill line moves: a box counts as the pieces inside it. */
 export const linePieces = (line: any): number => (Number(line?.quantity) || 0) * (Number(line?.unitFactor) || 1);
-
-const share = (product: any, key: string) => Number(product?.branchStock?.[key]) || 0;
-
-/** Stock at one branch; the whole shop's when there are no branches. */
-export function stockAt(product: any, { branch, all }: BranchContext): number {
-  if (!branch) return stockOf(product);
-  if (branch.stockKey) return share(product, branch.stockKey);
-  return stockOf(product) - all.reduce((s, b) => s + (b.stockKey ? share(product, b.stockKey) : 0), 0) - share(product, IN_TRANSIT);
-}
 
 /** `powers` are signed changes like `delta`: negative when the goods leave. */
 export interface StockMove { delta: number; branch?: Branch | null; powers?: PowerQty }
@@ -44,7 +35,7 @@ export function stockFields(product: any, move: StockMove): Record<string, any> 
   const next = stockOf(product) + move.delta;
   const fields: Record<string, any> = { stockQuantity: next, stock: next };
   const key = move.branch?.stockKey;
-  if (key) fields.branchStock = { ...(product.branchStock || {}), [key]: share(product, key) + move.delta };
+  if (key) fields.branchStock = { ...(product.branchStock || {}), [key]: branchShare(product, key) + move.delta };
   const powers = powerDeltas(move);
   if (powers.length) {
     fields.powerStock = { ...(product.powerStock || {}) };

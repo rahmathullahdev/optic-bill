@@ -2,6 +2,7 @@ import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { formatMoney } from '@/lib/billing';
 import { invoiceTotal } from '@/lib/reports';
+import { reportBranch } from '@/lib/branches';
 
 function csv(v: unknown) {
   const s = String(v ?? '');
@@ -14,7 +15,7 @@ export async function GET(req: Request) {
   if (isAuthResponse(authGuard)) return authGuard;
 
   try {
-    const invoices = (await SanityStore.fetchAll('invoice')) || [];
+    const invoices = ((await SanityStore.fetchAll<any>('invoice')) || []).filter((await reportBranch(req)).only);
     const headers = ['InvoiceNumber','CustomerName','CustomerPhone','GrandTotal','PaidAmount','BalanceAmount','Status','InvoiceDate'].join(',');
     const rows = invoices.map((inv: any) => {
       const grand = invoiceTotal(inv);

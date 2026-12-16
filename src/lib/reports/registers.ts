@@ -2,6 +2,7 @@ import { SanityStore } from '@/lib/sanity/db';
 import { invoiceBalance } from '@/lib/billing';
 import { EXPENSE_TYPES } from '@/lib/expenses';
 import { powerSnapshotLines, powerSummary, primaryTest } from '@/lib/prescriptions/power';
+import { TRANSFER_STATUS } from '@/lib/inventory/transfers';
 import { isPendingChallan } from '@/lib/purchases/challan';
 import { barcodeStatus } from '@/lib/products/barcode';
 import { DateRange, invoiceDate, invoiceTotal, invoicesInRange, isRevenueBearing, loadInvoices } from '@/lib/reports';
@@ -65,6 +66,13 @@ const builders: Record<RegisterKey, Builder> = {
       })),
     };
   },
+  transfers: async (range, only) => ({
+    columns: [col('date', 'Date', 'datetime'), col('number', 'Transfer No'), col('bill', 'Bill No'), col('from', 'From'), col('to', 'To'), col('quantity', 'Qty', 'number', true), col('taxable', 'Taxable value', 'money', true), col('gst', 'GST', 'money', true), col('total', 'Bill total', 'money', true), col('status', 'Status'), col('by', 'Sent by'), col('comment', 'Comment')],
+    rows: newestFirst((await SanityStore.fetchAll<any>('stockTransfer')).filter((t) => within(t.createdAt, range) && (only({ branchId: t.fromBranchId }) || only({ branchId: t.toBranchId }))).map((t) => ({
+      id: t.id, href: `/inventory/transfers?tab=history&search=${encodeURIComponent(t.transferNumber)}`, date: t.createdAt, number: t.transferNumber, bill: t.billNumber, from: t.fromBranchName, to: t.toBranchName,
+      quantity: sumQty(t.items), taxable: num(t.taxableTotal), gst: num(t.taxTotal), total: num(t.totalAmount), status: TRANSFER_STATUS[t.status as keyof typeof TRANSFER_STATUS] || t.status, by: t.createdByName, comment: t.comment,
+    }))),
+  }),
   expenses: async (range, only) => ({
     columns: [col('date', 'Date', 'date'), col('voucher', 'Voucher No'), col('type', 'Type'), col('purpose', 'Purpose'), col('supplier', 'Supplier'), col('amount', 'Amount', 'money', true), col('gst', 'GST', 'money', true), col('total', 'Total', 'money', true), col('method', 'Paid by'), col('status', 'Status')],
     rows: newestFirst((await SanityStore.fetchAll<any>('expense', '!defined(cancelledAt)')).filter(only).filter((e) => within(e.expenseDate, range)).map((e) => ({

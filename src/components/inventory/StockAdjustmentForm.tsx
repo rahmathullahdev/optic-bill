@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ApiProduct, ProductService } from "@/services/product.service";
 import { InventoryService } from "@/services/inventory.service";
+import { useBranches } from "@/hooks/useBranches";
 import { toast } from "sonner";
 import { PackagePlus, AlertTriangle } from "lucide-react";
 import { QuantityPreviewCard } from "./QuantityPreviewCard";
@@ -22,7 +23,9 @@ interface StockAdjustmentFormProps {
 }
 
 export function StockAdjustmentForm({ product, isOpen, onClose, onSuccess }: StockAdjustmentFormProps) {
-  const currentStock = Number((product as any).stockQuantity ?? (product as any).stock ?? 0);
+  // Counts are for the branch picked in the header bar, so they start from its share.
+  const { current, stockHere } = useBranches();
+  const currentStock = stockHere(product);
   
   const [adjustmentType, setAdjustmentType] = useState<AdjustmentType>("add");
   const [quantityStr, setQuantityStr] = useState<string>("");
@@ -168,7 +171,7 @@ export function StockAdjustmentForm({ product, isOpen, onClose, onSuccess }: Sto
             Adjust Stock Level
           </DialogTitle>
           <DialogDescription>
-            Update inventory for <strong className="text-foreground">{product.name}</strong>.
+            Update inventory for <strong className="text-foreground">{product.name}</strong>{current ? ` at ${current.name}` : ""}.
           </DialogDescription>
         </DialogHeader>
         

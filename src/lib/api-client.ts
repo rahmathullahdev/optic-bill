@@ -47,36 +47,31 @@ export interface ApiResponse<T> {
   meta?: PaginationMeta;
 }
 
+/** Who is signed in, the branch picked in the header bar, and the branch a report is limited to. */
+function sessionHeaders(endpoint: string): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (typeof window === "undefined") return headers;
+  try {
+    const token = JSON.parse(localStorage.getItem("optics_session") || "null")?.token;
+    if (token) headers.Authorization = `Bearer ${token}`;
+  } catch {
+    console.warn("Failed to read token from localStorage");
+  }
+  try {
+    const branch = JSON.parse(localStorage.getItem("activeBranch") || "null");
+    if (branch?.id) headers["X-Branch-Id"] = String(branch.id);
+    const reportBranch = sessionStorage.getItem("reportBranch");
+    if (reportBranch && /^\/?(reports|exports)\//.test(endpoint)) headers["X-Report-Branch"] = reportBranch;
+  } catch {
+    // A damaged entry means the main branch.
+  }
+  return headers;
+}
+
 export async function fetchClient<T>(endpoint: string, options: FetchOptions = {}): Promise<T> {
   const { data, ...rest } = options;
 
-  let token = "";
-  if (typeof window !== "undefined") {
-    try {
-      const session = localStorage.getItem("optics_session");
-      if (session) {
-        const parsed = JSON.parse(session);
-        if (parsed.token) {
-          token = parsed.token;
-        }
-      }
-    } catch (e) {
-      console.warn("Failed to read token from localStorage");
-    }
-  }
-
-  const defaultHeaders: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
-  // The branch picked in the header bar; the server works out stock and records for it.
-  if (typeof window !== "undefined") {
-    try {
-      const branch = JSON.parse(localStorage.getItem("activeBranch") || "null");
-      if (branch?.id) defaultHeaders["X-Branch-Id"] = String(branch.id);
-      const reportBranch = sessionStorage.getItem("reportBranch");
-      if (reportBranch && endpoint.startsWith("/reports/")) defaultHeaders["X-Report-Branch"] = reportBranch;
-    } catch {
-      // A damaged entry means the main branch.
-    }
-  }
+  const defaultHeaders = sessionHeaders(endpoint);
 
   const restHeaders = rest.headers as any || {};
   let mergedHeaders: Record<string, string> = { ...defaultHeaders };
@@ -165,24 +160,7 @@ export async function fetchClient<T>(endpoint: string, options: FetchOptions = {
 }
 
 export async function downloadFile(endpoint: string, filename: string): Promise<void> {
-  let token = "";
-  if (typeof window !== "undefined") {
-    try {
-      const session = localStorage.getItem("optics_session");
-      if (session) {
-        const parsed = JSON.parse(session);
-        if (parsed.token) {
-          token = parsed.token;
-        }
-      }
-    } catch (e) {
-      console.warn("Failed to read token from localStorage");
-    }
-  }
-
-  const headers: HeadersInit = {
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
+  const headers = sessionHeaders(endpoint);
 
   const baseUrl = await getApiBaseUrl();
   const url = `${baseUrl}${endpoint.startsWith("/") ? endpoint : `/${endpoint}`}`;

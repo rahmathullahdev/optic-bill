@@ -7,27 +7,30 @@ import { SanityStore } from '@/lib/sanity/db';
 
 const MAX = 2000;
 
-/** POST { branchId, barcodes }: turns a list of scanned barcodes into products and quantities at that branch. */
+/** POST { branchId, barcodes, productIds }: turns scanned barcodes, or products picked by name, into lines with the stock at that branch. */
 export async function POST(req: Request) {
   const auth = await requireAuth(req);
   if (isAuthResponse(auth)) return auth;
   try {
     const body = await req.json().catch(() => ({}));
     const codes: string[] = (Array.isArray(body.barcodes) ? body.barcodes : []).map((c: unknown) => String(c).trim()).filter(Boolean);
-    if (!codes.length) return NextResponse.json({ success: false, message: 'Enter at least one barcode' }, { status: 400 });
+    const productIds: string[] = (Array.isArray(body.productIds) ? body.productIds : []).map(String).slice(0, MAX);
+    if (!codes.length && !productIds.length) return NextResponse.json({ success: false, message: 'Enter at least one barcode' }, { status: 400 });
     if (codes.length > MAX) return NextResponse.json({ success: false, message: `Up to ${MAX} barcodes at a time` }, { status: 400 });
     const all = await loadBranches();
     const branch = all.find((b) => b.id === body.branchId) || null;
     const here = belongsTo(all, branch?.id);
     const unique = [...new Set(codes)];
-    const [byCode, units] = await Promise.all([
+    const [byCode, units, picked] = await Promise.all([
       SanityStore.fetchAll<any>('product', 'barcode in $codes', { codes: unique }),
       findUnits('barcode in $codes', { codes: unique }),
+      SanityStore.fetchMany<any>('product', productIds),
     ]);
     const unitProducts = await SanityStore.fetchMany<any>('product', units.map((u) => u.productId));
     const lines = new Map<string, { product: any; available: number; quantity: number; unitBarcodes: string[] }>();
     const invalid: { barcode: string; reason: string }[] = [];
     const lineFor = (product: any) => lines.get(product.id) || lines.set(product.id, { product, available: stockAt(product, { branch, all }), quantity: 0, unitBarcodes: [] }).get(product.id)!;
+    for (const product of picked) lineFor(product).quantity = 1;
     for (const code of codes) {
       const unit = units.find((u) => u.barcode === code);
       const product = unit ? unitProducts.find((p) => p.id === unit.productId) : byCode.find((p) => p.barcode === code);

@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { useDebounce } from "@/hooks/useDebounce";
 import { calculateStockStatus } from "@/lib/stock";
 import { exportToCSV } from "@/lib/export";
+import { useBranches } from "@/hooks/useBranches";
 import { ExportService } from "@/services/export.service";
 
 import { BulkStockToolbar } from "@/components/inventory/BulkStockToolbar";
@@ -41,6 +42,8 @@ export default function StockListingPage() {
 
   const products = response?.data || [];
   const categories = catResponse?.data || [];
+
+  const { branches } = useBranches();
 
   // Local State for Search & Filters
   const [searchQuery, setSearchQuery] = useState("");
@@ -259,6 +262,7 @@ export default function StockListingPage() {
             selectedIds={selectedIds}
             onSelectAll={handleSelectAll}
             onSelectRow={handleSelectRow}
+            branches={branches}
           />
           
           <StockPagination 

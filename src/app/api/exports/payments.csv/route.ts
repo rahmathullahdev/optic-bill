@@ -1,12 +1,13 @@
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
+import { reportBranch } from '@/lib/branches';
 
 export async function GET(req: Request) {
   const authGuard = await requireAuth(req);
   if (isAuthResponse(authGuard)) return authGuard;
 
   try {
-    const payments = (await SanityStore.fetchAll('payment')) || [];
+    const payments = ((await SanityStore.fetchAll<any>('payment')) || []).filter((await reportBranch(req)).only);
 
     const headers = 'PaymentNumber,InvoiceId,Amount,PaymentMethod,PaymentDate\n';
     const rows = payments.map((p: any) =>

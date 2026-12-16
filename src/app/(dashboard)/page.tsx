@@ -19,6 +19,7 @@ import {
 
 import { PageContainer } from "@/components/layout/PageContainer";
 import { StoreCounters } from "@/components/dashboard/StoreCounters";
+import { ReportBranchScope } from "@/components/reports/ReportBranchScope";
 import { useAuth } from "@/lib/auth-context";
 import { Input } from "@/components/ui/input";
 import { SectionCard } from "@/components/dashboard/SectionCard";
@@ -77,7 +78,7 @@ function getDateRangeBounds(rangeKey: TimeRangeKey, pickedMonth: string): { star
   }
 }
 
-export default function DashboardPage() {
+function Dashboard() {
   const [timeRange, setTimeRange] = useState<TimeRangeKey>("all");
   const [pickedMonth, setPickedMonth] = useState(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; });
   const { user } = useAuth();
@@ -582,4 +583,8 @@ export default function DashboardPage() {
       </div>
     </PageContainer>
   );
+}
+
+export default function DashboardPage() {
+  return <ReportBranchScope><Dashboard /></ReportBranchScope>;
 }

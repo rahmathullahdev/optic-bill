@@ -1,6 +1,6 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { PackageSearch, AlertTriangle, Download, PackagePlus, ClipboardCheck } from "lucide-react";
+import { PackageSearch, AlertTriangle, Download, PackagePlus, ClipboardCheck, ArrowLeftRight } from "lucide-react";
 import Link from "next/link";
 
 export function InventoryQuickActions() {
@@ -9,7 +9,7 @@ export function InventoryQuickActions() {
       <CardHeader>
         <CardTitle className="text-lg font-semibold">Quick Actions</CardTitle>
       </CardHeader>
-      <CardContent className="grid grid-cols-2 md:grid-cols-5 gap-4">
+      <CardContent className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
         <Button variant="outline" className="h-24 flex flex-col items-center justify-center gap-2 hover:border-primary hover:text-primary transition-colors" asChild>
           <Link href="/inventory/stock">
             <PackageSearch className="h-6 w-6" />
@@ -26,6 +26,12 @@ export function InventoryQuickActions() {
           <Link href="/inventory/audit">
             <ClipboardCheck className="h-6 w-6" />
             <span className="text-sm">Stock Audit</span>
+          </Link>
+        </Button>
+        <Button variant="outline" className="h-24 flex flex-col items-center justify-center gap-2 hover:border-primary hover:text-primary transition-colors" asChild>
+          <Link href="/inventory/transfers">
+            <ArrowLeftRight className="h-6 w-6" />
+            <span className="text-sm">Stock Transfers</span>
           </Link>
         </Button>
         <Button variant="outline" className="h-24 flex flex-col items-center justify-center gap-2 hover:border-primary hover:text-primary transition-colors" asChild>
