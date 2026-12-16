@@ -22,6 +22,7 @@ import { OpticsLoader } from "@/components/ui/optics-loader";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ApiMasterItem, MasterService } from "@/services/master.service";
+import { CUSTOMER_REQUIRED_FIELDS } from "@/lib/settings/shop";
 
 const GENDERS = ["Male", "Female", "Other"] as const;
 
@@ -68,9 +69,10 @@ const baseCustomerSchema = z.object({
 interface CustomerFormInnerProps {
   initialData?: ApiCustomer;
   customFields: CustomField[];
+  requiredFields: string[];
 }
 
-function CustomerFormInner({ initialData, customFields }: CustomerFormInnerProps) {
+function CustomerFormInner({ initialData, customFields, requiredFields }: CustomerFormInnerProps) {
   const router = useRouter();
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -84,8 +86,16 @@ function CustomerFormInner({ initialData, customFields }: CustomerFormInnerProps
     MasterService.list("customerCategory").then(setCategories).catch(() => setCategories([]));
   }, []);
 
+  // Fields the shop made compulsory in Settings, on top of name and mobile.
+  const needs = (key: string) => requiredFields.includes(key);
+  const schema = dynamicSchema.superRefine((values: any, ctx) => {
+    for (const f of CUSTOMER_REQUIRED_FIELDS) {
+      const filled = String(values[f.key] ?? "").trim() || (f.key === "age" && values.dateOfBirth);
+      if (needs(f.key) && !filled) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [f.key], message: `${f.label} is required` });
+    }
+  });
   const form = useForm<DynamicCustomerValues>({
-    resolver: zodResolver(dynamicSchema),
+    resolver: zodResolver(schema),
     defaultValues: {
       fullName: initialData?.fullName || "",
       phone: initialData?.phone || "",
@@ -194,24 +204,27 @@ function CustomerFormInner({ initialData, customFields }: CustomerFormInnerProps
           {form.formState.errors.phone && <p className="text-xs text-destructive">{form.formState.errors.phone.message as string}</p>}
         </div>
         <div className="space-y-2">
-          <Label htmlFor="customer-phone2">Mobile No 2</Label>
-          <Input id="customer-phone2" {...form.register("phone2")} inputMode="tel" placeholder="Optional" />
+          <Label htmlFor="customer-phone2">Mobile No 2 {needs("phone2") && <span className="text-destructive">*</span>}</Label>
+          <Input id="customer-phone2" {...form.register("phone2")} inputMode="tel" placeholder={needs("phone2") ? undefined : "Optional"} />
+          {form.formState.errors.phone2 && <p className="text-xs text-destructive">{form.formState.errors.phone2.message as string}</p>}
         </div>
         <div className="space-y-2">
-          <Label>Email</Label>
+          <Label>Email {needs("email") && <span className="text-destructive">*</span>}</Label>
           <Input {...form.register("email")} type="email" placeholder="john@example.com" />
           {form.formState.errors.email && <p className="text-xs text-destructive">{form.formState.errors.email.message as string}</p>}
         </div>
         <div className="space-y-2">
-          <Label>Address</Label>
+          <Label>Address {needs("address") && <span className="text-destructive">*</span>}</Label>
           <Input {...form.register("address")} placeholder="123 Main St..." />
+          {form.formState.errors.address && <p className="text-xs text-destructive">{form.formState.errors.address.message as string}</p>}
         </div>
         <div className="space-y-2">
-          <Label htmlFor="customer-city">City</Label>
+          <Label htmlFor="customer-city">City {needs("city") && <span className="text-destructive">*</span>}</Label>
           <Input id="customer-city" {...form.register("city")} />
+          {form.formState.errors.city && <p className="text-xs text-destructive">{form.formState.errors.city.message as string}</p>}
         </div>
         <div className="space-y-2">
-          <Label>Gender</Label>
+          <Label>Gender {needs("gender") && <span className="text-destructive">*</span>}</Label>
           <Controller
             control={form.control}
             name="gender"
@@ -226,10 +239,11 @@ function CustomerFormInner({ initialData, customFields }: CustomerFormInnerProps
               </RadioGroup>
             )}
           />
+          {form.formState.errors.gender && <p className="text-xs text-destructive">{form.formState.errors.gender.message as string}</p>}
         </div>
         <div className="grid grid-cols-2 gap-4">
           <div className="space-y-2">
-            <Label htmlFor="customer-age">Age</Label>
+            <Label htmlFor="customer-age">Age {needs("age") && <span className="text-destructive">*</span>}</Label>
             <Input
               id="customer-age"
               type="number"
@@ -240,9 +254,10 @@ function CustomerFormInner({ initialData, customFields }: CustomerFormInnerProps
               {...form.register("age")}
             />
             <p className="text-[11px] text-muted-foreground">Filled from date of birth when that is known.</p>
+            {form.formState.errors.age && <p className="text-xs text-destructive">{form.formState.errors.age.message as string}</p>}
           </div>
           <div className="space-y-2">
-            <Label>Customer Category</Label>
+            <Label>Customer Category {needs("customerCategory") && <span className="text-destructive">*</span>}</Label>
             <Controller
               control={form.control}
               name="customerCategory"
@@ -262,6 +277,7 @@ function CustomerFormInner({ initialData, customFields }: CustomerFormInnerProps
                 </Select>
               )}
             />
+            {form.formState.errors.customerCategory && <p className="text-xs text-destructive">{form.formState.errors.customerCategory.message as string}</p>}
           </div>
         </div>
       </div>
@@ -375,6 +391,7 @@ export interface CustomerFormProps {
 
 export function CustomerForm({ initialData }: CustomerFormProps) {
   const [customFields, setCustomFields] = useState<CustomField[]>([]);
+  const [requiredFields, setRequiredFields] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
@@ -382,6 +399,7 @@ export function CustomerForm({ initialData }: CustomerFormProps) {
       try {
         const settingsData = await SettingsService.getSettings();
         setCustomFields(settingsData.customFieldDefinitions?.customers || []);
+        setRequiredFields(settingsData.customerRequiredFields || []);
       } catch (err) {
         console.error("Failed to load custom fields", err);
       } finally {
@@ -399,5 +417,5 @@ export function CustomerForm({ initialData }: CustomerFormProps) {
     );
   }
 
-  return <CustomerFormInner initialData={initialData} customFields={customFields} />;
+  return <CustomerFormInner initialData={initialData} customFields={customFields} requiredFields={requiredFields} />;
 }

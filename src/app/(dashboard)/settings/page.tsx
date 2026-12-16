@@ -5,6 +5,7 @@ import { PageContainer } from "@/components/layout/PageContainer";
 import { ProductHeader } from "@/components/products/ProductHeader";
 import { SettingsSection } from "@/components/settings/SettingsSection";
 import { SystemUpdates } from "@/components/settings/SystemUpdates";
+import { SalesPrintSettings } from "@/components/settings/SalesPrintSettings";
 import { PosShortcuts } from "@/components/settings/PosShortcuts";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -76,10 +77,18 @@ export default function SettingsPage() {
         printerSize: settings.printerSize,
         multiBranchEnabled: settings.multiBranchEnabled,
         discountRules: settings.discountRules ?? null,
+        numberPrefixes: settings.numberPrefixes ?? {},
+        defaultDeliveryDays: settings.defaultDeliveryDays ?? null,
+        roundToRupeeDefault: !!settings.roundToRupeeDefault,
+        customerRequiredFields: settings.customerRequiredFields ?? [],
+        invoiceTerms: settings.invoiceTerms?.trim() || null,
+        prescriptionNote: settings.prescriptionNote?.trim() || null,
+        ...(settings.barcodeLabel ? { barcodeLabel: settings.barcodeLabel } : {}),
+        freePackages: settings.freePackages ?? [],
       });
       toast.success("Settings updated successfully.");
-    } catch (error) {
-      toast.error("Failed to update settings.");
+    } catch (error: any) {
+      toast.error(error?.data?.message || "Failed to update settings.");
     } finally {
       setIsSaving(false);
     }
@@ -116,6 +125,12 @@ export default function SettingsPage() {
               className={`px-4 py-2 rounded-md font-medium text-sm text-left transition-colors whitespace-nowrap ${activeTab === "billing" ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}
             >
               Billing & GST
+            </button>
+            <button 
+              onClick={() => setActiveTab("sales-print")}
+              className={`px-4 py-2 rounded-md font-medium text-sm text-left transition-colors whitespace-nowrap ${activeTab === "sales-print" ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}
+            >
+              Sales, Forms & Printing
             </button>
             <button 
               onClick={() => setActiveTab("preferences")}
@@ -341,6 +356,12 @@ export default function SettingsPage() {
                   </div>
                 </div>
               </SettingsSection>
+            </div>
+          )}
+
+          {activeTab === "sales-print" && (
+            <div className="animate-in fade-in slide-in-from-bottom-2 duration-300">
+              <SalesPrintSettings settings={settings} onChange={(patch) => setSettings((prev) => (prev ? { ...prev, ...patch } : null))} onSave={handleSave} />
             </div>
           )}
 

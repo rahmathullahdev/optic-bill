@@ -185,8 +185,8 @@ export const PrintableReceipt = forwardRef<HTMLDivElement, PrintableReceiptProps
           <div style={{ fontWeight: "bold", textTransform: "uppercase", marginBottom: "4px" }}>
             Thank you for your business!
           </div>
-          <div style={{ fontSize: smallFontSize, color: "#666" }}>
-            Please retain this receipt for your records.{"\n"}Returns accepted within 15 days.
+          <div style={{ fontSize: smallFontSize, color: "#666", whiteSpace: "pre-line" }}>
+            {settings?.invoiceTerms || "Please retain this receipt for your records.\nReturns accepted within 15 days."}
           </div>
         </div>
 

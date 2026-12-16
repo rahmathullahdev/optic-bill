@@ -16,7 +16,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { WalkInCustomerFields, WalkInCustomerValue, EMPTY_WALK_IN, hasWalkInDetails, toInlineCustomerPayload, phoneKey } from "@/components/customers/WalkInCustomerFields";
-import { ProductOrderSelector } from "@/components/orders/ProductOrderSelector";
+import { ProductOrderSelector, isSellable } from "@/components/orders/ProductOrderSelector";
 import { InvoiceLineItems, InvoiceLineItem } from "@/components/orders/InvoiceLineItems";
 import { PaymentSection } from "@/components/orders/PaymentSection";
 import { OrderService } from "@/services/order.service";
@@ -40,6 +40,11 @@ import { PrintableInvoice } from "@/components/orders/print/PrintableInvoice";
 import { PrintableReceipt } from "@/components/invoices/PrintableReceipt";
 import { useReactToPrint } from "react-to-print";
 import { SettingsService, ApiSettings } from "@/services/settings.service";
+import { dayKey } from "@/lib/dates";
+import type { FreePackage } from "@/lib/settings/shop";
+
+/** A date this many days from today, as a date field takes it. */
+const daysAhead = (days: number) => { const d = new Date(); d.setDate(d.getDate() + days); return dayKey(d); };
 
 interface CreateOrderScreenProps {
   /**
@@ -142,6 +147,8 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
         // Load store settings for printing
         SettingsService.getSettings().then(s => {
           setSettings(s);
+          if (s.roundToRupeeDefault) setRoundToRupee(true);
+          if (!direct && s.defaultDeliveryDays != null) setDeliveryDate((d) => d || daysAhead(s.defaultDeliveryDays!));
         }).catch(console.error);
 
       } catch (e) {
@@ -179,10 +186,10 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
   const pricingLines = useMemo<PricingLine[]>(() => lineItems.map(item => ({
     productId: item.product.id,
     name: item.product.name,
-    price: item.product.sellingPrice,
+    price: item.nonChargeable ? 0 : item.product.sellingPrice,
     quantity: item.quantity,
-    discountPercent: item.discountPercent || 0,
-    discountAmount: item.discountAmount || 0,
+    discountPercent: item.nonChargeable ? 0 : item.discountPercent || 0,
+    discountAmount: item.nonChargeable ? 0 : item.discountAmount || 0,
     gstPercent: item.product.gstPercent || 0,
     categoryId: item.product.categoryId != null ? String(item.product.categoryId) : null,
     brand: (item.product as { brand?: string | null }).brand || null,
@@ -352,6 +359,29 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
     setLineItems(prev => prev.map(i => i.product.id === productId ? { ...i, discountAmount } : i));
   };
 
+  const handleToggleFree = (productId: string, nonChargeable: boolean) => {
+    setLineItems(prev => prev.map(i => i.product.id === productId ? { ...i, nonChargeable } : i));
+  };
+
+  /** Adds every item of a free package at no charge. An item already on the bill as paid is left alone. */
+  const handleAddFreePackage = async (pack: FreePackage) => {
+    const loaded = await Promise.all(pack.items.map(i => ProductService.getProductById(i.productId).then(product => ({ product, quantity: i.quantity }), () => null)));
+    const items = loaded.filter((i): i is { product: ApiProduct; quantity: number } => !!i?.product && isSellable(i.product).ok);
+    const skipped = pack.items.length - items.length;
+    if (skipped) toast.error(`${skipped} item(s) of "${pack.name}" are out of stock or no longer on sale, and were left out.`);
+    const paid = items.filter(i => lineItems.some(l => l.product.id === i.product.id && !l.nonChargeable));
+    if (paid.length) toast.error(`${paid.map(i => i.product.name).join(", ")} is already on the bill; tick Free on its line instead.`);
+    setLineItems(prev => {
+      const next = [...prev];
+      for (const { product, quantity } of items) {
+        const at = next.findIndex(l => l.product.id === product.id);
+        if (at < 0) next.push({ product, quantity, nonChargeable: true });
+        else if (next[at].nonChargeable) next[at] = { ...next[at], quantity: next[at].quantity + quantity };
+      }
+      return next;
+    });
+  };
+
   const handlePickPrescription = (productId: string) => {
     if (!customerId) {
       toast.error("Enter the customer's mobile number first, so their prescriptions can be listed.");
@@ -369,7 +399,7 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
     setCouponInput("");
     setCartDiscountValue(0);
     setCartDiscountType('PERCENT');
-    setRoundToRupee(false);
+    setRoundToRupee(!!settings?.roundToRupeeDefault);
   };
 
   // Set default full payment when items change, if not manually overridden
@@ -420,6 +450,7 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
           discountAmount: i.discountAmount || 0,
           prescriptionId: i.prescriptionId || undefined,
           eyes: i.prescriptionId ? i.rxEyes : undefined,
+          nonChargeable: i.nonChargeable || undefined,
         })),
         taxMode,
         notes: orderNotes.trim() || undefined,
@@ -813,6 +844,14 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
             </CardHeader>
             <CardContent className="space-y-4">
               <ProductOrderSelector onAdd={handleAddProduct} disabled={isSubmitting} />
+              {!!settings?.freePackages?.length && (
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <span className="text-muted-foreground">Give free:</span>
+                  {settings.freePackages.map((p) => (
+                    <Button key={p.name} type="button" size="sm" variant="outline" disabled={isSubmitting} title={p.items.map((i) => `${i.quantity} x ${i.name}`).join(", ")} onClick={() => handleAddFreePackage(p)} data-testid="free-package-add">{p.name}</Button>
+                  ))}
+                </div>
+              )}
               
               <div className="pt-2">
                 <InvoiceLineItems 
@@ -823,6 +862,7 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
                   comboDiscounts={pricing.comboByProduct}
                   onPickPrescription={handlePickPrescription}
                   onRemove={handleRemoveProduct}
+                  onToggleFree={handleToggleFree}
                   disabled={isSubmitting}
                 />
               </div>

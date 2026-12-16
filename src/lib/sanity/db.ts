@@ -1,3 +1,4 @@
+import { seriesPrefix } from './prefix';
 import { randomUUID } from 'crypto';
 import type { Patch } from '@sanity/client';
 import { sanityClient } from './client';
@@ -147,6 +148,7 @@ export async function nextDocumentNumber(
   start = 1000,
   width = 4
 ): Promise<string> {
+  prefix = await seriesPrefix(series, prefix);
   const counterId = `counter.${series}`;
 
   await sanityClient.createIfNotExists({
@@ -222,7 +224,8 @@ export async function allocateDocumentNumbers(requests: DocumentNumberRequest[])
         for (let i = 0; i < r.count; i++) out.push(await nextDocumentNumber(r.series, r.prefix, start, width));
         return out;
       }
-      return Array.from({ length: r.count }, (_, i) => `${r.prefix}-${String(first + i).padStart(width, '0')}`);
+      const prefix = await seriesPrefix(r.series, r.prefix);
+      return Array.from({ length: r.count }, (_, i) => `${prefix}-${String(first + i).padStart(width, '0')}`);
     })
   );
 }

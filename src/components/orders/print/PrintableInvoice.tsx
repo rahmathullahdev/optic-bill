@@ -100,7 +100,7 @@ export const PrintableInvoice = forwardRef<HTMLDivElement, PrintableInvoiceProps
         <div className="mt-10 pt-4 border-t text-center text-[10px] text-gray-600">
           {inv.notes && <p className="text-left text-[11px] text-black mb-2 whitespace-pre-wrap">Note: {inv.notes}</p>}
           <p className="font-semibold text-black">Thank you for your business!</p>
-          <p>Please retain this invoice for warranty, returns, and service records.</p>
+          <p className="whitespace-pre-line">{settings?.invoiceTerms || "Please retain this invoice for warranty, returns, and service records."}</p>
         </div>
       </div>
     );

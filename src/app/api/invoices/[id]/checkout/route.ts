@@ -49,6 +49,8 @@ const checkoutSchema = z.object({
     /** Prescription the lens on this line is made to, and for which eye(s). */
     prescriptionId: idString.nullish(),
     eyes: z.array(z.enum(['R', 'L'])).optional(),
+    /** Given free with the order (case, cloth, solution): billed at zero. */
+    nonChargeable: z.boolean().optional(),
   })).min(1, 'An invoice must contain at least one item'),
   cartDiscount: z.object({
     type: z.enum(['PERCENT', 'AMOUNT']),
@@ -172,10 +174,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       lines.push({
         productId: product.id,
         name: product.name,
-        price: Number(product.sellingPrice) || 0,
+        price: item.nonChargeable ? 0 : Number(product.sellingPrice) || 0,
         quantity: item.quantity,
-        discountPercent: item.discountPercent || 0,
-        discountAmount: item.discountAmount || 0,
+        discountPercent: item.nonChargeable ? 0 : item.discountPercent || 0,
+        discountAmount: item.nonChargeable ? 0 : item.discountAmount || 0,
         gstPercent: Number(product.gstPercent) || 0,
         hsnCode: product.hsnCode,
         categoryId: product.categoryId != null ? String(product.categoryId) : null,
@@ -272,6 +274,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
           discountPercent: l.discountPercent, gstPercent: l.gstPercent, hsnCode: l.hsnCode,
           grossAmount: l.grossAmount, discountAmount: l.discountAmount, taxableAmount: l.taxableAmount,
           taxAmount: l.taxAmount, total: l.total,
+          nonChargeable: body.items[idx].nonChargeable || undefined,
           // Cost at the time of sale, so later price changes do not rewrite past profit.
           costPrice: Number(lineProducts[idx].costPrice) || 0,
           prescriptionId: power?.prescriptionId,

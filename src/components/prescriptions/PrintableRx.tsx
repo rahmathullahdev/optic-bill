@@ -6,6 +6,7 @@ export interface RxShop {
   address?: string | null;
   phone?: string | null;
   email?: string | null;
+  prescriptionNote?: string | null;
 }
 
 export const RX_PRINT_TYPES = [
@@ -124,7 +125,8 @@ function RxPage({ rx, shop, report }: { rx: Prescription; shop: RxShop | null; r
       {report && rx.notes && (
         <div className="text-[12px]"><h3 className="font-bold uppercase">Clinical notes</h3><p className="whitespace-pre-line">{rx.notes}</p></div>
       )}
-      <footer className="mt-auto flex justify-end pt-12 text-[12px]">
+      <footer className="mt-auto flex items-end justify-between gap-8 pt-12 text-[12px]">
+        <p className="whitespace-pre-line">{shop?.prescriptionNote}</p>
         <div className="min-w-52 border-t border-black pt-1 text-center">
           <p className="font-medium">{rx.doctorName || "Optometrist"}</p>
           {rx.doctorRegistrationNumber && <p>Reg. no. {rx.doctorRegistrationNumber}</p>}

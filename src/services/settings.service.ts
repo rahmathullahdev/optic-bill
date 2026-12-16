@@ -2,13 +2,14 @@ import { fetchClient } from "@/lib/api-client";
 import { CustomField } from "@/types/custom-field";
 import type { BirthdayOfferSettings } from "@/lib/offers/birthday-settings";
 import type { TaxMode } from "@/lib/billing";
+import type { ShopSettings } from "@/lib/settings/shop";
 
 export interface CustomFieldDefinitions {
   products: CustomField[];
   customers: CustomField[];
 }
 
-export interface ApiSettings {
+export interface ApiSettings extends ShopSettings {
   id: number;
   businessName: string;
   phone: string | null;

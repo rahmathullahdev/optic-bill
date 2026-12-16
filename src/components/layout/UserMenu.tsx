@@ -1,8 +1,10 @@
 ﻿"use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/lib/auth-context";
-import { LogOut, User as UserIcon } from "lucide-react";
+import { KeyRound, LogOut, User as UserIcon } from "lucide-react";
+import { ChangePasswordDialog } from "@/components/layout/ChangePasswordDialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -16,6 +18,7 @@ import { Badge } from "@/components/ui/badge";
 
 export function UserMenu() {
   const { user, logout } = useAuth();
+  const [passwordOpen, setPasswordOpen] = useState(false);
   if (!user) return null;
 
   const displayName = (user as any).name || (user as any).fullName || user.email || "Admin";
@@ -42,6 +45,10 @@ export function UserMenu() {
             <DropdownMenuItem className="cursor-pointer" asChild>
               <Link href="/settings"><UserIcon className="mr-2 h-4 w-4" /><span>Profile Settings</span></Link>
             </DropdownMenuItem>
+            <DropdownMenuItem className="cursor-pointer" onClick={() => setPasswordOpen(true)}>
+              <KeyRound className="mr-2 h-4 w-4" />
+              <span>Change password</span>
+            </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" className="cursor-pointer" onClick={logout}>
               <LogOut className="mr-2 h-4 w-4" />
@@ -50,6 +57,7 @@ export function UserMenu() {
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
+      <ChangePasswordDialog open={passwordOpen} onOpenChange={setPasswordOpen} />
     </div>
   );
 }

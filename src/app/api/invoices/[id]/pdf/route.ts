@@ -95,6 +95,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     }
     doc.font('Helvetica').fontSize(9).moveDown();
     doc.text('Thank you for your business!', { align: 'center' });
+    if (settings.invoiceTerms) doc.moveDown(0.5).fontSize(8).text(settings.invoiceTerms, { align: 'center' });
 
     doc.end();
     await new Promise((resolve) => doc.on('end', resolve));

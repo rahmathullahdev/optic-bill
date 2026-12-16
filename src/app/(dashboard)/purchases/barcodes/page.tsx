@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { useReactToPrint } from "react-to-print";
 import Barcode from "react-barcode";
 import { toast } from "sonner";
 import { Printer, CheckCircle, Download, Pencil, Search, BadgeCheck } from "lucide-react";
@@ -17,6 +18,8 @@ import { useAuth } from "@/lib/auth-context";
 import { fetchClient } from "@/lib/api-client";
 import { exportToCSV } from "@/lib/export";
 import { formatCurrency } from "@/lib/utils";
+import { DEFAULT_BARCODE_LABEL } from "@/lib/settings/shop";
+import type { ApiSettings } from "@/services/settings.service";
 
 type BarcodeStatus = "PENDING_PRINT" | "PRINTED" | "CONFIRMED";
 
@@ -75,6 +78,14 @@ export default function BarcodesDashboardPage() {
   }, [activeTab, debouncedSearch, categoryFilter]);
   const { data: response, isLoading, refetch } = useFetch<{ success: boolean; data: BarcodeRow[]; meta?: { counts: Record<BarcodeStatus, number> } }>(query);
   const { data: catRes } = useFetch<{ success: boolean; data: { id: string; name: string }[] }>("/categories");
+  const { data: settingsRes } = useFetch<{ data: ApiSettings }>("/settings");
+  const label = { ...DEFAULT_BARCODE_LABEL, ...(settingsRes?.data?.barcodeLabel || {}) };
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const printSheet = useReactToPrint({
+    contentRef: sheetRef,
+    documentTitle: "barcode-labels",
+    pageStyle: label.paper === "ROLL" ? `@page { size: ${label.widthMm}mm ${label.heightMm}mm; margin: 0; }` : "@page { size: A4; margin: 8mm; }",
+  });
   const categories = catRes?.data || [];
   const barcodes = useMemo(() => response?.data || [], [response]);
   const counts = response?.meta?.counts;
@@ -276,20 +287,27 @@ export default function BarcodesDashboardPage() {
           <DialogHeader>
             <DialogTitle>Print Barcode Stickers</DialogTitle>
             <DialogDescription>
-              Preview of {selectedBarcodes.length} barcode(s). Print with your browser (Ctrl+P), then click &quot;Mark as Printed&quot; to move them to the Printed list.
+              Preview of {selectedBarcodes.length} barcode(s). Labels are {label.widthMm} x {label.heightMm} mm; change this under Settings, Sales, Forms &amp; Printing. After printing, click &quot;Mark as Printed&quot; to move them to the Printed list.
             </DialogDescription>
           </DialogHeader>
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-6 p-4 bg-white text-black print:grid-cols-3 print:gap-4 print:p-0">
-            {selectedBarcodes.map((b) => (
-              <div key={b.id} className="border border-dashed border-gray-400 p-2 flex flex-col items-center justify-center print:border-none print:break-inside-avoid">
-                <Barcode value={b.barcodeString} format="CODE128" width={1.5} height={50} fontSize={14} background="#ffffff" lineColor="#000000" renderer="canvas" />
-                <span className="text-xs mt-1 font-semibold text-gray-600 text-center">{b.productName}</span>
-                <span className="text-xs text-gray-600">{formatCurrency(b.mrp || b.sellingPrice)}</span>
-              </div>
-            ))}
+          <div ref={sheetRef} className={`bg-white text-black ${label.paper === "ROLL" ? "" : "flex flex-wrap gap-[2mm]"}`}>
+            {selectedBarcodes.map((b) => {
+              const price = label.price === "NONE" ? 0 : label.price === "SELLING" ? b.sellingPrice : b.mrp || b.sellingPrice;
+              const textLines = [label.showShop, label.showName, price > 0].filter(Boolean).length;
+              return (
+                <div key={b.id} data-testid="barcode-label" className="flex flex-col items-center justify-center overflow-hidden outline-dashed outline-1 outline-gray-300 print:outline-none" style={{ width: `${label.widthMm}mm`, height: `${label.heightMm}mm`, padding: "1mm", breakInside: "avoid", breakAfter: label.paper === "ROLL" ? "page" : undefined }}>
+                  {label.showShop && <span className="w-full truncate text-center text-[8px] font-bold uppercase leading-[3mm]">{settingsRes?.data?.businessName}</span>}
+                  <div className="flex w-full justify-center [&>svg]:h-full [&>svg]:max-w-full" style={{ height: `${label.heightMm - 2 - textLines * 3.2}mm` }}>
+                    <Barcode value={b.barcodeString} format="CODE128" width={1.5} height={50} fontSize={14} margin={0} background="#ffffff" lineColor="#000000" />
+                  </div>
+                  {label.showName && <span className="w-full truncate text-center text-[8px] font-semibold leading-[3mm]">{b.productName}</span>}
+                  {price > 0 && <span className="text-[8px] leading-[3mm]">{label.price === "MRP" ? "MRP " : ""}{formatCurrency(price)}</span>}
+                </div>
+              );
+            })}
           </div>
           <DialogFooter className="mt-4 print:hidden">
-            <Button variant="outline" onClick={() => window.print()}><Printer className="mr-2 h-4 w-4" /> Print via Browser</Button>
+            <Button variant="outline" onClick={() => printSheet()}><Printer className="mr-2 h-4 w-4" /> Print</Button>
             {selectedBarcodes.some((b) => b.status === "PENDING_PRINT") && (
               <Button onClick={markAsPrinted}><CheckCircle className="mr-2 h-4 w-4" /> Mark as Printed</Button>
             )}

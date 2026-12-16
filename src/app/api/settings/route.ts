@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
+import { shopSettingsSchema } from '@/lib/settings/shop';
 
 export async function GET(req: Request) {
   // Business identity (name/address/GSTIN/printer size) is read by the POS and
@@ -29,7 +30,9 @@ export async function PUT(req: Request) {
   if (isAuthResponse(authGuard)) return authGuard;
 
   try {
-    const body = await req.json();
+    const parsed = shopSettingsSchema.safeParse(await req.json());
+    if (!parsed.success) return NextResponse.json({ success: false, message: parsed.error.issues[0]?.message || 'Check the settings' }, { status: 400 });
+    const body = parsed.data;
     const all = await SanityStore.fetchAll('settings');
 
     let updated;

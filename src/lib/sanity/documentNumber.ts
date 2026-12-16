@@ -1,4 +1,5 @@
 import { sanityClient } from './client';
+import { seriesPrefix } from './prefix';
 
 /**
  * Allocates a gapless, collision-free document number.
@@ -14,6 +15,7 @@ export async function nextDocumentNumber(
   start = 1000,
   width = 4
 ): Promise<string> {
+  prefix = await seriesPrefix(series, prefix);
   const counterId = `counter.${series}`;
 
   await sanityClient.createIfNotExists({
