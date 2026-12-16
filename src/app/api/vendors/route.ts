@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
+import { vendorBalances } from '@/lib/vendors/ledger';
 
 export async function GET(req: Request) {
   const authGuard = await requireAuth(req);
@@ -16,6 +17,13 @@ export async function GET(req: Request) {
       params.search = `*${search}*`;
     }
     const vendors = await SanityStore.fetchAll('vendor', filter, params);
+    if (searchParams.get('withBalance') === '1') {
+      const balances = await vendorBalances();
+      for (const v of vendors) {
+        const b = balances.get(String(v.id));
+        if (b) Object.assign(v, { payable: b.balance, purchasesTotal: b.purchases, paidTotal: b.payments, returnsTotal: b.returns, lastPurchaseAt: b.lastPurchaseAt, lastPaymentAt: b.lastPaymentAt });
+      }
+    }
     return NextResponse.json({ success: true, data: vendors });
   } catch (error: any) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });

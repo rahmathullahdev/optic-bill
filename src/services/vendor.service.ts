@@ -12,6 +12,14 @@ export interface ApiVendor {
   gstNumber?: string;
   state?: string;
   balance?: number;
+  openingBalance?: number;
+  totalPaid?: number;
+  payable?: number;
+  purchasesTotal?: number;
+  paidTotal?: number;
+  returnsTotal?: number;
+  lastPaymentAt?: string | null;
+  lastPurchaseAt?: string | null;
   totalPurchases?: number;
   lastPurchaseDate?: string;
   isActive?: boolean;

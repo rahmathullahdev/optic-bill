@@ -113,9 +113,10 @@ export interface GstReportData { months: GstMonthRow[]; totals: Record<string, n
 
 export interface DueRow { id: string; invoiceNumber: string; customerId: string | null; customerName: string; customerPhone: string; date: string | null; ageDays: number; total: number; paid: number; balance: number }
 export interface AdvanceRow { id: string; invoiceNumber: string; customerId: string | null; customerName: string; customerPhone: string; date: string | null; ageDays: number; total: number; paid: number; advance: number }
+export interface PayableRow { id: string; name: string; phone: string; balance: number; purchases: number; returns: number; payments: number; lastPaymentAt: string | null; lastPurchaseAt: string | null }
 export interface DuesReportData {
-  dues: DueRow[]; advances: AdvanceRow[];
-  totals: { dueAmount: number; dueCount: number; advanceAmount: number; advanceCount: number; aging: { current: number; d31to60: number; d61to90: number; over90: number } };
+  dues: DueRow[]; advances: AdvanceRow[]; payables: PayableRow[];
+  totals: { payableAmount: number; payableCount: number; dueAmount: number; dueCount: number; advanceAmount: number; advanceCount: number; aging: { current: number; d31to60: number; d61to90: number; over90: number } };
 }
 
 export interface ClosingStockRow { categoryId: string; category: string; products: number; inStockProducts: number; units: number; costValue: number; retailValue: number }

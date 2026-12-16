@@ -1,4 +1,5 @@
 import { SanityStore } from '@/lib/sanity/db';
+import { vendorBalances } from '@/lib/vendors/ledger';
 import { DateRange, invoiceDate, invoicesInRange, isRevenueBearing, loadInvoices, invoiceTotal } from '@/lib/reports';
 
 /** YYYY-MM key for monthly grouping. */
@@ -92,7 +93,12 @@ export async function gstSummary(range: DateRange) {
 
 /** Customer dues (unpaid balances) and advances (paid more than billed). */
 export async function duesSummary() {
-  const invoices = (await loadInvoices()).filter(isRevenueBearing);
+  const [allInvoices, vendors, balances] = await Promise.all([loadInvoices(), SanityStore.fetchAll('vendor'), vendorBalances()]);
+  const invoices = allInvoices.filter(isRevenueBearing);
+  const payables = vendors
+    .map((v: any) => ({ id: String(v.id), name: v.name || v.companyName || String(v.id), phone: v.phone || '', ...(balances.get(String(v.id)) || { balance: 0, purchases: 0, returns: 0, payments: 0, lastPaymentAt: null, lastPurchaseAt: null }) }))
+    .filter((v: any) => v.balance > 0)
+    .sort((a: any, b: any) => b.balance - a.balance);
   const now = Date.now();
   const dues: any[] = [];
   const advances: any[] = [];
@@ -121,7 +127,10 @@ export async function duesSummary() {
   return {
     dues,
     advances,
+    payables,
     totals: {
+      payableAmount: payables.reduce((s: number, r: any) => s + r.balance, 0),
+      payableCount: payables.length,
       dueAmount: dues.reduce((s, r) => s + r.balance, 0),
       dueCount: dues.length,
       advanceAmount: advances.reduce((s, r) => s + r.advance, 0),

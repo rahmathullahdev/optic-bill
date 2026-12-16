@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ReportCard } from "@/components/reports/ReportCard";
-import { AlertCircle, Wallet, Clock } from "lucide-react";
+import { AlertCircle, Wallet, Clock, Building2 } from "lucide-react";
 import { ReportService, DuesReportData } from "@/services/report.service";
 import { OpticsLoader } from "@/components/ui/optics-loader";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -31,10 +31,11 @@ export function DuesTab() {
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
         <ReportCard title="Customer dues" value={formatCurrency(totals.dueAmount)} icon={AlertCircle} description={`${totals.dueCount} unpaid / part-paid invoices`} />
         <ReportCard title="Overdue 30+ days" value={formatCurrency(totals.aging.d31to60 + totals.aging.d61to90 + totals.aging.over90)} icon={Clock} description={`${formatCurrency(totals.aging.over90)} older than 90 days`} />
         <ReportCard title="Customer advances" value={formatCurrency(totals.advanceAmount)} icon={Wallet} description={`${totals.advanceCount} invoices paid above bill value`} />
+        <ReportCard title="Supplier payables" value={formatCurrency(totals.payableAmount || 0)} icon={Building2} description={`${totals.payableCount || 0} suppliers still to be paid`} />
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -110,6 +111,36 @@ export function DuesTab() {
           </Table>
         </div>
       )}
+
+      <div className="bg-card rounded-xl border border-border shadow-sm overflow-x-auto" data-testid="payables-table">
+        <div className="px-6 pt-5 pb-3 text-lg font-medium">Supplier payables</div>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Supplier</TableHead>
+              <TableHead className="text-right">Purchases</TableHead>
+              <TableHead className="text-right">Returns</TableHead>
+              <TableHead className="text-right">Paid</TableHead>
+              <TableHead className="text-right">Payable</TableHead>
+              <TableHead>Last payment</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {(data.payables || []).length === 0 ? (
+              <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground py-8">No supplier is owed anything.</TableCell></TableRow>
+            ) : data.payables.map((v) => (
+              <TableRow key={v.id} data-testid="payable-row">
+                <TableCell><Link href={`/vendors/${v.id}`} className="font-medium hover:underline">{v.name}</Link>{v.phone && <div className="text-xs text-muted-foreground">{v.phone}</div>}</TableCell>
+                <TableCell className="text-right">{formatCurrency(v.purchases)}</TableCell>
+                <TableCell className="text-right">{formatCurrency(v.returns)}</TableCell>
+                <TableCell className="text-right">{formatCurrency(v.payments)}</TableCell>
+                <TableCell className="text-right font-semibold">{formatCurrency(v.balance)}</TableCell>
+                <TableCell className="text-muted-foreground">{dateOf(v.lastPaymentAt)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
     </div>
   );
 }
