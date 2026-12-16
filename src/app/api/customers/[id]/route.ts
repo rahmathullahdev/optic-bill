@@ -52,6 +52,11 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       if (duplicate) return duplicatePhoneResponse(duplicate);
     }
 
+    if (typeof body.isDnd === 'boolean' && body.isDnd !== !!existing.isDnd) {
+      body.dndAt = body.isDnd ? new Date().toISOString() : null;
+      body.dndByName = body.isDnd ? authGuard.fullName || authGuard.email : null;
+    }
+
     const updated = await SanityStore.update('customer', existing.id, body);
     return NextResponse.json({ success: true, data: updated });
   } catch (error: any) {

@@ -18,6 +18,12 @@ export const OfferService = {
     return list;
   },
 
+  /** Every offer, each coupon with the bills that used it. */
+  getRegister: async (): Promise<Offer[]> => (await fetchClient<{ data: Offer[] }>('/offers?withOrders=1')).data || [],
+
+  generateCoupons: async (data: Record<string, unknown>): Promise<{ created: number; codes: string[] }> =>
+    (await fetchClient<{ data: { created: number; codes: string[] } }>('/offers/bulk', { method: 'POST', data })).data,
+
   getOfferById: async (id: string | number): Promise<Offer> => {
     const res = await fetchClient<{ success: boolean; data: Offer } | Offer>(`/offers/${encodeURIComponent(String(id))}`);
     return (res as any)?.data ?? res;

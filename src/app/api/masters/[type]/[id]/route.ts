@@ -33,6 +33,8 @@ export async function PUT(req: Request, { params }: { params: Promise<{ type: st
     if (body.isActive !== undefined) patch.isActive = !!body.isActive;
     if (body.displayOrder !== undefined) patch.displayOrder = Number(body.displayOrder) || 0;
 
+    patch.updatedByName = authGuard.fullName || authGuard.email;
+
     const updated = await SanityStore.update('masterItem', item.id, patch);
     return NextResponse.json({ success: true, data: updated });
   } catch (error: any) {

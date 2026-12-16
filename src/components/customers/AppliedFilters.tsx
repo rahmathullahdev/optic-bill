@@ -20,6 +20,10 @@ export function AppliedFilters({ state, updateState }: AppliedFiltersProps) {
     });
   }
 
+  if (state.category) {
+    filters.push({ label: "Category", value: state.category, onRemove: () => updateState({ category: "" }) });
+  }
+
   if (state.date !== "all") {
     let dateLabel = state.date;
     if (state.date === "today") dateLabel = "Today";
@@ -60,7 +64,7 @@ export function AppliedFilters({ state, updateState }: AppliedFiltersProps) {
         </Badge>
       ))}
       <button 
-        onClick={() => updateState({ status: "all", date: "all", hasFields: "all" })}
+        onClick={() => updateState({ status: "all", date: "all", hasFields: "all", category: "" })}
         className="text-xs text-primary hover:underline ml-2"
       >
         Clear all

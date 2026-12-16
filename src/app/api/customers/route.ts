@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { SanityStore, nextDocumentNumber } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { findCustomerByPhone, duplicatePhoneResponse } from '@/lib/customers/duplicates';
+import { isDndNumber } from '@/lib/customers/dnd';
 import { parsePaging, groqSlice, groqOrder, pagedMeta } from '@/lib/api/paging';
 
 export async function GET(req: Request) {
@@ -19,7 +20,7 @@ export async function GET(req: Request) {
     const params: Record<string, any> = {};
 
     if (search) {
-      filters.push('(name match $search || fullName match $search || phone match $search || email match $search || customerCode match $search)');
+      filters.push('(name match $search || fullName match $search || phone match $search || phone2 match $search || city match $search || email match $search || customerCode match $search)');
       params.search = `*${search}*`;
     }
     if (isActive === 'true') filters.push('isActive != false');
@@ -79,6 +80,7 @@ export async function POST(req: Request) {
       loyaltyPoints: Number(body.loyaltyPoints) || 0,
       isActive: body.isActive ?? true,
       createdBy: authGuard.id,
+      ...(body.isDnd || (await isDndNumber(body.phone)) ? { isDnd: true, dndAt: new Date().toISOString(), dndByName: authGuard.fullName || authGuard.email } : {}),
     });
 
     return NextResponse.json({ success: true, data: newCustomer });

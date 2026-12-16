@@ -20,7 +20,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { 
-  Eye, Edit, MoreHorizontal, Trash, ArrowUpDown 
+  Eye, Edit, MoreHorizontal, Trash, ArrowUpDown, BookOpen, StickyNote, MessageCircle, CreditCard, Tag
 } from "lucide-react";
 import Link from "next/link";
 import { ApiCustomer } from "@/types/customer";
@@ -51,6 +51,9 @@ import { CustomerUrlState } from "@/hooks/useCustomerUrlState";
 import { useAuth } from "@/lib/auth-context";
 import { useRouter } from "next/navigation";
 import { getColumnLabel, handleRowClick } from "@/lib/table-utils";
+import { whatsappLink } from "@/lib/whatsapp";
+import { toast } from "sonner";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 interface CustomerTableProps {
   data: ApiCustomer[];
@@ -67,6 +70,12 @@ function CustomerRowActions({ row, onDelete }: { row: ApiCustomer; onDelete: (id
   const { user } = useAuth();
   const isAdmin = user?.role === "ADMIN";
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = React.useState(false);
+  const [notesOpen, setNotesOpen] = React.useState(false);
+  const openWhatsApp = () => {
+    const link = whatsappLink(row.phone, `Dear ${row.fullName},\n`);
+    if (link) window.open(link, "_blank", "noopener");
+    else toast.error("This customer has no mobile number");
+  };
 
   return (
     <div onClick={(e) => e.stopPropagation()}>
@@ -77,7 +86,7 @@ function CustomerRowActions({ row, onDelete }: { row: ApiCustomer; onDelete: (id
             <MoreHorizontal className="h-4 w-4" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent align="end" className="w-52">
           <DropdownMenuGroup>
             <DropdownMenuLabel>Actions</DropdownMenuLabel>
             <DropdownMenuItem asChild>
@@ -89,6 +98,17 @@ function CustomerRowActions({ row, onDelete }: { row: ApiCustomer; onDelete: (id
               <Link href={`/customers/${row.id}/edit`}>
                 <Edit className="mr-2 h-4 w-4" /> Edit Customer
               </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <Link href={`/customers/${row.id}?tab=ledger`}><BookOpen className="mr-2 h-4 w-4" /> View Statement</Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setNotesOpen(true)}><StickyNote className="mr-2 h-4 w-4" /> View Notes</DropdownMenuItem>
+            <DropdownMenuItem onClick={openWhatsApp}><MessageCircle className="mr-2 h-4 w-4" /> WhatsApp{row.isDnd ? " (DND)" : ""}</DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <Link href={`/customers/print?type=card&ids=${encodeURIComponent(row.id)}`}><CreditCard className="mr-2 h-4 w-4" /> Membership Card</Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <Link href={`/customers/print?type=label&ids=${encodeURIComponent(row.id)}`}><Tag className="mr-2 h-4 w-4" /> Address Label</Link>
             </DropdownMenuItem>
             {isAdmin && (
               <>
@@ -107,6 +127,16 @@ function CustomerRowActions({ row, onDelete }: { row: ApiCustomer; onDelete: (id
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
+
+      <Dialog open={notesOpen} onOpenChange={setNotesOpen}>
+        <DialogContent className="sm:max-w-[480px]">
+          <DialogHeader>
+            <DialogTitle>Notes on {row.fullName}</DialogTitle>
+            <DialogDescription>{row.phone}</DialogDescription>
+          </DialogHeader>
+          <p className="whitespace-pre-line text-sm">{row.notes || "No notes were recorded."}</p>
+        </DialogContent>
+      </Dialog>
 
       {isAdmin && (
         <AlertDialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
@@ -202,7 +232,7 @@ export function CustomerTable({
     {
       accessorKey: "phone",
       header: "Phone",
-      cell: ({ row }) => <div className="text-muted-foreground">{row.original.phone}</div>,
+      cell: ({ row }) => <div className="text-muted-foreground">{row.original.phone}{row.original.phone2 && <div className="text-xs">{row.original.phone2}</div>}</div>,
     },
     {
       accessorKey: "email",
@@ -216,6 +246,20 @@ export function CustomerTable({
       cell: ({ row }) => {
         const cat = (row.original as any).customerCategory;
         return cat ? <span className="px-2 py-0.5 bg-muted text-foreground text-xs rounded-full">{cat}</span> : <span className="text-muted-foreground text-sm">-</span>;
+      },
+    },
+    {
+      accessorKey: "city",
+      header: "City",
+      cell: ({ row }) => <div className="text-muted-foreground">{row.original.city || "-"}</div>,
+    },
+    {
+      id: "dates",
+      header: "Birthday / Anniversary",
+      cell: ({ row }) => {
+        const short = (v?: string | null) => (v ? new Date(v).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : null);
+        const both = [short(row.original.dateOfBirth), short(row.original.anniversaryDate)];
+        return <div className="text-muted-foreground text-sm whitespace-nowrap">{both.some(Boolean) ? both.map((d) => d || "-").join(" / ") : "-"}</div>;
       },
     },
     {

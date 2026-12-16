@@ -6,6 +6,7 @@ export interface CustomerUrlState {
   status: string;
   date: string;
   hasFields: string;
+  category: string;
   sort: string;
   page: number;
   size: number;
@@ -21,6 +22,7 @@ export function useCustomerUrlState() {
     status: searchParams.get("status") || "all",
     date: searchParams.get("date") || "all",
     hasFields: searchParams.get("hasFields") || "all",
+    category: searchParams.get("category") || "",
     sort: searchParams.get("sort") || "createdAt-desc",
     page: parseInt(searchParams.get("page") || "0", 10),
     size: parseInt(searchParams.get("size") || "10", 10),
@@ -47,7 +49,7 @@ export function useCustomerUrlState() {
     });
 
     // If changing filters or search, reset page to 0 automatically unless page is explicitly in updates
-    if (("q" in updates || "status" in updates || "date" in updates || "hasFields" in updates) && !("page" in updates)) {
+    if (("q" in updates || "status" in updates || "date" in updates || "hasFields" in updates || "category" in updates) && !("page" in updates)) {
       params.delete("page");
     }
 
@@ -60,6 +62,7 @@ export function useCustomerUrlState() {
       status: "all",
       date: "all",
       hasFields: "all",
+      category: "",
       page: 0
     });
   }, [updateState]);

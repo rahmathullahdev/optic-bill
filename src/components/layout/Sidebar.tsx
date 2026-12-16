@@ -24,7 +24,7 @@ import {
   PlusCircle,
   ListOrdered,
   Layers,
-  Glasses, Undo2, Clock, Wallet,
+  Glasses, Undo2, Clock, Wallet, BellOff, Tag,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useState } from "react";
@@ -73,6 +73,8 @@ export const NAV_ITEMS: NavItem[] = [
       { name: "All Customers",    href: "/customers",            icon: Users,         roles: ["ADMIN", "OPTOMETRIST", "CASHIER"] },
       { name: "Marketing Hub",    href: "/customers/marketing",  icon: Gift,          roles: ["ADMIN", "OPTOMETRIST"] },
       { name: "Visitors Log",     href: "/reports/visitors",     icon: ClipboardList, roles: ["ADMIN", "OPTOMETRIST", "CASHIER"] },
+      { name: "Do Not Disturb",   href: "/customers/dnd",        icon: BellOff,       roles: ["ADMIN", "OPTOMETRIST", "CASHIER"] },
+      { name: "Label Printing",   href: "/customers/print",      icon: Tag,           roles: ["ADMIN", "OPTOMETRIST", "CASHIER"] },
       { name: "Offers & Coupons", href: "/customers/offers",     icon: Package,       roles: ["ADMIN"] },
       { name: "Referral Network", href: "/customers/referrals",  icon: Users,         roles: ["ADMIN", "OPTOMETRIST"] },
       { name: "Loyalty Program",  href: "/customers/loyalty",   icon: Gift,          roles: ["ADMIN", "OPTOMETRIST"] },
@@ -183,7 +185,7 @@ function NavGroup({
       <div
         className={cn(
           "overflow-hidden transition-all duration-200",
-          open ? "max-h-60 opacity-100" : "max-h-0 opacity-0"
+          open ? "max-h-96 opacity-100" : "max-h-0 opacity-0"
         )}
       >
         <div className="ml-3 pl-4 border-l-2 border-border space-y-0.5 py-1">

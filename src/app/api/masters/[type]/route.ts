@@ -58,6 +58,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ type: s
       displayOrder: existing.length,
       isActive: true,
       createdBy: authGuard.id,
+      createdByName: authGuard.fullName || authGuard.email,
     });
     return NextResponse.json({ success: true, data: item }, { status: 201 });
   } catch (error: any) {

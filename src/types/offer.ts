@@ -45,12 +45,14 @@ export interface Offer {
   discountLowPercent?: number | null;
   conditions?: any | null;
   /** 'BIRTHDAY' when the coupon was created automatically for a customer's birthday. */
-  source?: 'BIRTHDAY' | null;
+  source?: 'BIRTHDAY' | 'BULK' | null;
   customerId?: string | null;
   /** Automatic coupons: the message that was sent and how. */
   message?: string | null;
   delivery?: { whatsapp?: string; email?: string; sentAt?: string; whatsappDetail?: string | null; emailDetail?: string | null } | null;
   isActive: boolean;
+  /** Bills that used this coupon, when asked for with `?withOrders=1`. */
+  orders?: { id: string; invoiceNumber: string; date: string }[];
   createdAt: string;
   updatedAt: string;
 }

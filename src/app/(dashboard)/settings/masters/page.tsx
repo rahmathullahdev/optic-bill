@@ -16,6 +16,10 @@ import { cn } from "@/lib/utils";
 import { MASTER_TYPES, masterType } from "@/lib/master-data/masters";
 import { ApiMasterItem, MasterService } from "@/services/master.service";
 
+/** "16 Dec 2026, System Admin" for the created and updated columns. */
+const stamp = (at?: string, by?: string) =>
+  [at ? new Date(at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "", by].filter(Boolean).join(", ") || "—";
+
 function MastersSettings() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -175,6 +179,8 @@ function MastersSettings() {
                   <TableRow>
                     <TableHead>Name</TableHead>
                     {config.hasValue && <TableHead className="w-28">{config.valueLabel || "Value"}</TableHead>}
+                    <TableHead>Created</TableHead>
+                    <TableHead>Updated</TableHead>
                     <TableHead className="w-28">Active</TableHead>
                     <TableHead className="w-28 text-right">Actions</TableHead>
                   </TableRow>
@@ -201,6 +207,8 @@ function MastersSettings() {
                           )}
                         </TableCell>
                       )}
+                      <TableCell className="text-xs text-muted-foreground">{stamp(item.createdAt, item.isSystem ? "System" : item.createdByName)}</TableCell>
+                      <TableCell className="text-xs text-muted-foreground">{item.updatedByName ? stamp(item.updatedAt, item.updatedByName) : "—"}</TableCell>
                       <TableCell>
                         <Switch checked={item.isActive !== false} onCheckedChange={() => toggleActive(item)} aria-label={`Toggle ${item.name}`} />
                       </TableCell>

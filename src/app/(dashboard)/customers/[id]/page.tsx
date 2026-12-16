@@ -2,6 +2,7 @@
 
 import { use } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { CustomerProfileHeader } from "@/components/customers/CustomerProfileHeader";
 import { CustomerCard } from "@/components/customers/CustomerCard";
@@ -26,6 +27,7 @@ interface CustomerWithDetails extends ApiCustomer {
 
 export default function CustomerProfilePage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params);
+  const openTab = useSearchParams().get("tab");
   
   const { data: response, isLoading, error, refetch } = useFetch<{ success: boolean; data: CustomerWithDetails }>(
     resolvedParams.id && resolvedParams.id !== "undefined" ? `/customers/${resolvedParams.id}?includePrescriptions=true` : "",
@@ -86,7 +88,7 @@ export default function CustomerProfilePage({ params }: { params: Promise<{ id: 
         />
       </div>
 
-      <Tabs defaultValue="overview" className="space-y-6">
+      <Tabs defaultValue={["invoices", "prescriptions", "ledger"].includes(openTab || "") ? openTab! : "overview"} className="space-y-6">
         <TabsList className="w-full justify-start overflow-x-auto [scrollbar-width:none]">
           <TabsTrigger value="overview" className="flex-none">Overview</TabsTrigger>
           <TabsTrigger value="invoices" className="flex-none">Invoices</TabsTrigger>
@@ -102,6 +104,7 @@ export default function CustomerProfilePage({ params }: { params: Promise<{ id: 
                   <div>
                     <p className="text-sm text-muted-foreground">Phone</p>
                     <p className="font-medium">{customer.phone}</p>
+                    {customer.phone2 && <p className="text-sm">{customer.phone2}</p>}
                   </div>
                   <div>
                     <p className="text-sm text-muted-foreground">Email</p>
@@ -109,7 +112,7 @@ export default function CustomerProfilePage({ params }: { params: Promise<{ id: 
                   </div>
                   <div className="col-span-2">
                     <p className="text-sm text-muted-foreground">Address</p>
-                    <p className="font-medium">{customer.address || "N/A"}</p>
+                    <p className="font-medium">{[customer.address, customer.city].filter(Boolean).join(", ") || "N/A"}</p>
                   </div>
                 </div>
               </div>

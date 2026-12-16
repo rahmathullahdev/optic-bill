@@ -4,6 +4,11 @@ export interface ApiCustomer {
   id: string;
   fullName: string;
   phone: string;
+  /** Second number; searched, but the main number stays the unique one. */
+  phone2?: string | null;
+  city?: string | null;
+  customerCode?: string | null;
+  customerCategory?: string | null;
   email: string | null;
   gender: string | null;
   address: string | null;

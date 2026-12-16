@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { sanityClient } from '@/lib/sanity/client';
 import { SanityStore, nextDocumentNumber } from '@/lib/sanity/db';
+import { isDndNumber } from '@/lib/customers/dnd';
 
 /** Digits only: "+91 98765-43210" -> "919876543210". */
 export function phoneDigits(value: unknown): string {
@@ -113,7 +114,7 @@ export async function findOrCreateCustomer(input: InlineCustomerInput, createdBy
     totalPurchases: 0,
     loyaltyPoints: 0,
     labels: [],
-    isDnd: false,
+    isDnd: await isDndNumber(phone),
     isActive: true,
     createdBy,
   });

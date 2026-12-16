@@ -23,6 +23,8 @@ import { SettingsService, ApiSettings } from "@/services/settings.service";
 import { fetchClient } from "@/lib/api-client";
 import { BirthdayOfferSettings, DEFAULT_BIRTHDAY_SETTINGS, normaliseBirthdaySettings, describeDiscount, renderBirthdayMessage } from "@/lib/offers/birthday-settings";
 import { Cake, Play } from "lucide-react";
+import { CouponRegister } from "@/components/customers/CouponRegister";
+import { GenerateCouponsDialog } from "@/components/customers/GenerateCouponsDialog";
 
 /**
  * Offers & Coupons (Customers module). One list, three kinds of record:
@@ -72,6 +74,7 @@ export default function OffersPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [filter, setFilter] = useState<'ALL' | OfferKind>('ALL');
+  const [generateOpen, setGenerateOpen] = useState(false);
   const [settings, setSettings] = useState<ApiSettings | null>(null);
   const [bday, setBday] = useState<BirthdayOfferSettings>(DEFAULT_BIRTHDAY_SETTINGS);
   const [bdayOpen, setBdayOpen] = useState(false);
@@ -82,7 +85,7 @@ export default function OffersPage() {
   const fetchOffers = async () => {
     try {
       const [offersData, productsData, categoriesData, settingsData] = await Promise.all([
-        OfferService.getOffers(),
+        OfferService.getRegister(),
         ProductService.getProducts(),
         CategoryService.getCategories(),
         SettingsService.getSettings().catch(() => null),
@@ -135,8 +138,8 @@ export default function OffersPage() {
     if (draft.kind === 'COUPON' && !draft.code?.trim()) { toast.error("Enter or generate a coupon code"); return; }
     setIsSaving(true);
     try {
-      const { id, createdAt, updatedAt, ...payload } = draft as Offer;
-      void createdAt; void updatedAt;
+      const { id, createdAt, updatedAt, orders, ...payload } = draft as Offer;
+      void createdAt; void orders; void updatedAt;
       if (id) {
         await OfferService.updateOffer(id, payload);
         toast.success("Offer updated");
@@ -242,6 +245,7 @@ export default function OffersPage() {
               {k.label}
             </Button>
           ))}
+          <Button variant="outline" onClick={() => setGenerateOpen(true)} data-testid="generate-coupons"><Wand2 className="h-4 w-4 mr-2" />Auto generate</Button>
         </div>
       }
     >
@@ -491,7 +495,11 @@ export default function OffersPage() {
         ))}
       </div>
 
-      <Card>
+      <GenerateCouponsDialog open={generateOpen} onOpenChange={setGenerateOpen} onDone={() => { setFilter('COUPON'); fetchOffers(); }} />
+
+      {filter === 'COUPON' ? (
+        <CouponRegister coupons={visible} shopName={settings?.businessName} onDelete={handleDelete} onEdit={(o) => { setDraft({ ...o, kind: 'COUPON' }); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
+      ) : <Card>
         <CardContent className="p-0">
           <div className="divide-y">
             {visible.length === 0 && !draft && (
@@ -590,7 +598,7 @@ export default function OffersPage() {
             })}
           </div>
         </CardContent>
-      </Card>
+      </Card>}
     </PageContainer>
   );
 }

@@ -24,8 +24,13 @@ interface ExportModalProps {
 const AVAILABLE_FIELDS = [
   { id: "fullName", label: "Full Name", key: "fullName" },
   { id: "phone", label: "Phone Number", key: "phone" },
+  { id: "phone2", label: "Mobile No 2", key: "phone2" },
   { id: "email", label: "Email Address", key: "email" },
   { id: "address", label: "Address", key: "address" },
+  { id: "city", label: "City", key: "city" },
+  { id: "category", label: "Category", key: "customerCategory" },
+  { id: "dateOfBirth", label: "Date of Birth", key: "dateOfBirth" },
+  { id: "anniversaryDate", label: "Anniversary", key: "anniversaryDate" },
   { id: "status", label: "Status", key: "isActive" },
   { id: "createdAt", label: "Created Date", key: "createdAt" },
   { id: "customFields", label: "Custom Fields", key: "customFields" }
@@ -61,6 +66,7 @@ export function ExportModal({ isOpen, onClose, customers, selectedIds, totalCoun
       if (selectedFields.includes("status")) {
         row.isActive = c.isActive ? "Active" : "Inactive";
       }
+      for (const key of ["dateOfBirth", "anniversaryDate"] as const) if (row[key]) row[key] = new Date(row[key]).toLocaleDateString("en-IN");
       if (selectedFields.includes("createdAt")) {
         row.createdAt = new Date(c.createdAt).toLocaleDateString();
       }

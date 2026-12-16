@@ -9,6 +9,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useEffect, useState } from "react";
+import { ApiMasterItem, MasterService } from "@/services/master.service";
 
 interface CustomerFiltersProps {
   state: CustomerUrlState;
@@ -16,8 +18,11 @@ interface CustomerFiltersProps {
 }
 
 export function CustomerFilters({ state, updateState }: CustomerFiltersProps) {
+  const [categories, setCategories] = useState<ApiMasterItem[]>([]);
+  useEffect(() => { MasterService.list("customerCategory", true).then(setCategories).catch(() => setCategories([])); }, []);
+
   return (
-    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 rounded-md border border-border bg-card/50 mt-4 animate-in fade-in slide-in-from-top-2">
+    <div className="grid grid-cols-1 md:grid-cols-4 gap-4 p-4 rounded-md border border-border bg-card/50 mt-4 animate-in fade-in slide-in-from-top-2">
       <div className="space-y-1.5">
         <Label className="text-xs font-medium text-muted-foreground">Status</Label>
         <Select value={state.status} onValueChange={(val) => updateState({ status: val || "all" })}>
@@ -28,6 +33,17 @@ export function CustomerFilters({ state, updateState }: CustomerFiltersProps) {
             <SelectItem value="all">All Statuses</SelectItem>
             <SelectItem value="active">Active Only</SelectItem>
             <SelectItem value="inactive">Inactive Only</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div className="space-y-1.5">
+        <Label className="text-xs font-medium text-muted-foreground">Category</Label>
+        <Select value={state.category || "all"} onValueChange={(val) => updateState({ category: !val || val === "all" ? "" : val })}>
+          <SelectTrigger id="customer-category-filter" className="w-full h-9"><SelectValue>{state.category || "All Categories"}</SelectValue></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Categories</SelectItem>
+            {categories.map((c) => <SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>)}
           </SelectContent>
         </Select>
       </div>

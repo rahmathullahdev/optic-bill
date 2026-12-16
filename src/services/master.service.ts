@@ -8,6 +8,10 @@ export interface ApiMasterItem {
   displayOrder?: number;
   isActive?: boolean;
   isSystem?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+  createdByName?: string;
+  updatedByName?: string;
 }
 
 export const MasterService = {

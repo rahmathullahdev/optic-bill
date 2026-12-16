@@ -17,14 +17,18 @@ import { useCustomerUrlState } from "@/hooks/useCustomerUrlState";
 import Link from "next/link";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { RowSelectionState } from "@tanstack/react-table";
-import { BulkActionToolbar } from "@/components/customers/BulkActionToolbar";
+import { BulkActionToolbar, CustomerBulkTask } from "@/components/customers/BulkActionToolbar";
 import { BulkConfirmationModal, BulkActionType } from "@/components/customers/BulkConfirmationModal";
 import { ExportModal } from "@/components/customers/ExportModal";
 import { toast } from "sonner";
 import { fetchClient } from "@/lib/api-client";
+import { useRouter } from "next/navigation";
+import { GenerateCouponsDialog } from "@/components/customers/GenerateCouponsDialog";
 
 export default function CustomersPage() {
   const { state, updateState, clearFilters } = useCustomerUrlState();
+  const router = useRouter();
+  const [couponsOpen, setCouponsOpen] = useState(false);
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
 
@@ -43,6 +47,7 @@ export default function CustomersPage() {
   })();
   const customersUrl = [
     state.q ? `search=${encodeURIComponent(state.q)}` : null,
+    state.category ? `category=${encodeURIComponent(state.category)}` : null,
     isActiveParam !== undefined ? `isActive=${isActiveParam}` : null,
     serverMode && sinceParam ? `since=${encodeURIComponent(sinceParam)}` : null,
     serverMode ? `sort=${encodeURIComponent(state.sort)}` : null,
@@ -58,14 +63,18 @@ export default function CustomersPage() {
   const [bulkAction, setBulkAction] = useState<BulkActionType>(null);
   const [isBulkProcessing, setIsBulkProcessing] = useState(false);
 
-  const handleBulkAction = (action: BulkActionType | "export" | "tags") => {
+  const handleBulkAction = (action: BulkActionType | CustomerBulkTask) => {
     if (action === "export") {
       setIsExportModalOpen(true);
       return;
     }
 
-    if (action === "tags") {
-      toast.error("Tag assignment is not yet supported by the backend.");
+    if (action === "cards" || action === "labels") {
+      router.push(`/customers/print?type=${action === "cards" ? "card" : "label"}&ids=${encodeURIComponent(Object.keys(rowSelection).join(","))}`);
+      return;
+    }
+    if (action === "coupons") {
+      setCouponsOpen(true);
       return;
     }
 
@@ -206,7 +215,8 @@ export default function CustomersPage() {
     state.q,
     state.status !== "all",
     state.date !== "all",
-    state.hasFields !== "all"
+    state.hasFields !== "all",
+    !!state.category
   ].filter(Boolean).length;
 
   return (
@@ -241,6 +251,8 @@ export default function CustomersPage() {
         selectedCount={Object.keys(rowSelection).length}
         isProcessing={isBulkProcessing}
       />
+
+      <GenerateCouponsDialog open={couponsOpen} onOpenChange={setCouponsOpen} customerIds={Object.keys(rowSelection)} onDone={() => setRowSelection({})} />
 
       <ExportModal 
         isOpen={isExportModalOpen}

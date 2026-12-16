@@ -31,6 +31,10 @@ import { OpticsLoader } from "@/components/ui/optics-loader";
 import { Offer } from "@/types/offer";
 import { OfferService } from "@/services/offer.service";
 import Link from "next/link";
+import { Download } from "lucide-react";
+import { exportToXLSX } from "@/lib/export";
+import { whatsappLink } from "@/lib/whatsapp";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Ticket } from "lucide-react";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -54,14 +58,15 @@ function getAvatarColor(name: string) {
   return colors[Math.abs(hash) % colors.length];
 }
 
-function daysUntil(dateStr: string, month: number, year: number): number {
+function daysUntil(dateStr: string, year: number): number {
   const d = new Date(dateStr);
-  const target = new Date(year, month - 1, d.getDate());
+  const target = new Date(year, d.getMonth(), d.getDate());
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   target.setHours(0, 0, 0, 0);
   let diff = Math.ceil((target.getTime() - today.getTime()) / 86400000);
-  if (diff < 0) diff += 365; // next year
+  // Just gone stays negative ("3 days ago"); older than a month means the next one.
+  if (diff < -31) diff = Math.round((new Date(today.getFullYear() + 1, d.getMonth(), d.getDate()).getTime() - today.getTime()) / 86400000);
   return diff;
 }
 
@@ -71,21 +76,19 @@ function CustomerCard({
   customer,
   dateField,
   label,
-  month,
   year,
   coupon,
 }: {
   customer: ApiCustomer;
   dateField: "dateOfBirth" | "anniversaryDate";
   label: string;
-  month: number;
   year: number;
   /** Automatic birthday coupon created for this customer this year, if any. */
   coupon?: Offer | null;
 }) {
   const [copied, setCopied] = useState(false);
   const dateValue = customer[dateField] as string | null;
-  const days = dateValue ? daysUntil(dateValue, month, year) : null;
+  const days = dateValue ? daysUntil(dateValue, year) : null;
   const isToday = days === 0;
   const isSoon = days !== null && days <= 7 && days > 0;
 
@@ -97,16 +100,16 @@ function CustomerCard({
   };
 
   const handleWhatsApp = () => {
-    const phone = customer.phone.replace(/\D/g, "");
     // When the automatic birthday coupon exists, send its message (with the code).
-    const msg = encodeURIComponent(
+    const msg = (
       coupon?.message
         ? coupon.message
         : dateField === "dateOfBirth"
         ? `Happy Birthday ${customer.fullName}! 🎂 Wishing you a wonderful day!`
         : `Happy Anniversary ${customer.fullName}! 🎉 Wishing you many more wonderful years!`
     );
-    window.open(`https://wa.me/${phone}?text=${msg}`, "_blank");
+    const link = whatsappLink(customer.phone, msg);
+    if (link) window.open(link, "_blank", "noopener");
   };
 
   return (
@@ -178,7 +181,7 @@ function CustomerCard({
             {dateValue ? new Date(dateValue).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "—"}
           </div>
           <div className="text-xs text-muted-foreground">
-            {days === 0 ? "Today" : days === 1 ? "Tomorrow" : days !== null ? `In ${days} days` : ""}
+            {days === 0 ? "Today" : days === 1 ? "Tomorrow" : days === -1 ? "Yesterday" : days === null ? "" : days < 0 ? `${-days} days ago` : `In ${days} days`}
           </div>
         </div>
 
@@ -208,6 +211,27 @@ function CustomerCard({
   );
 }
 
+// ─── Date ranges ──────────────────────────────────────────────────────────────
+
+const RANGES = { month: "By month", today: "Today", yesterday: "Yesterday", tomorrow: "Tomorrow", week: "Next 7 days", custom: "Custom dates" } as const;
+type Range = keyof typeof RANGES;
+
+const localDay = (offset = 0) => {
+  const d = new Date();
+  d.setDate(d.getDate() + offset);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+/** The query for a range: one month, or a first and last day. */
+function rangeQuery(range: Range, month: number, from: string, to: string): string {
+  const days: Partial<Record<Range, [string, string]>> = {
+    today: [localDay(), localDay()], yesterday: [localDay(-1), localDay(-1)], tomorrow: [localDay(1), localDay(1)],
+    week: [localDay(), localDay(6)], custom: from <= to ? [from, to] : [to, from],
+  };
+  const pair = days[range];
+  return pair ? `from=${pair[0]}&to=${pair[1]}` : `month=${month}`;
+}
+
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export default function MarketingDashboard() {
@@ -220,13 +244,18 @@ export default function MarketingDashboard() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [hideDnd, setHideDnd] = useState(false);
+  const [range, setRange] = useState<Range>("month");
+  const [from, setFrom] = useState(() => localDay());
+  const [to, setTo] = useState(() => localDay(30));
+  const query = rangeQuery(range, month, from, to);
+  const period = range === "month" ? `in ${MONTH_NAMES[month - 1]}` : range === "week" ? "in the next 7 days" : range === "custom" ? "in these dates" : RANGES[range].toLowerCase();
 
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
       const [bdayRes, annivRes, offers] = await Promise.all([
-        fetchClient<{ success: boolean; data: ApiCustomer[] }>(`/customers/birthdays?month=${month}`),
-        fetchClient<{ success: boolean; data: ApiCustomer[] }>(`/customers/anniversaries?month=${month}`),
+        fetchClient<{ success: boolean; data: ApiCustomer[] }>(`/customers/birthdays?${query}`),
+        fetchClient<{ success: boolean; data: ApiCustomer[] }>(`/customers/anniversaries?${query}`),
         OfferService.getOffers().catch(() => [] as Offer[]),
       ]);
       setBirthdays(bdayRes.data || []);
@@ -237,7 +266,7 @@ export default function MarketingDashboard() {
     } finally {
       setLoading(false);
     }
-  }, [month]);
+  }, [query]);
 
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { fetchData(); }, [fetchData]);
@@ -263,9 +292,23 @@ export default function MarketingDashboard() {
   const filteredBdays  = filter(birthdays);
   const filteredAnnivs = filter(anniversaries);
 
+  const exportExcel = () => {
+    const row = (c: ApiCustomer, occasion: string, date?: string | null) => ({
+      occasion, date: date ? new Date(date).toLocaleDateString("en-IN", { day: "2-digit", month: "short" }) : "", name: c.fullName, mobile: c.phone, mobile2: c.phone2, email: c.email, city: c.city, dnd: c.isDnd ? "Yes" : "",
+    });
+    exportToXLSX(
+      [...filteredBdays.map((c) => row(c, "Birthday", c.dateOfBirth)), ...filteredAnnivs.map((c) => row(c, "Anniversary", c.anniversaryDate))],
+      [
+        { header: "Occasion", key: "occasion" }, { header: "Date", key: "date" }, { header: "Name", key: "name" }, { header: "Mobile", key: "mobile" }, { header: "Mobile 2", key: "mobile2" },
+        { header: "Email", key: "email" }, { header: "City", key: "city" }, { header: "DND", key: "dnd" },
+      ],
+      "birthdays-anniversaries",
+    );
+  };
+
   // Stats
-  const todayBdays  = birthdays.filter((c) => c.dateOfBirth  && daysUntil(c.dateOfBirth,  month, year) === 0);
-  const todayAnnivs = anniversaries.filter((c) => c.anniversaryDate && daysUntil(c.anniversaryDate, month, year) === 0);
+  const todayBdays  = birthdays.filter((c) => c.dateOfBirth  && daysUntil(c.dateOfBirth, year) === 0);
+  const todayAnnivs = anniversaries.filter((c) => c.anniversaryDate && daysUntil(c.anniversaryDate, year) === 0);
   const dndCount    = [...birthdays, ...anniversaries].filter((c) => c.isDnd).length;
   const couponFor = (c: ApiCustomer) =>
     (c.birthdayCouponId && birthdayCoupons.find(o => o.id === c.birthdayCouponId)) ||
@@ -276,7 +319,18 @@ export default function MarketingDashboard() {
       title="Marketing Hub"
       description="Reach out to customers on their special days and boost retention."
       action={
-        <div className="flex items-center gap-2 bg-muted rounded-lg px-3 py-1.5">
+        <div className="flex flex-wrap items-center gap-2">
+        <Select value={range} onValueChange={(v) => setRange((v as Range) || "month")}>
+          <SelectTrigger id="marketing-range" className="w-[150px]"><SelectValue>{RANGES[range]}</SelectValue></SelectTrigger>
+          <SelectContent>{Object.entries(RANGES).map(([k, label]) => <SelectItem key={k} value={k}>{label}</SelectItem>)}</SelectContent>
+        </Select>
+        {range === "custom" && (
+          <>
+            <Input type="date" aria-label="From" className="w-[150px]" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} />
+            <Input type="date" aria-label="To" className="w-[150px]" value={to} onChange={(e) => e.target.value && setTo(e.target.value)} />
+          </>
+        )}
+        {range === "month" && <div className="flex items-center gap-2 bg-muted rounded-lg px-3 py-1.5">
           <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => changeMonth(-1)}>
             <ChevronLeft className="h-4 w-4" />
           </Button>
@@ -296,6 +350,7 @@ export default function MarketingDashboard() {
               Today
             </Button>
           )}
+        </div>}
         </div>
       }
     >
@@ -309,7 +364,7 @@ export default function MarketingDashboard() {
               </div>
               <div>
                 <div className="text-2xl font-bold">{birthdays.length}</div>
-                <div className="text-xs text-muted-foreground">Birthdays this month</div>
+                <div className="text-xs text-muted-foreground">Birthdays {period}</div>
               </div>
             </div>
           </CardContent>
@@ -323,7 +378,7 @@ export default function MarketingDashboard() {
               </div>
               <div>
                 <div className="text-2xl font-bold">{anniversaries.length}</div>
-                <div className="text-xs text-muted-foreground">Anniversaries this month</div>
+                <div className="text-xs text-muted-foreground">Anniversaries {period}</div>
               </div>
             </div>
           </CardContent>
@@ -387,6 +442,9 @@ export default function MarketingDashboard() {
               <VolumeX className="h-4 w-4" />
               {hideDnd ? "Showing non-DND only" : "Include DND"}
             </Button>
+            <Button variant="outline" id="marketing-export" className="gap-2 shrink-0" onClick={exportExcel} disabled={!filteredBdays.length && !filteredAnnivs.length}>
+              <Download className="h-4 w-4" /> Excel
+            </Button>
           </div>
 
           <Tabs defaultValue="birthdays" className="space-y-4">
@@ -421,14 +479,14 @@ export default function MarketingDashboard() {
                   {filteredBdays.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-14 rounded-lg border border-dashed border-border bg-muted/20 text-muted-foreground">
                       <Cake className="h-10 w-10 mb-3 opacity-30" />
-                      <p className="font-medium text-foreground">No birthdays in {MONTH_NAMES[month - 1]}</p>
+                      <p className="font-medium text-foreground">No birthdays {period}</p>
                       <p className="text-sm mt-1">Make sure customers have their date of birth recorded.</p>
                     </div>
                   ) : (
                     filteredBdays
                       .sort((a, b) => {
-                        const da = a.dateOfBirth ? daysUntil(a.dateOfBirth, month, year) : 999;
-                        const db = b.dateOfBirth ? daysUntil(b.dateOfBirth, month, year) : 999;
+                        const da = a.dateOfBirth ? daysUntil(a.dateOfBirth, year) : 999;
+                        const db = b.dateOfBirth ? daysUntil(b.dateOfBirth, year) : 999;
                         return da - db;
                       })
                       .map((c) => (
@@ -437,7 +495,6 @@ export default function MarketingDashboard() {
                           customer={c}
                           dateField="dateOfBirth"
                           label="Birthday"
-                          month={month}
                           year={year}
                           coupon={couponFor(c)}
                         />
@@ -449,14 +506,14 @@ export default function MarketingDashboard() {
                   {filteredAnnivs.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-14 rounded-lg border border-dashed border-border bg-muted/20 text-muted-foreground">
                       <Heart className="h-10 w-10 mb-3 opacity-30" />
-                      <p className="font-medium text-foreground">No anniversaries in {MONTH_NAMES[month - 1]}</p>
+                      <p className="font-medium text-foreground">No anniversaries {period}</p>
                       <p className="text-sm mt-1">Make sure customers have their anniversary date recorded.</p>
                     </div>
                   ) : (
                     filteredAnnivs
                       .sort((a, b) => {
-                        const da = a.anniversaryDate ? daysUntil(a.anniversaryDate, month, year) : 999;
-                        const db = b.anniversaryDate ? daysUntil(b.anniversaryDate, month, year) : 999;
+                        const da = a.anniversaryDate ? daysUntil(a.anniversaryDate, year) : 999;
+                        const db = b.anniversaryDate ? daysUntil(b.anniversaryDate, year) : 999;
                         return da - db;
                       })
                       .map((c) => (
@@ -465,7 +522,6 @@ export default function MarketingDashboard() {
                           customer={c}
                           dateField="anniversaryDate"
                           label="Anniversary"
-                          month={month}
                           year={year}
                         />
                       ))

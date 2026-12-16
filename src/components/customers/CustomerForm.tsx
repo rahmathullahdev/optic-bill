@@ -48,6 +48,8 @@ function currentAge(c?: ApiCustomer): string {
 const baseCustomerSchema = z.object({
   fullName: z.string().min(2, "Name is required"),
   phone: z.string().min(6, "Phone number is required"),
+  phone2: z.string().optional(),
+  city: z.string().optional(),
   email: z.string().email("Invalid email").optional().or(z.literal("")),
   address: z.string().optional(),
   notes: z.string().optional(),
@@ -87,6 +89,8 @@ function CustomerFormInner({ initialData, customFields }: CustomerFormInnerProps
     defaultValues: {
       fullName: initialData?.fullName || "",
       phone: initialData?.phone || "",
+      phone2: initialData?.phone2 || "",
+      city: initialData?.city || "",
       email: initialData?.email || "",
       address: initialData?.address || "",
       notes: initialData?.notes || "",
@@ -114,16 +118,10 @@ function CustomerFormInner({ initialData, customFields }: CustomerFormInnerProps
         customFields: values.customFields || {},
       };
 
-      if (values.email && values.email.trim() !== "") {
-        payload.email = values.email.trim();
-      }
-      
-      if (values.address && values.address.trim() !== "") {
-        payload.address = values.address.trim();
-      }
-      
-      if (values.notes && values.notes.trim() !== "") {
-        payload.notes = values.notes.trim();
+      // Sent even when empty, so clearing a field on an existing customer is saved.
+      for (const key of ["phone2", "city", "email", "address", "notes"] as const) {
+        const text = String(values[key] || "").trim();
+        if (text || isEditMode) payload[key] = text || null;
       }
 
       payload.gender = values.gender || null;
@@ -145,8 +143,8 @@ function CustomerFormInner({ initialData, customFields }: CustomerFormInnerProps
         }
       }
 
-      if (values.anniversaryDate) {
-        payload.anniversaryDate = new Date(values.anniversaryDate).toISOString();
+      if (values.anniversaryDate || isEditMode) {
+        payload.anniversaryDate = values.anniversaryDate ? new Date(values.anniversaryDate).toISOString() : null;
       }
 
       if (values.labels && values.labels.trim() !== "") {
@@ -196,6 +194,10 @@ function CustomerFormInner({ initialData, customFields }: CustomerFormInnerProps
           {form.formState.errors.phone && <p className="text-xs text-destructive">{form.formState.errors.phone.message as string}</p>}
         </div>
         <div className="space-y-2">
+          <Label htmlFor="customer-phone2">Mobile No 2</Label>
+          <Input id="customer-phone2" {...form.register("phone2")} inputMode="tel" placeholder="Optional" />
+        </div>
+        <div className="space-y-2">
           <Label>Email</Label>
           <Input {...form.register("email")} type="email" placeholder="john@example.com" />
           {form.formState.errors.email && <p className="text-xs text-destructive">{form.formState.errors.email.message as string}</p>}
@@ -203,6 +205,10 @@ function CustomerFormInner({ initialData, customFields }: CustomerFormInnerProps
         <div className="space-y-2">
           <Label>Address</Label>
           <Input {...form.register("address")} placeholder="123 Main St..." />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="customer-city">City</Label>
+          <Input id="customer-city" {...form.register("city")} />
         </div>
         <div className="space-y-2">
           <Label>Gender</Label>

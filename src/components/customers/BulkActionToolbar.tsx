@@ -15,14 +15,19 @@ import {
   XCircle, 
   Trash2, 
   Download, 
-  Tags 
+  CreditCard,
+  Tag,
+  TicketPercent
 } from "lucide-react";
 import { BulkActionType } from "./BulkConfirmationModal";
+
+/** Bulk work that opens its own screen instead of the confirm box. */
+export type CustomerBulkTask = "export" | "labels" | "cards" | "coupons";
 
 interface BulkActionToolbarProps {
   selectedCount: number;
   onClearSelection: () => void;
-  onAction: (action: BulkActionType | "export" | "tags") => void;
+  onAction: (action: BulkActionType | CustomerBulkTask) => void;
 }
 
 export function BulkActionToolbar({
@@ -66,11 +71,19 @@ export function BulkActionToolbar({
                 <XCircle className="mr-2 h-4 w-4 text-orange-600" />
                 Deactivate
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onAction("tags")} disabled>
-                <Tags className="mr-2 h-4 w-4" />
-                Assign Tags
-              </DropdownMenuItem>
               <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => onAction("cards")}>
+                <CreditCard className="mr-2 h-4 w-4" />
+                Membership Cards
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => onAction("labels")}>
+                <Tag className="mr-2 h-4 w-4" />
+                Address Labels
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => onAction("coupons")}>
+                <TicketPercent className="mr-2 h-4 w-4" />
+                Give Coupons
+              </DropdownMenuItem>
               <DropdownMenuItem onClick={() => onAction("export")}>
                 <Download className="mr-2 h-4 w-4" />
                 Export Selected
