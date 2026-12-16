@@ -68,6 +68,21 @@ export async function GET(req: Request) {
       }
     });
 
+    // Supplier / bill / challan filters: products that appear on a matching
+    // purchase (stock levels asked "what did we get from X / on bill Y").
+    const vendorId = searchParams.get('vendorId');
+    const purchaseRef = (searchParams.get('purchaseRef') || '').trim();
+    if ((vendorId && vendorId !== 'all') || purchaseRef) {
+      const pf: string[] = ["status != 'DRAFT'", "status != 'CANCELLED'"];
+      const pp: Record<string, any> = {};
+      if (vendorId && vendorId !== 'all') { pf.push('(vendorId == $vendorId || supplierId == $vendorId)'); pp.vendorId = vendorId; }
+      if (purchaseRef) { pf.push('(billNumber match $pref || challanNumber match $pref || purchaseOrderNumber match $pref)'); pp.pref = `*${purchaseRef}*`; }
+      const bills = await SanityStore.fetchAll<any>('purchase', pf.join(' && '), pp);
+      const ids = Array.from(new Set(bills.flatMap((b: any) => (Array.isArray(b.items) ? b.items : []).map((i: any) => String(i.productId || '')).filter(Boolean))));
+      filters.push('_id in $purchasedIds');
+      params.purchasedIds = ids;
+    }
+
     const paging = parsePaging(searchParams, 50);
     const order = groqOrder(
       searchParams.get('sort'),

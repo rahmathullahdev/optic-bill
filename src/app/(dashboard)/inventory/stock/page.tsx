@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Download, Search, PackagePlus } from "lucide-react";
 import { toast } from "sonner";
+import { useDebounce } from "@/hooks/useDebounce";
 import { calculateStockStatus } from "@/lib/stock";
 import { exportToCSV } from "@/lib/export";
 import { ExportService } from "@/services/export.service";
@@ -22,8 +23,21 @@ import { BulkStockToolbar } from "@/components/inventory/BulkStockToolbar";
 import { BulkAdjustmentModal } from "@/components/inventory/BulkAdjustmentModal";
 
 export default function StockListingPage() {
-  const { data: response, isLoading: isLoadingProducts, error, refetch } = useFetch<{ success: boolean, data: ApiProduct[] }>("/products");
+  // Supplier / bill filters are resolved server-side (products on matching purchases).
+  const [vendorFilter, setVendorFilter] = useState("all");
+  const [purchaseRef, setPurchaseRef] = useState("");
+  const debouncedRef = useDebounce(purchaseRef, 300);
+  const productQuery = (() => {
+    const q = new URLSearchParams();
+    if (vendorFilter !== "all") q.set("vendorId", vendorFilter);
+    if (debouncedRef.trim()) q.set("purchaseRef", debouncedRef.trim());
+    const str = q.toString();
+    return str ? `/products?${str}` : "/products";
+  })();
+  const { data: response, isLoading: isLoadingProducts, error, refetch } = useFetch<{ success: boolean, data: ApiProduct[] }>(productQuery);
   const { data: catResponse } = useFetch<{ success: boolean, data: ApiCategory[] }>("/categories");
+  const { data: vendorResponse } = useFetch<{ success: boolean, data: any[] }>("/vendors");
+  const vendors = vendorResponse?.data || [];
 
   const products = response?.data || [];
   const categories = catResponse?.data || [];
@@ -203,9 +217,30 @@ export default function StockListingPage() {
               <SelectItem value="all">All Statuses</SelectItem>
               <SelectItem value="in-stock">In Stock</SelectItem>
               <SelectItem value="low-stock">Low Stock</SelectItem>
-              <SelectItem value="out-of-stock">Out of Stock</SelectItem>
+              <SelectItem value="out-of-stock">Zero / Negative Stock</SelectItem>
             </SelectContent>
           </Select>
+
+          <Select value={vendorFilter} onValueChange={(v) => { setVendorFilter(v || "all"); setCurrentPage(1); }}>
+            <SelectTrigger id="stock-vendor" className="w-full sm:w-[180px]">
+              <SelectValue placeholder="All Suppliers" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Suppliers</SelectItem>
+              {vendors.map((v: any) => (
+                <SelectItem key={v.id} value={String(v.id)}>{v.name || v.companyName}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          <Input
+            id="stock-purchase-ref"
+            placeholder="Bill / challan no"
+            className="w-full sm:w-[160px]"
+            value={purchaseRef}
+            onChange={(e) => { setPurchaseRef(e.target.value); setCurrentPage(1); }}
+            title="Only products received on a purchase bill or challan with this number"
+          />
         </div>
       </div>
 
