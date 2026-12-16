@@ -286,7 +286,7 @@ export function ProductListTable({
           {Object.keys(activeRowSelection).length > 0 ? (
             <span>{Object.keys(activeRowSelection).length} selected</span>
           ) : (
-            <span>{data.length} products total</span>
+            <span>{isServerPaged ? rowCount : data.length} products total</span>
           )}
         </div>
         
