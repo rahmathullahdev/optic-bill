@@ -38,7 +38,7 @@ export function ProductOrderSelector({ onAdd, disabled, allowQuickAdd = true }: 
   }, []);
 
   const load = async (search: string) => {
-    const data = await ProductService.getProducts({ search });
+    const data = await ProductService.getProducts({ search, limit: 40 });
     return data.filter((p) => p.isActive);
   };
 

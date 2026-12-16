@@ -28,16 +28,31 @@ export default function CustomersPage() {
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
 
-  // Build API URL — pass isActive to the backend for server-side filtering
+  // Search, status, date, sort and paging run on the server. Only the
+  // "has custom fields" filter cannot be expressed there, so when it is set
+  // the page falls back to loading everything and filtering locally.
+  const serverMode = state.hasFields === "all";
   const isActiveParam = state.status === "active" ? "true" : state.status === "inactive" ? "false" : undefined;
+  const sinceParam = (() => {
+    if (state.date === "all") return undefined;
+    const d = new Date();
+    if (state.date === "today") d.setDate(d.getDate() - 1);
+    else if (state.date === "thisWeek") d.setDate(d.getDate() - 7);
+    else if (state.date === "thisMonth") d.setDate(d.getDate() - 30);
+    return d.toISOString();
+  })();
   const customersUrl = [
     state.q ? `search=${encodeURIComponent(state.q)}` : null,
     isActiveParam !== undefined ? `isActive=${isActiveParam}` : null,
-    "limit=5000"
+    serverMode && sinceParam ? `since=${encodeURIComponent(sinceParam)}` : null,
+    serverMode ? `sort=${encodeURIComponent(state.sort)}` : null,
+    serverMode ? `page=${state.page}` : null,
+    serverMode ? `limit=${state.size}` : "limit=5000",
   ].filter(Boolean).join("&");
-  const { data: response, isLoading, isFetching, error, refetch } = useFetch<{ success: boolean, data: ApiCustomer[] }>(`/customers?${customersUrl}`);
+  const { data: response, isLoading, isFetching, error, refetch } = useFetch<{ success: boolean, data: ApiCustomer[], meta?: { total: number } }>(`/customers?${customersUrl}`);
   
   const allCustomers = response?.data || [];
+  const serverTotal = response?.meta?.total ?? allCustomers.length;
   
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
   const [bulkAction, setBulkAction] = useState<BulkActionType>(null);
@@ -109,8 +124,9 @@ export default function CustomersPage() {
     }
   };
 
-  // Client-side filtering
+  // Client-side filtering (only when the server could not do it, see serverMode)
   const filteredCustomers = useMemo(() => {
+    if (serverMode) return allCustomers;
     let result = [...allCustomers];
 
     // Status filter — use Boolean() to handle SQLite 0/1 integers
@@ -168,18 +184,19 @@ export default function CustomersPage() {
     }
 
     return result;
-  }, [allCustomers, state.status, state.hasFields, state.date, state.sort]);
+  }, [allCustomers, serverMode, state.status, state.hasFields, state.date, state.sort]);
 
-  // Pagination slicing
-  const totalItems = filteredCustomers.length;
+  // Pagination: the server already returned one page in serverMode
+  const totalItems = serverMode ? serverTotal : filteredCustomers.length;
   const totalPages = Math.ceil(totalItems / state.size);
   // Ensure page is in bounds
   const safePage = Math.max(0, Math.min(state.page, Math.max(0, totalPages - 1)));
-  
+
   const paginatedCustomers = useMemo(() => {
+    if (serverMode) return filteredCustomers;
     const start = safePage * state.size;
     return filteredCustomers.slice(start, start + state.size);
-  }, [filteredCustomers, safePage, state.size]);
+  }, [filteredCustomers, safePage, state.size, serverMode]);
 
   const handleExport = () => {
     setIsExportModalOpen(true);
@@ -230,7 +247,7 @@ export default function CustomersPage() {
         onClose={() => setIsExportModalOpen(false)}
         customers={filteredCustomers}
         selectedIds={Object.keys(rowSelection)}
-        totalCount={allCustomers.length}
+        totalCount={serverTotal}
       />
 
       {error ? (
@@ -276,7 +293,7 @@ export default function CustomersPage() {
 
           <AppliedFilters state={state} updateState={updateState} />
 
-          {!isLoading && allCustomers.length === 0 && !state.q ? (
+          {!isLoading && allCustomers.length === 0 && !state.q && activeFiltersCount === 0 ? (
             <EmptyState
               title="No Customers Yet"
               description="You haven't added any customers. Start building your database by creating a new customer or importing an existing list."

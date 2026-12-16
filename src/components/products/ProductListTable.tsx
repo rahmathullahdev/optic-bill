@@ -54,6 +54,8 @@ interface ProductListTableProps {
   onRowSelectionChange?: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
   page?: number;
   pageSize?: number;
+  /** Total rows across all pages when `data` is a single server page. */
+  totalItems?: number;
   onPageChange?: (page: number) => void;
   onPageSizeChange?: (size: number) => void;
 }
@@ -77,6 +79,7 @@ export function ProductListTable({
   pageSize,
   onPageChange,
   onPageSizeChange,
+  totalItems,
 }: ProductListTableProps) {
   const router = useRouter();
   const [sorting, setSorting] = useState<SortingState>([]);
@@ -216,8 +219,10 @@ export function ProductListTable({
 
   const [internalPagination, setInternalPagination] = useState({ pageIndex: 0, pageSize: 10 });
   const isControlledPagination = page !== undefined && pageSize !== undefined && !!onPageChange && !!onPageSizeChange;
+  const isServerPaged = isControlledPagination && totalItems !== undefined;
   const activePageSize = isControlledPagination ? pageSize : internalPagination.pageSize;
-  const maxPageIndex = Math.max(0, Math.ceil(data.length / activePageSize) - 1);
+  const rowCount = isServerPaged ? totalItems : data.length;
+  const maxPageIndex = Math.max(0, Math.ceil(rowCount / activePageSize) - 1);
   const activePageIndex = Math.min(isControlledPagination ? page : internalPagination.pageIndex, maxPageIndex);
 
   const table = useReactTable({
@@ -226,6 +231,8 @@ export function ProductListTable({
     getRowId: (row) => String(row.id),
     getCoreRowModel: getCoreRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
+    manualPagination: isServerPaged,
+    pageCount: isServerPaged ? Math.max(1, Math.ceil(rowCount / activePageSize)) : undefined,
     onSortingChange: setSorting,
     getSortedRowModel: getSortedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
@@ -391,7 +398,7 @@ export function ProductListTable({
           <ProductPagination 
             page={table.getState().pagination.pageIndex}
             size={table.getState().pagination.pageSize}
-            totalElements={table.getFilteredRowModel().rows.length}
+            totalElements={isServerPaged ? rowCount : table.getFilteredRowModel().rows.length}
             onPageChange={table.setPageIndex}
             onSizeChange={table.setPageSize}
           />

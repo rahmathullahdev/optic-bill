@@ -3,6 +3,7 @@ import { SanityStore, nextDocumentNumber } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { categoryIdForms } from '@/lib/category-id';
 import { nextBarcode, productWithBarcode } from '@/lib/products/barcode';
+import { parsePaging, groqSlice, groqOrder, pagedMeta } from '@/lib/api/paging';
 
 export async function GET(req: Request) {
   const authGuard = await requireAuth(req);
@@ -11,28 +12,84 @@ export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
     const categoryId = searchParams.get('categoryId');
-    const search = searchParams.get('search');
+    const search = (searchParams.get('search') || '').trim();
+    const isActive = searchParams.get('isActive');
+    const stockStatus = searchParams.get('stockStatus');
+    const minPrice = searchParams.get('minPrice');
+    const maxPrice = searchParams.get('maxPrice');
 
     const filters: string[] = [];
     const params: Record<string, any> = {};
 
-    if (categoryId) {
+    if (categoryId && categoryId !== 'all') {
       // products may store "1" or "category.1" — match both
       const { short, long } = categoryIdForms(categoryId);
       filters.push(`categoryId in [$catShort, $catLong]`);
       params.catShort = short;
       params.catLong = long;
     }
-
     if (search) {
-      filters.push(`(name match $search || sku match $search || barcode match $search || brand match $search)`);
+      filters.push(`(name match $search || sku match $search || barcode match $search || brand match $search || attributes.brand match $search)`);
       params.search = `*${search}*`;
     }
+    if (isActive === 'true') filters.push('isActive != false');
+    if (isActive === 'false') filters.push('isActive == false');
 
+    // Same rule as lib/stock.ts: out <= 0, low <= minStockAlert (default 5), else in stock.
+    const stockExpr = 'coalesce(stockQuantity, stock, 0)';
+    const minExpr = 'coalesce(minStockAlert, 5)';
+    if (stockStatus === 'out-of-stock') filters.push(`${stockExpr} <= 0`);
+    if (stockStatus === 'low-stock') filters.push(`${stockExpr} > 0 && ${stockExpr} <= ${minExpr}`);
+    if (stockStatus === 'in-stock') filters.push(`${stockExpr} > ${minExpr}`);
+
+    // Prices arrive in rupees from the filter UI; stored sellingPrice is paise.
+    if (minPrice && !Number.isNaN(parseFloat(minPrice))) {
+      filters.push('coalesce(sellingPrice, 0) >= $minPrice');
+      params.minPrice = Math.round(parseFloat(minPrice) * 100);
+    }
+    if (maxPrice && !Number.isNaN(parseFloat(maxPrice))) {
+      filters.push('coalesce(sellingPrice, 0) <= $maxPrice');
+      params.maxPrice = Math.round(parseFloat(maxPrice) * 100);
+    }
+
+    // Attribute filters: custom_<key>=<value>. Keys are restricted to identifier
+    // characters because they are spliced into the query.
+    let attrIdx = 0;
+    searchParams.forEach((value, key) => {
+      if (!key.startsWith('custom_') || !value || value === 'all') return;
+      const attr = key.slice('custom_'.length);
+      if (!/^[A-Za-z0-9_]+$/.test(attr)) return;
+      const pname = `attr${attrIdx++}`;
+      if (value === 'true') filters.push(`attributes.${attr} == true`);
+      else if (value === 'false') filters.push(`(attributes.${attr} == false || !defined(attributes.${attr}))`);
+      else {
+        filters.push(`string(attributes.${attr}) match $${pname}`);
+        params[pname] = `*${value}*`;
+      }
+    });
+
+    const paging = parsePaging(searchParams, 50);
+    const order = groqOrder(
+      searchParams.get('sort'),
+      { createdAt: 'coalesce(createdAt, _createdAt)', name: 'lower(name)', price: 'coalesce(sellingPrice, 0)', stock: stockExpr },
+      '_createdAt desc'
+    );
     const filterStr = filters.join(' && ');
-    const products = await SanityStore.fetchAll('product', filterStr, params);
+    const { data, total } = await SanityStore.fetchPaged('product', filterStr, params, order, groqSlice(paging));
 
-    return NextResponse.json({ success: true, data: products });
+    // Stock summary of the whole filtered set (not just this page), for the list header cards.
+    let stockCounts: { total: number; healthy: number; lowStock: number; outOfStock: number } | undefined;
+    if (paging.enabled) {
+      const summary = await SanityStore.fetchPaged('product', filterStr, params, 'order(_createdAt desc)', '', '{ "s": coalesce(stockQuantity, stock, 0), "m": coalesce(minStockAlert, 5) }');
+      stockCounts = { total: summary.total, healthy: 0, lowStock: 0, outOfStock: 0 };
+      for (const row of summary.data as any[]) {
+        if (row.s <= 0) stockCounts.outOfStock += 1;
+        else if (row.s <= row.m) stockCounts.lowStock += 1;
+        else stockCounts.healthy += 1;
+      }
+    }
+
+    return NextResponse.json({ success: true, data, meta: { ...pagedMeta(total, paging), stockCounts } });
   } catch (error: any) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });
   }

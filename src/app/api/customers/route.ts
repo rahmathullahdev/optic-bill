@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { SanityStore, nextDocumentNumber } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { findCustomerByPhone, duplicatePhoneResponse } from '@/lib/customers/duplicates';
+import { parsePaging, groqSlice, groqOrder, pagedMeta } from '@/lib/api/paging';
 
 export async function GET(req: Request) {
   const authGuard = await requireAuth(req);
@@ -9,18 +10,40 @@ export async function GET(req: Request) {
 
   try {
     const { searchParams } = new URL(req.url);
-    const search = searchParams.get('search');
+    const search = (searchParams.get('search') || '').trim();
+    const isActive = searchParams.get('isActive');
+    const since = searchParams.get('since');
+    const category = (searchParams.get('category') || '').trim();
 
-    let filter = '';
+    const filters: string[] = [];
     const params: Record<string, any> = {};
 
     if (search) {
-      filter = `(name match $search || phone match $search || email match $search || customerCode match $search)`;
+      filters.push('(name match $search || fullName match $search || phone match $search || email match $search || customerCode match $search)');
       params.search = `*${search}*`;
     }
+    if (isActive === 'true') filters.push('isActive != false');
+    if (isActive === 'false') filters.push('isActive == false');
+    if (since) {
+      const d = new Date(since);
+      if (!Number.isNaN(d.getTime())) {
+        filters.push('coalesce(createdAt, _createdAt) >= $since');
+        params.since = d.toISOString();
+      }
+    }
+    if (category) {
+      filters.push('customerCategory == $category');
+      params.category = category;
+    }
 
-    const customers = await SanityStore.fetchAll('customer', filter, params);
-    return NextResponse.json({ success: true, data: customers });
+    const paging = parsePaging(searchParams, 50);
+    const order = groqOrder(
+      searchParams.get('sort'),
+      { createdAt: 'coalesce(createdAt, _createdAt)', updatedAt: 'coalesce(updatedAt, _updatedAt)', fullName: 'lower(coalesce(fullName, name))', phone: 'phone', loyaltyPoints: 'coalesce(loyaltyPoints, 0)' },
+      '_createdAt desc'
+    );
+    const { data, total } = await SanityStore.fetchPaged('customer', filters.join(' && '), params, order, groqSlice(paging));
+    return NextResponse.json({ success: true, data, meta: pagedMeta(total, paging) });
   } catch (error: any) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });
   }

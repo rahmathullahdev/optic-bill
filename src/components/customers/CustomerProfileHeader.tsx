@@ -30,6 +30,8 @@ export function CustomerProfileHeader({ customer, children }: CustomerProfileHea
             <Badge variant={customer.isActive ? "default" : "secondary"} className={customer.isActive ? "bg-green-100 text-green-800 hover:bg-green-100" : ""}>
               {customer.isActive ? "Active" : "Inactive"}
             </Badge>
+            {(customer as any).customerCategory && <Badge variant="outline">{(customer as any).customerCategory}</Badge>}
+            {customer.gender && <Badge variant="outline" className="font-normal">{customer.gender}</Badge>}
           </div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mt-2 text-sm text-muted-foreground">
             {customer.phone && (

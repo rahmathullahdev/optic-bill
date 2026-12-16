@@ -210,6 +210,15 @@ export function CustomerTable({
       cell: ({ row }) => <div className="text-muted-foreground">{row.original.email || "-"}</div>,
     },
     {
+      id: "customerCategory",
+      accessorFn: (row) => (row as any).customerCategory || "",
+      header: "Category",
+      cell: ({ row }) => {
+        const cat = (row.original as any).customerCategory;
+        return cat ? <span className="px-2 py-0.5 bg-muted text-foreground text-xs rounded-full">{cat}</span> : <span className="text-muted-foreground text-sm">-</span>;
+      },
+    },
+    {
       accessorKey: "isActive",
       header: "Status",
       cell: ({ row }) => <CustomerStatusBadge isActive={row.original.isActive} />,

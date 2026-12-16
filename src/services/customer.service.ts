@@ -2,8 +2,12 @@
 import { ApiCustomer } from "@/types/customer";
 
 export class CustomerService {
-  static async getCustomers(search?: string): Promise<ApiCustomer[]> {
-    const url = search ? `/customers?search=${encodeURIComponent(search)}` : "/customers";
+  static async getCustomers(search?: string, limit?: number): Promise<ApiCustomer[]> {
+    const q = new URLSearchParams();
+    if (search) q.set("search", search);
+    if (limit) q.set("limit", String(limit));
+    const qs = q.toString();
+    const url = qs ? `/customers?${qs}` : "/customers";
     const response = await fetchClient<{ success: boolean; data: any[] }>(url);
     const rows = Array.isArray(response.data) ? response.data : ((response as any).data?.data ?? []);
     return rows.map((c: any) => ({ ...c, id: String(c.id ?? c._id ?? "") }));

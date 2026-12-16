@@ -150,6 +150,12 @@ export default function SettingsPage() {
               </button>
             )}
             <button 
+              onClick={() => router.push("/settings/masters")}
+              className="px-4 py-2 rounded-md font-medium text-sm text-left transition-colors whitespace-nowrap text-orange-600/70 dark:text-orange-400/70 hover:bg-muted hover:text-orange-600 dark:hover:text-orange-400"
+            >
+              Masters (Categories, Brands, Tax)
+            </button>
+            <button 
               onClick={() => router.push("/settings/product-attributes")}
               className="px-4 py-2 rounded-md font-medium text-sm text-left transition-colors whitespace-nowrap text-orange-600/70 dark:text-orange-400/70 hover:bg-muted hover:text-orange-600 dark:hover:text-orange-400"
             >

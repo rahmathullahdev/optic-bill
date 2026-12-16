@@ -25,6 +25,26 @@ export class SanityStore {
   }
 
   /**
+   * One round trip for a page of documents plus the total count of the
+   * filtered set. `orderClause` is a full GROQ `order(...)` expression and
+   * `slice` a `[from...to]` range (empty = everything). Optional `projection`
+   * limits the returned fields (e.g. `{name, stockQuantity}`).
+   */
+  static async fetchPaged<T = any>(
+    type: string,
+    filterQuery: string,
+    params: Record<string, any>,
+    orderClause: string,
+    slice: string,
+    projection = ''
+  ): Promise<{ data: T[]; total: number }> {
+    const base = `*[_type == "${type}" ${filterQuery ? '&& ' + filterQuery : ''}]`;
+    const query = `{ "total": count(${base}), "data": ${base} | ${orderClause} ${slice} ${projection} }`;
+    const result = await sanityClient.fetch(query, params);
+    return { data: formatDoc<T[]>(result?.data || []), total: Number(result?.total) || 0 };
+  }
+
+  /**
    * Looks a document up by one of its natural keys.
    *
    * Returns `null` when there is no match. It must NOT fall back to "some other

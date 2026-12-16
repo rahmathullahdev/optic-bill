@@ -40,8 +40,29 @@ import { InventoryService } from "@/services/inventory.service";
 export default function ProductsPage() {
   const { state, updateState, clearFilters } = useProductUrlState();
   
-  // We fetch ALL products, then filter locally to guarantee advanced filters work if backend lacks support
-  const { data: response, isLoading, isFetching, error, refetch } = useFetch<{ success: boolean, data: ApiProduct[] }>("/products?limit=5000");
+  // Search, filters, sort and paging all run on the server; the page holds one page of products.
+  const productsUrl = useMemo(() => {
+    const q = new URLSearchParams();
+    if (state.search) q.set("search", state.search);
+    if (state.categoryId !== "all") q.set("categoryId", state.categoryId);
+    if (state.status !== "all") q.set("isActive", state.status === "active" ? "true" : "false");
+    if (state.stockStatus !== "all") q.set("stockStatus", state.stockStatus);
+    if (state.minPrice) q.set("minPrice", state.minPrice);
+    if (state.maxPrice) q.set("maxPrice", state.maxPrice);
+    Object.keys(state).forEach((key) => {
+      if (key.startsWith("custom_") && state[key] && state[key] !== "all") q.set(key, state[key]);
+    });
+    const sortMap: Record<string, string> = { newest: "createdAt-desc", oldest: "createdAt-asc" };
+    q.set("sort", sortMap[state.sort] || state.sort);
+    q.set("page", String(state.page));
+    q.set("limit", String(state.size));
+    return `/products?${q.toString()}`;
+  }, [state]);
+  const { data: response, isLoading, isFetching, error, refetch } = useFetch<{
+    success: boolean;
+    data: ApiProduct[];
+    meta?: { total: number; stockCounts?: { total: number; healthy: number; lowStock: number; outOfStock: number } };
+  }>(productsUrl);
   const { data: catResponse } = useFetch<{ success: boolean, data: ApiCategory[] }>("/categories");
   const [customFields, setCustomFields] = useState<CustomField[]>([]);
 
@@ -68,94 +89,11 @@ export default function ProductsPage() {
   const [isBulkCategoryOpen, setIsBulkCategoryOpen] = useState(false);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
 
-  // Client-side filtering & sorting
-  const filteredProducts = useMemo(() => {
-    let result = [...products];
+  // Server-filtered page of products
+  const filteredProducts = products;
+  const totalProducts = response?.meta?.total ?? products.length;
 
-    // Search
-    if (state.search) {
-      const q = state.search.toLowerCase();
-      result = result.filter(p => 
-        p.name.toLowerCase().includes(q) || 
-        p.sku?.toLowerCase().includes(q) || 
-        p.barcode?.toLowerCase().includes(q)
-      );
-    }
-
-    // Category
-    if (state.categoryId !== "all") {
-      result = result.filter(p => p.categoryId?.toString() === state.categoryId);
-    }
-
-    // Status
-    if (state.status !== "all") {
-      const isActive = state.status === "active";
-      result = result.filter(p => p.isActive === isActive);
-    }
-
-    // Stock Status
-    if (state.stockStatus !== "all") {
-      result = result.filter(p => {
-        const { status } = calculateStockStatus(p.stock ?? (p as any).currentStock, p.minStockAlert);
-        if (state.stockStatus === "in-stock") return status === "IN_STOCK";
-        if (state.stockStatus === "low-stock") return status === "LOW_STOCK";
-        if (state.stockStatus === "out-of-stock") return status === "OUT_OF_STOCK";
-        return true;
-      });
-    }
-
-    // Price (filter values entered in rupees; stored sellingPrice is in paise)
-    if (state.minPrice) {
-      const min = parseFloat(state.minPrice) * 100;
-      if (!Number.isNaN(min)) result = result.filter(p => (p.sellingPrice || 0) >= min);
-    }
-    if (state.maxPrice) {
-      const max = parseFloat(state.maxPrice) * 100;
-      if (!Number.isNaN(max)) result = result.filter(p => (p.sellingPrice || 0) <= max);
-    }
-
-    // Custom Fields
-    Object.keys(state).forEach(key => {
-      if (key.startsWith("custom_") && state[key] && state[key] !== "all") {
-        const attrId = key.replace("custom_", "");
-        const filterVal = state[key];
-        result = result.filter(p => {
-          const val = p.attributes?.[attrId];
-          if (filterVal === "true") return val === true;
-          if (filterVal === "false") return val === false || val === undefined || val === null;
-          return String(val).toLowerCase().includes(filterVal.toLowerCase());
-        });
-      }
-    });
-
-    // Sorting
-    result.sort((a, b) => {
-      switch (state.sort) {
-        case "newest":
-          return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
-        case "oldest":
-          return new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime();
-        case "name-asc":
-          return a.name.localeCompare(b.name);
-        case "name-desc":
-          return b.name.localeCompare(a.name);
-        case "price-asc":
-          return (a.sellingPrice || 0) - (b.sellingPrice || 0);
-        case "price-desc":
-          return (b.sellingPrice || 0) - (a.sellingPrice || 0);
-        case "stock-asc":
-          return ((a.stock ?? (a as any).currentStock) || 0) - ((b.stock ?? (b as any).currentStock) || 0);
-        case "stock-desc":
-          return ((b.stock ?? (b as any).currentStock) || 0) - ((a.stock ?? (a as any).currentStock) || 0);
-        default:
-          return 0;
-      }
-    });
-
-    return result;
-  }, [products, state]);
-
-  const stockCounts = filteredProducts.reduce((acc, product) => {
+  const stockCounts = response?.meta?.stockCounts ?? products.reduce((acc, product) => {
     const { status } = calculateStockStatus(product.stock ?? (product as any).currentStock, product.minStockAlert);
     acc.total += 1;
     if (status === "IN_STOCK") acc.healthy += 1;
@@ -400,6 +338,7 @@ export default function ProductsPage() {
             onRowSelectionChange={setRowSelection}
             page={state.page}
             pageSize={state.size}
+            totalItems={totalProducts}
             onPageChange={(page) => updateState({ page })}
             onPageSizeChange={(size) => updateState({ size, page: 0 })}
           />
@@ -480,7 +419,7 @@ export default function ProductsPage() {
         onClose={() => setIsExportModalOpen(false)}
         products={filteredProducts}
         selectedIds={Object.keys(rowSelection).filter(k => rowSelection[k])}
-        totalCount={products.length}
+        totalCount={totalProducts}
       />
     </PageContainer>
   );

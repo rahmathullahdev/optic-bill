@@ -3,6 +3,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogD
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Loader2, PlusCircle } from "lucide-react";
 import { CustomerService } from "@/services/customer.service";
 import { ApiCustomer } from "@/types/customer";
@@ -17,11 +18,8 @@ interface CustomerQuickAddModalProps {
 
 export function CustomerQuickAddModal({ open, onOpenChange, onSuccess }: CustomerQuickAddModalProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [formData, setFormData] = useState({
-    fullName: "",
-    phone: "",
-    email: "",
-  });
+  const EMPTY = { fullName: "", phone: "", email: "", gender: "", age: "" };
+  const [formData, setFormData] = useState(EMPTY);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -40,11 +38,17 @@ export function CustomerQuickAddModal({ open, onOpenChange, onSuccess }: Custome
       if (formData.email && formData.email.trim() !== "") {
         payload.email = formData.email.trim();
       }
+      if (formData.gender) payload.gender = formData.gender;
+      const age = parseInt(formData.age, 10);
+      if (Number.isFinite(age) && age >= 0) {
+        payload.ageYears = age;
+        payload.ageRecordedAt = new Date().toISOString();
+      }
       
       const newCustomer = await CustomerService.createCustomer(payload);
       
       toast.success("Customer added successfully!");
-      setFormData({ fullName: "", phone: "", email: "" });
+      setFormData(EMPTY);
       onSuccess(newCustomer);
       onOpenChange(false);
     } catch (error: any) {
@@ -54,7 +58,7 @@ export function CustomerQuickAddModal({ open, onOpenChange, onSuccess }: Custome
         const existing = error.data.data;
         const normalized: ApiCustomer = { ...existing, id: String(existing.id ?? existing._id ?? "") };
         toast.info(`${normalized.fullName} already exists with this number — selected.`);
-        setFormData({ fullName: "", phone: "", email: "" });
+        setFormData(EMPTY);
         onSuccess(normalized);
         onOpenChange(false);
         return;
@@ -116,6 +120,23 @@ export function CustomerQuickAddModal({ open, onOpenChange, onSuccess }: Custome
                 required
                 disabled={isSubmitting}
               />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Gender</Label>
+                <RadioGroup value={formData.gender} onValueChange={(v: any) => setFormData((prev) => ({ ...prev, gender: v || "" }))} className="flex gap-3 mt-2" disabled={isSubmitting}>
+                  {["Male", "Female", "Other"].map((g) => (
+                    <div key={g} className="flex items-center space-x-1.5">
+                      <RadioGroupItem value={g} id={`quick-customer-gender-${g}`} />
+                      <Label htmlFor={`quick-customer-gender-${g}`} className="text-xs">{g}</Label>
+                    </div>
+                  ))}
+                </RadioGroup>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="quick-customer-age">Age</Label>
+                <Input id="quick-customer-age" type="number" min={0} max={120} placeholder="Years" value={formData.age} onChange={(e) => setFormData((prev) => ({ ...prev, age: e.target.value }))} disabled={isSubmitting} />
+              </div>
             </div>
             <div className="space-y-2">
               <Label htmlFor="email">Email <span className="text-muted-foreground text-xs font-normal">(Optional)</span></Label>

@@ -304,7 +304,7 @@ function NewPurchaseForm() {
                     icon={<Package className="h-4 w-4 shrink-0" />}
                     searchPlaceholder="Type to search products"
                     emptyText="No product found. Use “Add new item” below."
-                    load={(search) => ProductService.getProducts({ search })}
+                    load={(search) => ProductService.getProducts({ search, limit: 40 })}
                     extraItems={createdProducts}
                     getKey={(p) => p.id}
                     onSelect={addProduct}

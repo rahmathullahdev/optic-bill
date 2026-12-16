@@ -24,6 +24,9 @@ export interface ApiProduct {
 export interface GetProductsParams {
   categoryId?: string | number;
   search?: string;
+  /** Page size; omit to fetch everything matching. */
+  limit?: number;
+  page?: number;
 }
 
 export const ProductService = {
@@ -31,6 +34,8 @@ export const ProductService = {
     const query = new URLSearchParams();
     if (params?.categoryId) query.append("categoryId", String(params.categoryId));
     if (params?.search) query.append("search", params.search);
+    if (params?.limit) query.append("limit", String(params.limit));
+    if (params?.page) query.append("page", String(params.page));
     const queryString = query.toString();
     const endpoint = queryString ? `/products?${queryString}` : "/products";
     const response = await fetchClient<{ success: boolean, data: any[] }>(endpoint);

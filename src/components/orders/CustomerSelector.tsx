@@ -47,7 +47,7 @@ export function CustomerSelector({ value, customer, onChange, error, disabled }:
         emptyText="No customers found."
         disabled={disabled}
         error={error}
-        load={(search) => CustomerService.getCustomers(search)}
+        load={(search) => CustomerService.getCustomers(search, 30)}
         extraItems={created}
         getKey={(c) => String(c.id)}
         group={group}

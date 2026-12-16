@@ -19,6 +19,31 @@ import { buildDynamicSchema } from "@/lib/dynamic-schema";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { OpticsLoader } from "@/components/ui/optics-loader";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ApiMasterItem, MasterService } from "@/services/master.service";
+
+const GENDERS = ["Male", "Female", "Other"] as const;
+
+/** Age today from the date of birth, or from the age recorded at a visit plus the years since. */
+function currentAge(c?: ApiCustomer): string {
+  if (!c) return "";
+  if (c.dateOfBirth) {
+    const dob = new Date(c.dateOfBirth);
+    if (!Number.isNaN(dob.getTime())) {
+      const now = new Date();
+      let age = now.getFullYear() - dob.getFullYear();
+      const m = now.getMonth() - dob.getMonth();
+      if (m < 0 || (m === 0 && now.getDate() < dob.getDate())) age -= 1;
+      return String(Math.max(0, age));
+    }
+  }
+  const rec = c as any;
+  if (typeof rec.ageYears !== "number") return "";
+  const since = rec.ageRecordedAt ? new Date(rec.ageRecordedAt) : null;
+  const elapsed = since && !Number.isNaN(since.getTime()) ? Math.floor((Date.now() - since.getTime()) / (365.25 * 24 * 3600 * 1000)) : 0;
+  return String(rec.ageYears + elapsed);
+}
 
 const baseCustomerSchema = z.object({
   fullName: z.string().min(2, "Name is required"),
@@ -26,6 +51,9 @@ const baseCustomerSchema = z.object({
   email: z.string().email("Invalid email").optional().or(z.literal("")),
   address: z.string().optional(),
   notes: z.string().optional(),
+  gender: z.string().optional(),
+  age: z.string().optional(),
+  customerCategory: z.string().optional(),
   dateOfBirth: z.string().optional(),
   anniversaryDate: z.string().optional(),
   isDnd: z.boolean().default(false),
@@ -49,6 +77,11 @@ function CustomerFormInner({ initialData, customFields }: CustomerFormInnerProps
   const dynamicSchema = buildDynamicSchema(baseCustomerSchema, customFields);
   type DynamicCustomerValues = z.infer<typeof dynamicSchema>;
 
+  const [categories, setCategories] = useState<ApiMasterItem[]>([]);
+  useEffect(() => {
+    MasterService.list("customerCategory").then(setCategories).catch(() => setCategories([]));
+  }, []);
+
   const form = useForm<DynamicCustomerValues>({
     resolver: zodResolver(dynamicSchema),
     defaultValues: {
@@ -57,6 +90,9 @@ function CustomerFormInner({ initialData, customFields }: CustomerFormInnerProps
       email: initialData?.email || "",
       address: initialData?.address || "",
       notes: initialData?.notes || "",
+      gender: initialData?.gender || "",
+      age: currentAge(initialData),
+      customerCategory: (initialData as any)?.customerCategory || "",
       dateOfBirth: initialData?.dateOfBirth ? new Date(initialData.dateOfBirth).toISOString().split('T')[0] : "",
       anniversaryDate: initialData?.anniversaryDate ? new Date(initialData.anniversaryDate).toISOString().split('T')[0] : "",
       isDnd: initialData?.isDnd ?? false,
@@ -90,8 +126,23 @@ function CustomerFormInner({ initialData, customFields }: CustomerFormInnerProps
         payload.notes = values.notes.trim();
       }
 
+      payload.gender = values.gender || null;
+      payload.customerCategory = values.customerCategory || null;
+
       if (values.dateOfBirth) {
         payload.dateOfBirth = new Date(values.dateOfBirth).toISOString();
+        payload.ageYears = null;
+        payload.ageRecordedAt = null;
+      } else {
+        payload.dateOfBirth = null;
+        const age = parseInt(String(values.age || ""), 10);
+        if (Number.isFinite(age) && age >= 0 && String(age) !== currentAge(initialData)) {
+          payload.ageYears = age;
+          payload.ageRecordedAt = new Date().toISOString();
+        } else if (!values.age) {
+          payload.ageYears = null;
+          payload.ageRecordedAt = null;
+        }
       }
 
       if (values.anniversaryDate) {
@@ -152,6 +203,60 @@ function CustomerFormInner({ initialData, customFields }: CustomerFormInnerProps
         <div className="space-y-2">
           <Label>Address</Label>
           <Input {...form.register("address")} placeholder="123 Main St..." />
+        </div>
+        <div className="space-y-2">
+          <Label>Gender</Label>
+          <Controller
+            control={form.control}
+            name="gender"
+            render={({ field }) => (
+              <RadioGroup value={field.value || ""} onValueChange={(v: any) => field.onChange(v || "")} className="flex gap-4 mt-2">
+                {GENDERS.map((g) => (
+                  <div key={g} className="flex items-center space-x-2">
+                    <RadioGroupItem value={g} id={`customer-gender-${g}`} />
+                    <Label htmlFor={`customer-gender-${g}`}>{g}</Label>
+                  </div>
+                ))}
+              </RadioGroup>
+            )}
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-4">
+          <div className="space-y-2">
+            <Label htmlFor="customer-age">Age</Label>
+            <Input
+              id="customer-age"
+              type="number"
+              min={0}
+              max={120}
+              placeholder="Years"
+              disabled={!!form.watch("dateOfBirth")}
+              {...form.register("age")}
+            />
+            <p className="text-[11px] text-muted-foreground">Filled from date of birth when that is known.</p>
+          </div>
+          <div className="space-y-2">
+            <Label>Customer Category</Label>
+            <Controller
+              control={form.control}
+              name="customerCategory"
+              render={({ field }) => (
+                <Select value={field.value || ""} onValueChange={(v) => field.onChange(v || "")}>
+                  <SelectTrigger id="customer-category" className="w-full">
+                    <SelectValue placeholder="Select category" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {field.value && !categories.some((c) => c.name === field.value) && <SelectItem value={field.value}>{field.value}</SelectItem>}
+                    {categories.map((c) => (
+                      <SelectItem key={c.id} value={c.name}>
+                        {c.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            />
+          </div>
         </div>
       </div>
 
