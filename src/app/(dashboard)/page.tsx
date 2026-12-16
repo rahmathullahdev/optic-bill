@@ -18,6 +18,9 @@ import {
 } from "lucide-react";
 
 import { PageContainer } from "@/components/layout/PageContainer";
+import { StoreCounters } from "@/components/dashboard/StoreCounters";
+import { useAuth } from "@/lib/auth-context";
+import { Input } from "@/components/ui/input";
 import { SectionCard } from "@/components/dashboard/SectionCard";
 import { OrderTable } from "@/components/orders/OrderTable";
 import { RevenueChart, RevenueDataPoint } from "@/components/orders/analytics/RevenueChart";
@@ -38,7 +41,7 @@ import { fetchClient } from "@/lib/api-client";
 import { ApiInvoice } from "@/types/order";
 import { formatCurrency } from "@/lib/utils";
 
-type TimeRangeKey = "all" | "month" | "30d" | "today";
+type TimeRangeKey = "all" | "month" | "30d" | "today" | "pick";
 
 interface LabJobSummaryItem {
   id: string | number;
@@ -53,7 +56,7 @@ interface PrescriptionSummaryItem {
   createdAt?: string;
 }
 
-function getDateRangeBounds(rangeKey: TimeRangeKey): { start?: string; end?: string } {
+function getDateRangeBounds(rangeKey: TimeRangeKey, pickedMonth: string): { start?: string; end?: string } {
   const now = new Date();
   switch (rangeKey) {
     case "today":
@@ -62,6 +65,11 @@ function getDateRangeBounds(rangeKey: TimeRangeKey): { start?: string; end?: str
       return { start: startOfDay(subDays(now, 29)).toISOString(), end: endOfDay(now).toISOString() };
     case "month":
       return { start: startOfMonth(now).toISOString(), end: endOfMonth(now).toISOString() };
+    case "pick": {
+      const [y, m] = pickedMonth.split("-").map(Number);
+      const first = new Date(y, m - 1, 1);
+      return { start: first.toISOString(), end: endOfMonth(first).toISOString() };
+    }
     case "all":
     default:
       // The reports API defaults to the last 30 days when no bounds are given.
@@ -71,6 +79,9 @@ function getDateRangeBounds(rangeKey: TimeRangeKey): { start?: string; end?: str
 
 export default function DashboardPage() {
   const [timeRange, setTimeRange] = useState<TimeRangeKey>("all");
+  const [pickedMonth, setPickedMonth] = useState(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; });
+  const { user } = useAuth();
+  const bounds = useMemo(() => getDateRangeBounds(timeRange, pickedMonth), [timeRange, pickedMonth]);
   const [salesData, setSalesData] = useState<SalesReportData | null>(null);
   const [trendData, setTrendData] = useState<RevenueTrendData[]>([]);
   const [customerData, setCustomerData] = useState<CustomerReportData | null>(null);
@@ -85,7 +96,7 @@ export default function DashboardPage() {
     const fetchDashboardData = async () => {
       try {
         setIsLoading(true);
-        const { start, end } = getDateRangeBounds(timeRange);
+        const { start, end } = bounds;
 
         const [
           fetchedSales,
@@ -127,7 +138,7 @@ export default function DashboardPage() {
     return () => {
       active = false;
     };
-  }, [timeRange]);
+  }, [bounds]);
 
   const revenueChartData = useMemo<RevenueDataPoint[]>(
     () =>
@@ -171,7 +182,9 @@ export default function DashboardPage() {
         ? "This Month"
         : timeRange === "30d"
           ? "Last 30 Days"
-          : "All Time";
+          : timeRange === "pick"
+            ? new Date(`${pickedMonth}-01T12:00:00`).toLocaleDateString("en-IN", { month: "long", year: "numeric" })
+            : "All Time";
 
   const actionBar = (
     <div className="flex flex-wrap items-center gap-2">
@@ -187,8 +200,10 @@ export default function DashboardPage() {
           <SelectItem value="month">This Month</SelectItem>
           <SelectItem value="30d">Last 30 Days</SelectItem>
           <SelectItem value="today">Today</SelectItem>
+          <SelectItem value="pick">Choose Month</SelectItem>
         </SelectContent>
       </Select>
+      {timeRange === "pick" && <Input type="month" aria-label="Month" className="w-[160px] bg-card" value={pickedMonth} onChange={(e) => e.target.value && setPickedMonth(e.target.value)} />}
 
       <Button asChild size="default" className="gap-1.5">
         <Link href="/orders/create">
@@ -324,6 +339,8 @@ export default function DashboardPage() {
           </div>
         </Link>
       </div>
+
+      {user?.role !== "CASHIER" && <StoreCounters start={bounds.start} end={bounds.end} periodLabel={periodLabel} />}
 
       {/* Row 2: Revenue & Payment Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
