@@ -47,7 +47,7 @@ import { isOrder } from "@/lib/invoices/stage";
 import { needsLabJob } from "@/lib/products/product-type";
 import { SettingsService, ApiSettings } from "@/services/settings.service";
 import { dayKey } from "@/lib/dates";
-import type { FreePackage } from "@/lib/settings/shop";
+import type { FreePackage } from "@/lib/products/free-packages";
 
 /** The line at a new quantity. A single power follows it; a mix of powers has to be chosen again. */
 function withQuantity(line: InvoiceLineItem, quantity: number): InvoiceLineItem {
@@ -374,6 +374,7 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
   };
 
   /** Adds every item of a free package at no charge. An item already on the bill as paid is left alone. */
+  const freePackages = useFetch<{ data: FreePackage[] }>("/free-packages?active=1").data?.data || [];
   const handleAddFreePackage = async (pack: FreePackage) => {
     const loaded = await Promise.all(pack.items.map(i => ProductService.getProductById(i.productId).then(product => ({ product, quantity: i.quantity }), () => null)));
     const items = loaded.filter((i): i is { product: ApiProduct; quantity: number } => !!i?.product && isSellable(i.product, stockHere(i.product)).ok);
@@ -872,11 +873,11 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
             </CardHeader>
             <CardContent className="space-y-4">
               <ProductOrderSelector onAdd={handleAddProduct} disabled={isSubmitting} />
-              {!!settings?.freePackages?.length && (
+              {freePackages.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                   <span className="text-muted-foreground">Give free:</span>
-                  {settings.freePackages.map((p) => (
-                    <Button key={p.name} type="button" size="sm" variant="outline" disabled={isSubmitting} title={p.items.map((i) => `${i.quantity} x ${i.name}`).join(", ")} onClick={() => handleAddFreePackage(p)} data-testid="free-package-add">{p.name}</Button>
+                  {freePackages.map((p) => (
+                    <Button key={p.id} type="button" size="sm" variant="outline" disabled={isSubmitting} title={p.items.map((i) => `${i.quantity} x ${i.name}`).join(", ")} onClick={() => handleAddFreePackage(p)} data-testid="free-package-add">{p.name}</Button>
                   ))}
                 </div>
               )}
@@ -1219,7 +1220,7 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
                   ) : (
                     <>
                       <Save className="mr-2 h-5 w-5" />
-                      {bookFirst || (!orderStage && lineItems.length > 0 && balanceDue > 0) ? "Book Order & Advance Receipt" : "Complete Checkout"}
+                      {bookFirst ? "Book Order" : (!orderStage && lineItems.length > 0 && balanceDue > 0) ? "Book Order & Advance Receipt" : "Complete Checkout"}
                       <span className="absolute right-4 text-xs font-mono opacity-60 border border-primary-foreground/30 px-1.5 py-0.5 rounded">[F10]</span>
                     </>
                   )}

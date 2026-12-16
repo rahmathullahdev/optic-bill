@@ -85,7 +85,6 @@ export default function SettingsPage() {
         invoiceTerms: settings.invoiceTerms?.trim() || null,
         prescriptionNote: settings.prescriptionNote?.trim() || null,
         ...(settings.barcodeLabel ? { barcodeLabel: settings.barcodeLabel } : {}),
-        freePackages: settings.freePackages ?? [],
       });
       toast.success("Settings updated successfully.");
     } catch (error: any) {

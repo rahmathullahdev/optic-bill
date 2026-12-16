@@ -32,13 +32,6 @@ const barcodeLabelSchema = z.object({
 export type BarcodeLabelSettings = z.infer<typeof barcodeLabelSchema>;
 export const DEFAULT_BARCODE_LABEL: BarcodeLabelSettings = { paper: 'A4', widthMm: 60, heightMm: 32, showShop: false, showName: true, price: 'MRP' };
 
-const freePackageSchema = z.object({
-  name: z.string().trim().min(1, 'Give each free package a name').max(60),
-  items: z.array(z.object({ productId: z.string().min(1), name: z.string(), quantity: z.number().int().min(1).max(99) })).min(1, 'Add at least one item to each free package').max(20),
-});
-/** Items given free together, such as a case and a cloth. */
-export type FreePackage = z.infer<typeof freePackageSchema>;
-
 /** Checks the settings on this page; anything else in the body is passed through. */
 export const shopSettingsSchema = z.object({
   numberPrefixes: z.record(z.string(), z.string().trim().toUpperCase().regex(/^([A-Z0-9][A-Z0-9/-]{0,9})?$/, 'A prefix is up to 10 letters, numbers, - or /')),
@@ -49,7 +42,6 @@ export const shopSettingsSchema = z.object({
   invoiceTerms: z.string().max(1000).nullable(),
   prescriptionNote: z.string().max(500).nullable(),
   barcodeLabel: barcodeLabelSchema,
-  freePackages: z.array(freePackageSchema).max(20),
   methodLedgers: z.object(Object.fromEntries(PAYMENT_METHODS.map((m) => [m, z.string().min(1)])) as Record<PaymentMethodCode, z.ZodString>).partial(),
 }).partial().passthrough();
 
@@ -66,7 +58,6 @@ export interface ShopSettings {
   /** Printed at the foot of prescriptions. */
   prescriptionNote?: string | null;
   barcodeLabel?: BarcodeLabelSettings | null;
-  freePackages?: FreePackage[] | null;
   /** Ledger each payment method is posted to; unset ones use Cash or Bank. */
   methodLedgers?: Partial<Record<PaymentMethodCode, string>> | null;
 }

@@ -1,27 +1,20 @@
 "use client";
 
-import { useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
-import { ProductOrderSelector } from "@/components/orders/ProductOrderSelector";
 import { SettingsSection } from "@/components/settings/SettingsSection";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { BarcodeLabelSettings, CUSTOMER_REQUIRED_FIELDS, DEFAULT_BARCODE_LABEL, FreePackage, NUMBER_SERIES } from "@/lib/settings/shop";
+import { BarcodeLabelSettings, CUSTOMER_REQUIRED_FIELDS, DEFAULT_BARCODE_LABEL, NUMBER_SERIES } from "@/lib/settings/shop";
 import type { ApiSettings } from "@/services/settings.service";
 
 const PAPER = { A4: "A4 sheet", ROLL: "Label roll, one per label" } as const;
 const PRICE = { MRP: "MRP", SELLING: "Selling price", NONE: "No price" } as const;
 
-/** Sales defaults, number prefixes, free packages, customer form rules and print options. */
+/** Sales defaults, number prefixes, customer form rules and print options. */
 export function SalesPrintSettings({ settings, onChange, onSave }: { settings: ApiSettings; onChange: (patch: Partial<ApiSettings>) => void; onSave: () => void }) {
-  const [openPackage, setOpenPackage] = useState<number | null>(null);
   const label = { ...DEFAULT_BARCODE_LABEL, ...(settings.barcodeLabel || {}) };
   const setLabel = (patch: Partial<BarcodeLabelSettings>) => onChange({ barcodeLabel: { ...label, ...patch } });
-  const packages = settings.freePackages || [];
-  const setPackage = (index: number, patch: Partial<FreePackage>) => onChange({ freePackages: packages.map((p, i) => (i === index ? { ...p, ...patch } : p)) });
   const required = settings.customerRequiredFields || [];
 
   return (
@@ -51,30 +44,6 @@ export function SalesPrintSettings({ settings, onChange, onSave }: { settings: A
               <Input id={`prefix-${s.key}`} maxLength={10} className="uppercase" placeholder={s.prefix} value={settings.numberPrefixes?.[s.key] || ""} onChange={(e) => onChange({ numberPrefixes: { ...(settings.numberPrefixes || {}), [s.key]: e.target.value.toUpperCase() } })} />
             </div>
           ))}
-        </div>
-      </SettingsSection>
-
-      <SettingsSection title="Free packages" description="Items given free together, such as a case and a cloth. Staff add a package to a bill with one click; stock still goes down." onSave={onSave}>
-        <div className="space-y-4">
-          {packages.map((p, i) => (
-            <div key={i} className="space-y-3 rounded-lg border p-4" data-testid="free-package">
-              <div className="flex gap-2">
-                <Input aria-label="Package name" placeholder="Package name" value={p.name} onChange={(e) => setPackage(i, { name: e.target.value })} />
-                <Button type="button" variant="ghost" size="icon" aria-label="Remove package" onClick={() => onChange({ freePackages: packages.filter((_, x) => x !== i) })}><Trash2 className="h-4 w-4" /></Button>
-              </div>
-              {p.items.map((item) => (
-                <div key={item.productId} className="flex items-center gap-2 text-sm">
-                  <span className="min-w-0 flex-1 truncate">{item.name}</span>
-                  <Input type="number" min={1} max={99} aria-label={`Quantity of ${item.name}`} className="w-20" value={item.quantity} onChange={(e) => setPackage(i, { items: p.items.map((x) => (x.productId === item.productId ? { ...x, quantity: Math.min(99, Math.max(1, Math.round(Number(e.target.value)) || 1)) } : x)) })} />
-                  <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${item.name}`} onClick={() => setPackage(i, { items: p.items.filter((x) => x.productId !== item.productId) })}><Trash2 className="h-4 w-4" /></Button>
-                </div>
-              ))}
-              {openPackage === i
-                ? <ProductOrderSelector onAdd={(product) => { if (!p.items.some((x) => x.productId === product.id)) setPackage(i, { items: [...p.items, { productId: product.id, name: product.name, quantity: 1 }] }); }} />
-                : <Button type="button" variant="outline" size="sm" onClick={() => setOpenPackage(i)}><Plus className="mr-1 h-4 w-4" />Add item</Button>}
-            </div>
-          ))}
-          <Button type="button" variant="outline" onClick={() => { onChange({ freePackages: [...packages, { name: "", items: [] }] }); setOpenPackage(packages.length); }}><Plus className="mr-2 h-4 w-4" />New free package</Button>
         </div>
       </SettingsSection>
 

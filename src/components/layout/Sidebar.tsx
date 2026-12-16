@@ -87,6 +87,7 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ["ADMIN", "OPTOMETRIST", "CASHIER"],
     children: [
       { name: "All Products", href: "/products", icon: Package, roles: ["ADMIN", "OPTOMETRIST", "CASHIER"] },
+      { name: "Free Packages", href: "/products/packages", icon: Gift, roles: ["ADMIN", "OPTOMETRIST"] },
       { name: "Categories", href: "/categories", icon: ListOrdered, roles: ["ADMIN", "OPTOMETRIST"] },
     ],
   },
