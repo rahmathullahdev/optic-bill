@@ -12,6 +12,7 @@ import { useFetch } from "@/hooks/useApi";
 import { fetchClient } from "@/lib/api-client";
 import { ProductPriceFixList } from "@/components/purchases/ProductPriceFixList";
 import { PendingChallanList, isPendingChallan } from "@/components/purchases/PendingChallanList";
+import { PendingPurchaseList } from "@/components/purchases/PendingPurchaseList";
 import { toast } from "sonner";
 
 export default function PurchasesExceptionsPage() {
@@ -26,6 +27,7 @@ export default function PurchasesExceptionsPage() {
   const missingSellingProducts = activeProducts.filter((p: any) => !(Number(p.sellingPrice) > 0));
   const purchases = purchasesRes?.data || [];
   const pendingChallans = purchases.filter(isPendingChallan);
+  const pendingPurchases = purchases.filter((p: any) => String(p.status || "").toUpperCase() === "DRAFT");
   const vendorNameMap = Object.fromEntries((vendorsRes?.data || []).map((v: any) => [String(v.id), v.name || v.companyName || String(v.id)]));
 
   const [isAdjustmentOpen, setIsAdjustmentOpen] = useState(false);
@@ -73,8 +75,18 @@ export default function PurchasesExceptionsPage() {
   };
 
   return (
-    <PageContainer title="Exceptions & Adjustments" description="Pending challans, items missing a price, and post-bill financial adjustments.">
+    <PageContainer title="Exceptions & Adjustments" description="Pending purchases, pending challans, items missing a price, and post-bill financial adjustments.">
       <div className="grid gap-6 md:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Pending Purchases</CardTitle>
+            <CardDescription>Bills started but not yet received into stock. Resume to finish, or discard.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <PendingPurchaseList purchases={pendingPurchases} vendorNameMap={vendorNameMap} onUpdated={refetchPurchases} />
+          </CardContent>
+        </Card>
+
         <Card>
           <CardHeader>
             <CardTitle>Pending Challans</CardTitle>
