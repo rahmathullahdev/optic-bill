@@ -27,3 +27,10 @@ export async function productWithBarcode(code: string, excludeId?: string) {
   const hit = await SanityStore.findWhere('product', 'barcode == $code' + (excludeId ? ' && _id != $id' : ''), { code: c, id: excludeId || '' });
   return hit;
 }
+
+/** Lifecycle of a product's barcode sticker: not printed, printed, or confirmed on the shelf. */
+export function barcodeStatus(p: { barcodePrinted?: boolean | null; barcodeConfirmedAt?: string | null }): 'PENDING_PRINT' | 'PRINTED' | 'CONFIRMED' {
+  if (p?.barcodeConfirmedAt) return 'CONFIRMED';
+  if (p?.barcodePrinted) return 'PRINTED';
+  return 'PENDING_PRINT';
+}
