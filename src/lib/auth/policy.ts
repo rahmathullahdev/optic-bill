@@ -35,6 +35,8 @@ const RULES: Rule[] = [
   { match: /^\/inventory\/stock\//, methods: ['GET'], roles: ALL },
 
   // Owner only
+  { match: /^\/accounts\/tax-ledgers/, roles: BACK_OFFICE },
+  { match: /^\/accounts/, roles: ADMIN },
   { match: /^\/(users|audit-logs|database-maintenance|backups|system|system-health|license|settings)/, roles: ADMIN },
   { match: /^\/(offers|locations|categories|product-attributes|masters)/, methods: WRITES, roles: BACK_OFFICE },
   { match: /^\/offers\/validate/, roles: ALL },

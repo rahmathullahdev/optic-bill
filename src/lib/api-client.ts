@@ -61,7 +61,7 @@ function sessionHeaders(endpoint: string): Record<string, string> {
     const branch = JSON.parse(localStorage.getItem("activeBranch") || "null");
     if (branch?.id) headers["X-Branch-Id"] = String(branch.id);
     const reportBranch = sessionStorage.getItem("reportBranch");
-    if (reportBranch && /^\/?(reports|exports)\//.test(endpoint)) headers["X-Report-Branch"] = reportBranch;
+    if (reportBranch && /^\/?(reports|exports|accounts)\//.test(endpoint)) headers["X-Report-Branch"] = reportBranch;
   } catch {
     // A damaged entry means the main branch.
   }

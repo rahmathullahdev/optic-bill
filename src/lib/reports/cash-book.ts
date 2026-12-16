@@ -1,16 +1,21 @@
 import { everyBranch, type BranchOnly } from '@/lib/branches';
 import { SanityStore } from '@/lib/sanity/db';
 import type { DateRange } from '@/lib/reports';
+import { isMoneyLedger } from '@/lib/accounts/groups';
+import { loadLedgers, loadOwnVouchers, mergedLedger } from '@/lib/accounts/vouchers';
+import { methodLedgerIds } from '@/lib/accounts/methods';
 
 export interface CashEntry {
   at: string;
-  kind: 'SALE' | 'REFUND' | 'SUPPLIER' | 'EXPENSE';
+  kind: 'SALE' | 'REFUND' | 'SUPPLIER' | 'EXPENSE' | 'VOUCHER';
   method: string;
   /** Paise; positive is money in, negative is money out. */
   amount: number;
   reference: string;
   party: string;
   href: string | null;
+  /** Customer or supplier on the other side. */
+  partyId?: string | null;
   branchId?: string;
 }
 
@@ -27,11 +32,12 @@ const methodOf = (p: any) => String(p.paymentMethod || p.method || 'CASH').toUpp
  * those doubles are counted once.
  */
 export async function loadCashBook(range: DateRange, only: BranchOnly = everyBranch): Promise<CashEntry[]> {
-  const [invoices, payments, supplierPayments, expenses] = await Promise.all([
+  const [invoices, payments, supplierPayments, expenses, vouchers, ledgers, methods] = await Promise.all([
     SanityStore.fetchAll<any>('invoice', 'status != "DRAFT"'),
     SanityStore.fetchAll<any>('payment'),
     SanityStore.fetchAll<any>('vendorPayment'),
     SanityStore.fetchAll<any>('expense', 'defined(paidAt) && !defined(cancelledAt)'),
+    loadOwnVouchers(), loadLedgers(), methodLedgerIds(),
   ]);
   const bare = (id: unknown) => String(id ?? '').replace(/^invoice\./, '');
   const invoiceOf = new Map(invoices.map((i) => [bare(i.id), i]));
@@ -40,7 +46,7 @@ export async function loadCashBook(range: DateRange, only: BranchOnly = everyBra
   const key = (invoiceId: unknown, p: any) => `${bare(invoiceId)}|${new Date(when(p)).getTime()}|${Number(p.amount) || 0}`;
 
   for (const inv of invoices) {
-    const about = { reference: inv.invoiceNumber || inv.id, party: inv.customerName || 'Walk-in Customer', href: `/orders/${inv.id}` };
+    const about = { reference: inv.invoiceNumber || inv.id, party: inv.customerName || 'Walk-in Customer', href: `/orders/${inv.id}`, partyId: inv.customerId || null };
     for (const p of inv.payments || []) {
       const amount = Number(p.amount) || 0;
       if (!amount) continue;
@@ -56,15 +62,27 @@ export async function loadCashBook(range: DateRange, only: BranchOnly = everyBra
     const invoiceId = p.invoiceId || p.sourceId;
     if (!amount || seen.has(key(invoiceId, p))) continue;
     const inv = invoiceOf.get(bare(invoiceId));
-    const about = { reference: p.invoiceNumber || inv?.invoiceNumber || p.referenceNumber || '', party: inv?.customerName || 'Walk-in Customer', href: inv ? `/orders/${inv.id}` : null };
+    const about = { reference: p.invoiceNumber || inv?.invoiceNumber || p.referenceNumber || '', party: inv?.customerName || 'Walk-in Customer', href: inv ? `/orders/${inv.id}` : null, partyId: inv?.customerId || p.customerId || null };
     const out = amount < 0 || p.direction === 'OUTFLOW';
     entries.push({ at: when(p), kind: out ? 'REFUND' : 'SALE', method: methodOf(p), amount: out ? -Math.abs(amount) : amount, branchId: p.branchId || inv?.branchId, ...about });
   }
   for (const p of supplierPayments) {
-    entries.push({ at: when(p), kind: 'SUPPLIER', method: methodOf(p), amount: -(Number(p.amount) || 0), reference: p.paymentNumber || '', party: p.vendorName || 'Supplier', href: p.vendorId ? `/vendors/${p.vendorId}` : null, branchId: p.branchId });
+    entries.push({ at: when(p), kind: 'SUPPLIER', method: methodOf(p), amount: -(Number(p.amount) || 0), reference: p.paymentNumber || '', party: p.vendorName || 'Supplier', href: p.vendorId ? `/vendors/${p.vendorId}` : null, partyId: p.vendorId || null, branchId: p.branchId });
   }
   for (const e of expenses) {
     entries.push({ at: e.paidAt, kind: 'EXPENSE', method: methodOf(e), amount: -(Number(e.totalAmount) || 0), reference: e.voucherNumber, party: e.purpose, href: `/expenses?search=${encodeURIComponent(e.voucherNumber)}`, branchId: e.branchId });
+  }
+  // Money moved by a voucher; opening balances are not a movement.
+  for (const v of vouchers) {
+    if (v.type === 'OPENING') continue;
+    for (const line of v.lines) {
+      const ledgerId = mergedLedger(ledgers, line.ledgerId);
+      const ledger = ledgers.get(ledgerId);
+      if (!ledger || !isMoneyLedger(ledger)) continue;
+      const method = ledger.type === 'CASH' ? 'CASH' : Object.keys(methods).find((m) => mergedLedger(ledgers, methods[m]) === ledgerId && m !== 'CASH') || 'BANK_TRANSFER';
+      const party = v.lines.filter((l) => l !== line).map((l) => ledgers.get(l.ledgerId)?.name).filter(Boolean).join(', ');
+      entries.push({ at: v.date, kind: 'VOUCHER', method, amount: line.debit - line.credit, reference: v.number, party, href: `/accounts/vouchers?search=${encodeURIComponent(v.number)}`, branchId: v.branchId });
+    }
   }
   return entries
     .filter(only)

@@ -20,12 +20,12 @@ import type { ApiSettings } from "@/services/settings.service";
 interface Statement {
   billed: { count: number; amount: number };
   returns: { count: number; amount: number };
-  received: number; refunded: number; supplierPayments: number; expenses: number; net: number;
+  received: number; refunded: number; supplierPayments: number; expenses: number; vouchers: number; net: number;
   byMethod: { method: string; in: number; out: number; net: number }[];
   entries: CashEntry[];
 }
 
-const KIND: Record<CashEntry["kind"], string> = { SALE: "Customer payment", REFUND: "Refund", SUPPLIER: "Supplier payment", EXPENSE: "Expense" };
+const KIND: Record<CashEntry["kind"], string> = { SALE: "Customer payment", REFUND: "Refund", SUPPLIER: "Supplier payment", EXPENSE: "Expense", VOUCHER: "Voucher" };
 const PRESETS = { today: "Today", yesterday: "Yesterday", week: "This week", month: "This month", "last-month": "Last month", custom: "Custom dates" } as const;
 type Preset = keyof typeof PRESETS;
 
@@ -100,7 +100,7 @@ function DailyStatement() {
               ["Billed", data.billed.amount, `${data.billed.count} bills`],
               ["Goods returned", data.returns.amount, `${data.returns.count} returns`],
               ["Received from customers", data.received, data.refunded ? `${formatCurrency(data.refunded)} refunded` : "No refunds"],
-              ["Net money in", data.net, `${formatCurrency(data.expenses)} expenses, ${formatCurrency(data.supplierPayments)} to suppliers`],
+              ["Net money in", data.net, `${formatCurrency(data.expenses)} expenses, ${formatCurrency(data.supplierPayments)} to suppliers${data.vouchers ? `, ${formatCurrency(data.vouchers)} by voucher` : ""}`],
             ] as const).map(([label, value, note]) => (
               <div key={label} className="rounded-lg border bg-card p-4"><div className="text-sm text-muted-foreground">{label}</div><div className="text-xl font-semibold">{formatCurrency(value)}</div><div className="text-xs text-muted-foreground">{note}</div></div>
             ))}

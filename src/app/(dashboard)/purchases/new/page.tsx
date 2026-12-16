@@ -11,6 +11,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Save, Trash2, Loader2, Lock, Package, PackagePlus } from "lucide-react";
 import { fetchClient } from "@/lib/api-client";
+import { useFetch } from "@/hooks/useApi";
 import { dayKey } from "@/lib/dates";
 import { formatCurrency } from "@/lib/utils";
 import { toast } from "sonner";
@@ -68,6 +69,8 @@ function NewPurchaseForm() {
   const [rows, setRows] = useState<PurchaseRow[]>([]);
   const [additionalDiscount, setAdditionalDiscount] = useState("");
   const [otherCost, setOtherCost] = useState("");
+  const [taxLedgerId, setTaxLedgerId] = useState("");
+  const taxLedgers = useFetch<{ data: { id: string; name: string }[] }>("/accounts/tax-ledgers").data?.data || [];
   const [isSaving, setIsSaving] = useState(false);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [createdProducts, setCreatedProducts] = useState<ApiProduct[]>([]);
@@ -107,6 +110,7 @@ function NewPurchaseForm() {
         setNotes(d.notes || "");
         setAdditionalDiscount(d.additionalDiscount ? String(toRupees(d.additionalDiscount)) : "");
         setOtherCost(d.otherCost ? String(toRupees(d.otherCost)) : "");
+        setTaxLedgerId(d.taxLedgerId || "");
         const items: any[] = Array.isArray(d.items) ? d.items : [];
         const loaded: PurchaseRow[] = [];
         for (const it of items) {
@@ -216,6 +220,7 @@ function NewPurchaseForm() {
       items: itemInputs,
       additionalDiscount: toPaise(additionalDiscount),
       otherCost: toPaise(otherCost),
+      taxLedgerId: taxLedgerId || null,
       editReason: isEdit ? editReason.trim() || undefined : undefined,
     };
 
@@ -315,6 +320,15 @@ function NewPurchaseForm() {
                 <Select value={receiving ? String(receiving.id) : ""} onValueChange={(v) => v && setBranchId(v)} disabled={isEdit && loadedStatus !== "DRAFT"}>
                   <SelectTrigger id="purchase-branch" className="w-full"><SelectValue>{receiving?.name}</SelectValue></SelectTrigger>
                   <SelectContent>{branches.map((b) => <SelectItem key={b.id} value={String(b.id)}>{b.name}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+            )}
+            {taxLedgers.length > 0 && (
+              <div className="space-y-2">
+                <Label>Tax ledger</Label>
+                <Select value={taxLedgerId || "default"} onValueChange={(v) => setTaxLedgerId(!v || v === "default" ? "" : v)}>
+                  <SelectTrigger id="purchase-tax-ledger" className="w-full"><SelectValue>{taxLedgers.find((l) => l.id === taxLedgerId)?.name || "Input GST"}</SelectValue></SelectTrigger>
+                  <SelectContent><SelectItem value="default">Input GST</SelectItem>{taxLedgers.map((l) => <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>)}</SelectContent>
                 </Select>
               </div>
             )}

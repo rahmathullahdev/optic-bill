@@ -3,6 +3,8 @@ import { everyBranch, type BranchContext, type BranchOnly } from '@/lib/branches
 import { SanityStore } from '@/lib/sanity/db';
 import { monthKey } from '@/lib/dates';
 import { vendorBalances } from '@/lib/vendors/ledger';
+import { natureOf } from '@/lib/accounts/groups';
+import { loadLedgers, loadOwnVouchers, mergedLedger } from '@/lib/accounts/vouchers';
 import { DateRange, invoiceDate, invoicesInRange, isRevenueBearing, loadInvoices, invoiceTotal } from '@/lib/reports';
 
 export function monthLabel(key: string): string {
@@ -107,8 +109,9 @@ export async function duesSummary(only: BranchOnly = everyBranch) {
   const advances: any[] = [];
   for (const inv of invoices) {
     const total = invoiceTotal(inv);
-    const paid = num(inv.paidAmount);
-    const balance = inv.balanceAmount !== undefined ? num(inv.balanceAmount) : total - paid;
+    // Older bills keep the money received as `amountPaid`.
+    const paid = num(inv.paidAmount ?? inv.amountPaid);
+    const balance = inv.balanceAmount != null ? num(inv.balanceAmount) : total - paid;
     const d = invoiceDate(inv);
     const base = {
       id: inv.id,
@@ -224,16 +227,56 @@ export async function lossDamageSummary(range: DateRange, only: BranchOnly = eve
   };
 }
 
+const bareId = (id: unknown) => String(id ?? '').replace(/^[a-zA-Z]+\./, '');
+
 /**
- * Trading result of a period, without GST: what was sold, less what those goods
- * cost, what was written off and what was spent running the shop. Expenses
- * count on their own date whether or not they are paid yet.
+ * What sold goods cost and how much of a bill is tax.
  *
  * Goods are costed at the price recorded on the bill line when it was sold;
  * bills from before that was recorded use the product's current cost.
  */
+export function billCosting(products: any[], legacyItems: any[]) {
+  const productCost = new Map(products.map((p) => [bareId(p.id), num(p.costPrice)]));
+  const legacyByInvoice = new Map<string, any[]>();
+  for (const it of legacyItems) legacyByInvoice.set(bareId(it.invoiceId), [...(legacyByInvoice.get(bareId(it.invoiceId)) || []), it]);
+  const linesOf = (inv: any): any[] => (inv.items?.length ? inv.items : legacyByInvoice.get(bareId(inv.id)) || []);
+  const unitCost = (line: any, productId: unknown) => num(line?.costPrice ?? line?.snapshotCostPrice ?? productCost.get(bareId(productId)));
+  const taxShare = (inv: any) => { const total = invoiceTotal(inv); return total > 0 ? num(inv.taxTotal ?? inv.taxAmount) / total : 0; };
+  return {
+    linesOf, unitCost, taxShare,
+    goodsCost: (inv: any) => linesOf(inv).reduce((s, line) => s + unitCost(line, line.productId) * num(line.quantity), 0),
+    returnCost: (ret: any, inv: any) => (ret.items || []).reduce((s: number, it: any) => {
+      const line = inv && linesOf(inv).find((l) => bareId(l.productId) === bareId(it.productId));
+      return s + unitCost(line, it.productId) * num(it.quantity);
+    }, 0),
+  };
+}
+
+/** Freight and other costs on a supplier bill, less any extra discount on the whole bill. */
+export const purchaseCharges = (p: any): number => num(p.netAmount ?? p.totalAmount) - num(p.taxTotal) - purchaseTaxable(p);
+
+/** Income and expenses entered by voucher, per ledger: they belong in the profit of the period. */
+async function voucherResult(range: DateRange, only: BranchOnly) {
+  const [vouchers, ledgers] = await Promise.all([loadOwnVouchers(), loadLedgers()]);
+  const totals = new Map<string, number>();
+  for (const v of vouchers.filter(only)) {
+    const d = new Date(v.date);
+    if (d < range.start || d > range.end) continue;
+    for (const l of v.lines) { const id = mergedLedger(ledgers, l.ledgerId); totals.set(id, (totals.get(id) || 0) + l.debit - l.credit); }
+  }
+  const pick = (nature: 'INCOME' | 'EXPENSE', sign: 1 | -1) => [...totals]
+    .filter(([id, net]) => net && ledgers.has(id) && natureOf(ledgers.get(id)!) === nature)
+    .map(([id, net]) => ({ name: ledgers.get(id)!.name, amount: net * sign }));
+  return { income: pick('INCOME', -1), expenses: pick('EXPENSE', 1) };
+}
+
+/**
+ * Trading result of a period, without GST: what was sold, less what those goods
+ * cost, what was written off and what was spent running the shop. Expenses
+ * count on their own date whether or not they are paid yet.
+ */
 export async function profitLossSummary(range: DateRange, only: BranchOnly = everyBranch) {
-  const [invoices, legacyItems, returns, products, expenses, writeOffs, purchases] = await Promise.all([
+  const [invoices, legacyItems, returns, products, expenses, writeOffs, purchases, vouchers] = await Promise.all([
     loadInvoices(),
     SanityStore.fetchAll<any>('invoiceItem'),
     SanityStore.fetchAll<any>('salesReturn'),
@@ -241,38 +284,27 @@ export async function profitLossSummary(range: DateRange, only: BranchOnly = eve
     SanityStore.fetchAll<any>('expense', '!defined(cancelledAt)'),
     lossDamageSummary(range, only),
     loadPurchases(only),
+    voucherResult(range, only),
   ]);
-  const bare = (id: unknown) => String(id ?? '').replace(/^[a-zA-Z]+\./, '');
   const inRange = (raw: unknown) => { const d = new Date(String(raw)); return d >= range.start && d <= range.end; };
-  const productCost = new Map(products.map((p) => [bare(p.id), num(p.costPrice)]));
-  const legacyByInvoice = new Map<string, any[]>();
-  for (const it of legacyItems) legacyByInvoice.set(bare(it.invoiceId), [...(legacyByInvoice.get(bare(it.invoiceId)) || []), it]);
-  const linesOf = (inv: any): any[] => (inv.items?.length ? inv.items : legacyByInvoice.get(bare(inv.id)) || []);
-  const unitCost = (line: any, productId: unknown) => num(line?.costPrice ?? line?.snapshotCostPrice ?? productCost.get(bare(productId)));
-  const taxShare = (inv: any) => { const total = invoiceTotal(inv); return total > 0 ? num(inv.taxTotal ?? inv.taxAmount) / total : 0; };
+  const { linesOf, unitCost, taxShare, goodsCost: costOf, returnCost } = billCosting(products, legacyItems);
   let missingCost = 0;
 
   const sold = invoicesInRange(invoices.filter(only), range);
   let sales = 0, goodsCost = 0;
   for (const inv of sold) {
     sales += invoiceTotal(inv) * (1 - taxShare(inv));
-    for (const line of linesOf(inv)) {
-      const cost = unitCost(line, line.productId);
-      if (!cost) missingCost += 1;
-      goodsCost += cost * num(line.quantity);
-    }
+    goodsCost += costOf(inv);
+    missingCost += linesOf(inv).filter((line) => !unitCost(line, line.productId)).length;
   }
-  const invoiceById = new Map(invoices.map((i) => [bare(i.id), i]));
+  const invoiceById = new Map(invoices.map((i) => [bareId(i.id), i]));
   let returned = 0;
   for (const r of returns.filter(only).filter((x) => inRange(x.returnDate || x.createdAt))) {
-    const inv = invoiceById.get(bare(r.invoiceId));
+    const inv = invoiceById.get(bareId(r.invoiceId));
     // A voided bill is already out of sales altogether.
     if (inv && !isRevenueBearing(inv)) continue;
     returned += num(r.returnValue ?? r.refundAmount ?? r.totalAmount) * (1 - (inv ? taxShare(inv) : 0));
-    for (const it of r.items || []) {
-      const line = inv && linesOf(inv).find((l) => bare(l.productId) === bare(it.productId));
-      goodsCost -= unitCost(line, it.productId) * num(it.quantity);
-    }
+    goodsCost -= returnCost(r, inv);
   }
   const spent = expenses.filter(only).filter((e) => inRange(e.expenseDate));
   const byPurpose = new Map<string, number>();
@@ -280,15 +312,19 @@ export async function profitLossSummary(range: DateRange, only: BranchOnly = eve
   const expenseTotal = spent.reduce((s, e) => s + num(e.amount), 0);
 
   const netSales = Math.round(sales - returned);
-  const grossProfit = netSales - Math.round(goodsCost);
+  const bought = purchasesInRange(purchases, range);
+  const charges = bought.reduce((s, p) => s + purchaseCharges(p), 0);
+  const grossProfit = netSales - Math.round(goodsCost) - charges;
+  const total = (rows: { amount: number }[]) => rows.reduce((s, r) => s + r.amount, 0);
   return {
     invoices: sold.length,
     sales: Math.round(sales), returns: Math.round(returned), netSales,
-    goodsCost: Math.round(goodsCost), grossProfit,
+    goodsCost: Math.round(goodsCost), purchaseCharges: charges, grossProfit,
     writeOffs: writeOffs.totals.value,
     expenses: expenseTotal, expensesByPurpose: [...byPurpose].map(([purpose, amount]) => ({ purpose, amount })).sort((a, b) => b.amount - a.amount),
-    netProfit: grossProfit - writeOffs.totals.value - expenseTotal,
-    purchases: purchasesInRange(purchases, range).reduce((s, p) => s + purchaseTaxable(p), 0),
+    otherIncome: vouchers.income, otherExpenses: vouchers.expenses,
+    netProfit: grossProfit - writeOffs.totals.value - expenseTotal + total(vouchers.income) - total(vouchers.expenses),
+    purchases: bought.reduce((s, p) => s + purchaseTaxable(p), 0),
     missingCost,
   };
 }

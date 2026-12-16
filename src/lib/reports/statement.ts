@@ -18,6 +18,7 @@ export async function statementSummary(range: DateRange, method = 'ALL', only: B
     billed: { count: invoices.length, amount: invoices.reduce((s, i) => s + invoiceTotal(i), 0) },
     returns: { count: rangeReturns.length, amount: rangeReturns.reduce((s, r) => s + (Number(r.returnValue ?? r.refundAmount ?? r.totalAmount) || 0), 0) },
     received: sum('SALE'), refunded: sum('REFUND'), supplierPayments: sum('SUPPLIER'), expenses: sum('EXPENSE'),
+    vouchers: entries.filter((e) => e.kind === 'VOUCHER').reduce((s, e) => s + e.amount, 0),
     net: entries.reduce((s, e) => s + e.amount, 0),
     byMethod: cashByMethod(cash),
     entries,

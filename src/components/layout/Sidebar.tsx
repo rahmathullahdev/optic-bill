@@ -24,7 +24,7 @@ import {
   PlusCircle,
   ListOrdered,
   Layers,
-  Glasses, Undo2, Clock, Wallet, BellOff, Tag,
+  Glasses, Undo2, Clock, Wallet, BellOff, Tag, BookOpen, Scale,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useState } from "react";
@@ -97,6 +97,18 @@ export const NAV_ITEMS: NavItem[] = [
   { name: "Vendors",       href: "/vendors",       icon: Building2,    roles: ["ADMIN", "OPTOMETRIST"] },
   { name: "Payments",      href: "/payments",      icon: CreditCard,   roles: ["ADMIN", "OPTOMETRIST", "CASHIER"] },
   { name: "Expenses",      href: "/expenses",      icon: Wallet,       roles: ["ADMIN", "OPTOMETRIST"] },
+  {
+    name: "Accounts",
+    href: "/accounts",
+    icon: BookOpen,
+    roles: ["ADMIN"],
+    children: [
+      { name: "Ledgers",           href: "/accounts/ledgers",       icon: BookOpen,       roles: ["ADMIN"] },
+      { name: "Vouchers",          href: "/accounts/vouchers",      icon: ClipboardList,  roles: ["ADMIN"] },
+      { name: "Account Statement", href: "/accounts/statement",     icon: FileText,       roles: ["ADMIN"] },
+      { name: "P&L, Balance Sheet", href: "/accounts/balance-sheet", icon: Scale,         roles: ["ADMIN"] },
+    ],
+  },
   { name: "Reports",       href: "/reports",       icon: BarChart3,    roles: ["ADMIN", "OPTOMETRIST"] },
   { name: "Users",         href: "/users",         icon: UserCog,      roles: ["ADMIN"] },
   { name: "Settings",      href: "/settings",      icon: Settings,     roles: ["ADMIN"] },

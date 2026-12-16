@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PAYMENT_METHODS, type PaymentMethodCode } from '@/lib/payment-methods';
 
 /** Documents whose number prefix the shop can change. The running number itself always continues. */
 export const NUMBER_SERIES = [
@@ -9,6 +10,7 @@ export const NUMBER_SERIES = [
   { key: 'purchase', series: 'purchase', label: 'Purchase', prefix: 'PO' },
   { key: 'purchaseReturn', series: 'purchase-return', label: 'Purchase return', prefix: 'PR' },
   { key: 'expense', series: 'expense', label: 'Expense voucher', prefix: 'VN' },
+  { key: 'voucher', series: 'voucher', label: 'Account voucher', prefix: 'AV' },
 ] as const;
 
 /** Customer fields the shop can make compulsory on the customer form; name and mobile always are. */
@@ -46,6 +48,7 @@ export const shopSettingsSchema = z.object({
   prescriptionNote: z.string().max(500).nullable(),
   barcodeLabel: barcodeLabelSchema,
   freePackages: z.array(freePackageSchema).max(20),
+  methodLedgers: z.object(Object.fromEntries(PAYMENT_METHODS.map((m) => [m, z.string().min(1)])) as Record<PaymentMethodCode, z.ZodString>).partial(),
 }).partial().passthrough();
 
 export interface ShopSettings {
@@ -60,4 +63,6 @@ export interface ShopSettings {
   prescriptionNote?: string | null;
   barcodeLabel?: BarcodeLabelSettings | null;
   freePackages?: FreePackage[] | null;
+  /** Ledger each payment method is posted to; unset ones use Cash or Bank. */
+  methodLedgers?: Partial<Record<PaymentMethodCode, string>> | null;
 }
