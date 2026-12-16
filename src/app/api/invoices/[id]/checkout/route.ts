@@ -5,7 +5,7 @@ import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { deriveInvoiceStatus, normalizeTaxMode } from '@/lib/billing';
 import { findOrCreateCustomer } from '@/lib/customers/duplicates';
 import { computePricing, type PricingLine } from '@/lib/pricing';
-import { needsLabJob, tracksInventory } from '@/lib/products/product-type';
+import { needsLabJob, tracksInventory, allowsNegativeStock } from '@/lib/products/product-type';
 import { powerSnapshot, type RxPowerSnapshot } from '@/lib/prescriptions/power';
 import { offerKind } from '@/types/offer';
 import type { Patch } from '@sanity/client';
@@ -155,7 +155,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
       // Made-to-order / service items (trackInventory=false) are billed without stock.
       const stock = Number(product.stockQuantity ?? product.stock ?? 0) || 0;
-      if (tracksInventory(product) && item.quantity > stock) {
+      if (tracksInventory(product) && !allowsNegativeStock(product) && item.quantity > stock) {
         return bad(`Only ${stock} unit(s) of ${product.name} left in stock`, 409);
       }
 

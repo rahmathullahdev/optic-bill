@@ -89,6 +89,7 @@ export function QuickAddProductDialog({
   const [values, setValues] = useState<QuickValues>(() => emptyValues(defaultCategoryId || "", context));
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const createdFrom = context === "purchase" ? "PURCHASE" : "QUICK_ADD";
 
   useEffect(() => {
     if (!open) return;
@@ -185,6 +186,7 @@ export function QuickAddProductDialog({
         mrp: values.mrp.trim() ? toPaise(values.mrp) : sellingPrice,
         initialStock: values.trackInventory ? Math.max(0, parseInt(values.initialStock, 10) || 0) : 0,
         trackInventory: values.trackInventory,
+        createdFrom: createdFrom,
         attributes: attrs,
         brand: attrs.brand,
         isActive: true,

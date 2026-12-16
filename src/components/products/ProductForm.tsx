@@ -43,6 +43,7 @@ const productSchema = z.object({
   minStockAlert: z.number().min(0),
   initialStock: z.number().min(0).default(0),
   isActive: z.boolean(),
+  allowNegativeInventory: z.boolean().default(false),
   productType: z.string().optional().default("OTHER"),
   customFields: z.record(z.any()).optional(),
 });
@@ -79,6 +80,7 @@ function ProductFormInner({ initialData, categories }: ProductFormInnerProps) {
       minStockAlert: initialData?.minStockAlert ?? 5,
       initialStock: 0,
       isActive: initialData?.isActive ?? true,
+      allowNegativeInventory: initialData?.allowNegativeInventory === true,
       productType: (initialData as any)?.productType || "OTHER",
       // Dynamic fields loaded directly from the JSONB blob
       customFields: initialData?.attributes || {},

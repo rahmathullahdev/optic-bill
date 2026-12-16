@@ -143,6 +143,10 @@ export default function ProductsPage() {
           return ProductService.updateProduct(id, { isActive: true });
         } else if (bulkAction === "deactivate") {
           return ProductService.updateProduct(id, { isActive: false });
+        } else if (bulkAction === "allow-negative") {
+          return ProductService.updateProduct(id, { allowNegativeInventory: true });
+        } else if (bulkAction === "disallow-negative") {
+          return ProductService.updateProduct(id, { allowNegativeInventory: false });
         }
         return Promise.resolve();
       });

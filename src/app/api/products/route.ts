@@ -130,6 +130,9 @@ export async function POST(req: Request) {
       gstPercent: Number(body.gstPercent) || 0,
       minStockAlert: Number(body.minStockAlert ?? 5),
       isActive: body.isActive ?? true,
+      allowNegativeInventory: body.allowNegativeInventory === true,
+      createdFrom: String(body.createdFrom || 'PRODUCT_FORM').toUpperCase(),
+      createdBy: authGuard.id,
     });
 
     return NextResponse.json({ success: true, data: newProduct });

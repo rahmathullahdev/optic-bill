@@ -320,7 +320,7 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
         return;
       }
       const stock = Number((match as any).stockQuantity ?? (match as any).stock ?? 0);
-      if ((match as any).trackInventory !== false && stock <= 0) {
+      if ((match as any).trackInventory !== false && (match as any).allowNegativeInventory !== true && stock <= 0) {
         toast.error(`"${match.name}" is out of stock.`, { duration: 2500 });
         return;
       }

@@ -386,6 +386,24 @@ export function ProductFormFields({ categories, isEditMode = false, children }: 
 
           <div className="flex items-center justify-between p-3 rounded-lg border border-border bg-muted/20">
             <div className="space-y-0.5">
+              <Label className="text-sm font-medium">Allow Negative Inventory</Label>
+              <p className="text-xs text-muted-foreground">Let this item be billed even when stock is zero; the count goes negative until the purchase is entered.</p>
+            </div>
+            <Controller
+              control={control}
+              name="allowNegativeInventory"
+              render={({ field }) => (
+                <Switch
+                  id="allowNegativeInventory"
+                  checked={!!field.value}
+                  onCheckedChange={field.onChange}
+                />
+              )}
+            />
+          </div>
+
+          <div className="flex items-center justify-between p-3 rounded-lg border border-border bg-muted/20">
+            <div className="space-y-0.5">
               <Label className="text-sm font-medium">Active in POS Register</Label>
               <p className="text-xs text-muted-foreground">Enabled products appear for billing, barcode search, and inventory scans.</p>
             </div>

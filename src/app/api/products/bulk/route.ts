@@ -14,4 +14,4 @@ async function bulkCreate(req: Request, type: string, prefix: string, mapRow: (r
   return NextResponse.json({ success:true, data:{ created, failed: errors.length, errors }});
 }
 
-export async function POST(req: Request) { return bulkCreate(req,'product','SKU', async (r)=>({ ...r, sku: r.sku || await nextDocumentNumber('product-sku','SKU',1000), barcode: String(r.barcode || '').trim() || await nextBarcode(), stockQuantity: Number(r.stockQuantity ?? r.stock ?? r.initialStock ?? 0), isActive: r.isActive ?? true })); }
+export async function POST(req: Request) { return bulkCreate(req,'product','SKU', async (r)=>({ ...r, sku: r.sku || await nextDocumentNumber('product-sku','SKU',1000), barcode: String(r.barcode || '').trim() || await nextBarcode(), stockQuantity: Number(r.stockQuantity ?? r.stock ?? r.initialStock ?? 0), isActive: r.isActive ?? true, createdFrom: String(r.createdFrom || 'IMPORT').toUpperCase() })); }

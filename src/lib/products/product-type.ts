@@ -61,6 +61,27 @@ export function needsLabJob(
   );
 }
 
+/**
+ * Products flagged "Allow negative inventory" can be billed past zero stock
+ * (the stock count goes negative and is corrected when the purchase is entered).
+ */
+export function allowsNegativeStock(product: { allowNegativeInventory?: boolean | null } | null | undefined): boolean {
+  return product?.allowNegativeInventory === true;
+}
+
+/** Where a product record was first created; shown as "Created From" on the product list. */
+export const CREATED_FROM_LABELS: Record<string, string> = {
+  PRODUCT_FORM: "Product form",
+  QUICK_ADD: "Billing (quick add)",
+  PURCHASE: "Purchase entry",
+  IMPORT: "Import",
+  API: "API",
+};
+export function createdFromLabel(value: string | null | undefined): string {
+  if (!value) return "Product form";
+  return CREATED_FROM_LABELS[String(value).toUpperCase()] || String(value);
+}
+
 /** Whether checkout should check and deduct stock for this product. */
 export function tracksInventory(product: { trackInventory?: boolean | null; isLabOrderItem?: boolean | null } | null | undefined): boolean {
   if (!product) return true;

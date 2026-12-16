@@ -8,7 +8,7 @@ import { SearchPicker } from "@/components/shared/SearchPicker";
 import { QuickAddProductDialog } from "@/components/products/QuickAddProductDialog";
 import { ProductService, ApiProduct } from "@/services/product.service";
 import { ShortcutService, Shortcut } from "@/services/shortcut.service";
-import { tracksInventory } from "@/lib/products/product-type";
+import { tracksInventory, allowsNegativeStock } from "@/lib/products/product-type";
 
 interface ProductOrderSelectorProps {
   onAdd: (product: ApiProduct) => void;
@@ -24,7 +24,7 @@ function productStock(product: ApiProduct): number {
 /** Can this product be put on an invoice right now? */
 export function isSellable(product: ApiProduct): { ok: boolean; reason?: string } {
   if (!product.isActive) return { ok: false, reason: `"${product.name}" is inactive and cannot be added.` };
-  if (tracksInventory(product as any) && productStock(product) <= 0) return { ok: false, reason: `"${product.name}" is out of stock.` };
+  if (tracksInventory(product as any) && !allowsNegativeStock(product as any) && productStock(product) <= 0) return { ok: false, reason: `"${product.name}" is out of stock.` };
   return { ok: true };
 }
 

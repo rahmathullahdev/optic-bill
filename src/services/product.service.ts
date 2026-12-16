@@ -15,6 +15,12 @@ export interface ApiProduct {
   stock?: number;
   stockQuantity?: number;
   isActive: boolean;
+  /** false = service / made-to-order item billed without stock. */
+  trackInventory?: boolean;
+  /** true = may be billed past zero stock. */
+  allowNegativeInventory?: boolean;
+  /** PRODUCT_FORM | QUICK_ADD | PURCHASE | IMPORT | API */
+  createdFrom?: string;
   productType?: string;
   attributes: Record<string, any>;
   createdAt: string;

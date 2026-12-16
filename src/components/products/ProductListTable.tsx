@@ -36,6 +36,7 @@ import { ProductGridCard } from "./ProductGridCard";
 import { ProductPagination } from "./ProductPagination";
 import { useRouter } from "next/navigation";
 import { getColumnLabel, handleRowClick } from "@/lib/table-utils";
+import { createdFromLabel } from "@/lib/products/product-type";
 
 interface ProductListTableProps {
   data: ApiProduct[];
@@ -182,6 +183,26 @@ export function ProductListTable({
         );
         return status === value;
       }
+    },
+    {
+      id: "inventory",
+      header: "Inventory",
+      cell: ({ row }) => {
+        const p = row.original;
+        if (p.trackInventory === false) return <span className="text-xs text-muted-foreground">Not tracked</span>;
+        return p.allowNegativeInventory ? (
+          <span className="text-xs rounded px-1.5 py-0.5 bg-amber-100 text-amber-800" title="Can be billed past zero stock">Negative OK</span>
+        ) : (
+          <span className="text-xs text-muted-foreground">Tracked</span>
+        );
+      },
+      enableSorting: false,
+    },
+    {
+      accessorKey: "createdFrom",
+      header: "Created From",
+      cell: ({ row }) => <span className="text-xs text-muted-foreground">{createdFromLabel(row.original.createdFrom)}</span>,
+      enableSorting: false,
     },
     {
       accessorKey: "isActive",

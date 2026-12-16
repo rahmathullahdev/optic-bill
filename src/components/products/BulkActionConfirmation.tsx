@@ -38,6 +38,8 @@ export function BulkActionConfirmation({
       case "activate": return "Activate Products";
       case "deactivate": return "Deactivate Products";
       case "delete": return "Delete Products";
+      case "allow-negative": return "Allow Negative Inventory";
+      case "disallow-negative": return "Stop at Zero Stock";
       default: return "Confirm Action";
     }
   };
@@ -50,6 +52,10 @@ export function BulkActionConfirmation({
         return `Are you sure you want to deactivate ${selectedCount} selected product(s)? They will be hidden from the active catalog.`;
       case "delete": 
         return `You are about to permanently delete ${selectedCount} product(s). This action cannot be undone.`;
+      case "allow-negative":
+        return `${selectedCount} product(s) can then be billed even when stock is zero; their stock count goes negative until a purchase is entered.`;
+      case "disallow-negative":
+        return `${selectedCount} product(s) will again be refused at billing once their stock reaches zero.`;
       default: 
         return `Are you sure you want to perform this action on ${selectedCount} product(s)?`;
     }
@@ -60,6 +66,8 @@ export function BulkActionConfirmation({
       case "activate": return "Activate";
       case "deactivate": return "Deactivate";
       case "delete": return "Delete permanently";
+      case "allow-negative": return "Allow negative";
+      case "disallow-negative": return "Stop at zero";
       default: return "Confirm";
     }
   };

@@ -16,10 +16,12 @@ import {
   Trash2, 
   Download, 
   Package,
-  FolderTree
+  FolderTree,
+  TrendingDown,
+  Ban
 } from "lucide-react";
 
-export type ProductBulkActionType = "activate" | "deactivate" | "delete" | "export" | "stock" | "category";
+export type ProductBulkActionType = "activate" | "deactivate" | "delete" | "export" | "stock" | "category" | "allow-negative" | "disallow-negative";
 
 interface ProductBulkToolbarProps {
   selectedCount: number;
@@ -76,6 +78,15 @@ export function ProductBulkToolbar({
               <DropdownMenuItem onClick={() => onAction("category")}>
                 <FolderTree className="mr-2 h-4 w-4 text-purple-600" />
                 Assign Category
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => onAction("allow-negative")}>
+                <TrendingDown className="mr-2 h-4 w-4 text-amber-600" />
+                Allow Negative Inventory
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => onAction("disallow-negative")}>
+                <Ban className="mr-2 h-4 w-4 text-muted-foreground" />
+                Stop at Zero Stock
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={() => onAction("export")}>
