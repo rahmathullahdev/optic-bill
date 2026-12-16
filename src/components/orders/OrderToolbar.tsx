@@ -71,7 +71,7 @@ export function OrderToolbar({ filters, onChange, onClearFilters, staff = [], hi
       <div className="relative w-full sm:w-72 lg:w-96">
         <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
         <Input
-          placeholder="Search invoice no, customer or mobile…"
+          placeholder="Search invoice no, customer, patient or mobile…"
           className="pl-8 w-full"
           value={filters.search}
           onChange={(e) => onChange({ search: e.target.value })}

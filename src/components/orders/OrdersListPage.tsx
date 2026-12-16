@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { ProductHeader } from "@/components/products/ProductHeader";
@@ -10,6 +11,11 @@ import { OrderToolbar, DEFAULT_ORDER_FILTERS, type OrderFilters } from "@/compon
 import { BulkOrderToolbar } from "@/components/orders/BulkOrderToolbar";
 import { DeliverOrderDialog } from "@/components/orders/DeliverOrderDialog";
 import { PaymentDetailsDialog } from "@/components/orders/PaymentDetailsDialog";
+import { OrderCostDialog } from "@/components/orders/OrderCostDialog";
+import { OrderLabJobsCard } from "@/components/orders/details/OrderLabJobsCard";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { SettingsService, type ApiSettings } from "@/services/settings.service";
+import { useAuth } from "@/lib/auth-context";
 import { StockPagination } from "@/components/inventory/StockPagination";
 import { OrderService } from "@/services/order.service";
 import { UserService } from "@/services/user.service";
@@ -29,7 +35,18 @@ const VIEWS: Record<OrdersView, { title: string; heading: string; description: s
  * the view only fixes which bills are included, like the reference ERP's
  * Sales History / Pending Orders screens.
  */
-export function OrdersListPage({ view = "all" }: { view?: OrdersView }) {
+export function OrdersListPage(props: { view?: OrdersView }) {
+  return (
+    <Suspense fallback={<OrderSkeleton />}>
+      <OrdersList {...props} />
+    </Suspense>
+  );
+}
+
+function OrdersList({ view = "all" }: { view?: OrdersView }) {
+  const searchParams = useSearchParams();
+  const { user } = useAuth();
+  const canSeeCost = user?.role === "ADMIN" || user?.role === "OPTOMETRIST";
   const isPending = view === "pending";
   const isSettled = view === "invoices";
   const copy = VIEWS[view];
@@ -41,7 +58,8 @@ export function OrdersListPage({ view = "all" }: { view?: OrdersView }) {
   const [error, setError] = useState(false);
   const [refresh, setRefresh] = useState(0);
 
-  const [filters, setFilters] = useState<OrderFilters>(DEFAULT_ORDER_FILTERS);
+  const [filters, setFilters] = useState<OrderFilters>(() => ({ ...DEFAULT_ORDER_FILTERS, search: searchParams.get("search") || "" }));
+  const [settings, setSettings] = useState<ApiSettings | null>(null);
   const [staff, setStaff] = useState<{ id: string; fullName: string }[]>([]);
 
   // Selection
@@ -50,6 +68,8 @@ export function OrdersListPage({ view = "all" }: { view?: OrdersView }) {
   // Dialogs
   const [deliverFor, setDeliverFor] = useState<ApiInvoice | null>(null);
   const [paymentsFor, setPaymentsFor] = useState<ApiInvoice | null>(null);
+  const [rxFor, setRxFor] = useState<ApiInvoice | null>(null);
+  const [costFor, setCostFor] = useState<ApiInvoice | null>(null);
 
   // Pagination
   const [currentPage, setCurrentPage] = useState(1);
@@ -64,6 +84,7 @@ export function OrdersListPage({ view = "all" }: { view?: OrdersView }) {
     UserService.getAll({ limit: 200 })
       .then((res) => { if (alive) setStaff((res.records || []).map((u) => ({ id: String(u.id), fullName: u.fullName || u.email }))); })
       .catch(() => {});
+    SettingsService.getSettings().then((s) => { if (alive) setSettings(s); }).catch(() => {});
     return () => { alive = false; };
   }, []);
 
@@ -203,6 +224,9 @@ export function OrdersListPage({ view = "all" }: { view?: OrdersView }) {
                 onDelete={handleDeleteSingle}
                 onDeliver={setDeliverFor}
                 onShowPayments={setPaymentsFor}
+                onUpdatePrescription={setRxFor}
+                onUpdateCost={canSeeCost ? setCostFor : undefined}
+                shop={{ name: settings?.businessName, phone: settings?.phone }}
                 onDeliveryStatusChange={async (id, status) => {
                   try {
                     await OrderService.updateDeliveryStatus(id, status);
@@ -235,6 +259,16 @@ export function OrdersListPage({ view = "all" }: { view?: OrdersView }) {
 
       <DeliverOrderDialog open={!!deliverFor} onOpenChange={(open) => { if (!open) setDeliverFor(null); }} invoice={deliverFor} onDone={triggerRefresh} />
       <PaymentDetailsDialog open={!!paymentsFor} onOpenChange={(open) => { if (!open) setPaymentsFor(null); }} invoice={paymentsFor} />
+      <OrderCostDialog invoice={costFor} onClose={() => setCostFor(null)} />
+      <Dialog open={!!rxFor} onOpenChange={(open) => { if (!open) setRxFor(null); }}>
+        <DialogContent className="sm:max-w-3xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Update prescription: {rxFor?.invoiceNumber}</DialogTitle>
+            <DialogDescription>Use the stethoscope button on a lens to change the prescription it is made to. Every change is kept in the order&apos;s edit history.</DialogDescription>
+          </DialogHeader>
+          {rxFor && <OrderLabJobsCard invoice={rxFor} shopName={settings?.businessName} shopPhone={settings?.phone} onChanged={triggerRefresh} />}
+        </DialogContent>
+      </Dialog>
     </PageContainer>
   );
 }

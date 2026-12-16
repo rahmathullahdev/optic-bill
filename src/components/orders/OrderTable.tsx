@@ -5,7 +5,7 @@ import { PaymentStatusBadge } from "./PaymentStatusBadge";
 import { DeliveryStatusBadge } from "./DeliveryStatusBadge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { MoreHorizontal, Eye, Edit, Trash2, ArrowUpDown, Copy, Printer, Download, Truck, FileText, PackageCheck, Wallet, Undo2 } from "lucide-react";
+import { MoreHorizontal, Eye, Edit, Trash2, ArrowUpDown, Copy, Printer, Download, Truck, FileText, PackageCheck, Wallet, Undo2, MessageCircle, Stethoscope, IndianRupee } from "lucide-react";
 import { 
   DropdownMenu, 
   DropdownMenuContent, 
@@ -21,6 +21,7 @@ import { useRouter } from "next/navigation";
 import { handleRowClick } from "@/lib/table-utils";
 import { ExportService } from "@/services/export.service";
 import { toast } from "sonner";
+import { orderReadyMessage, orderSummaryMessage, whatsappLink } from "@/lib/whatsapp";
 
 interface SortableHeaderProps {
   column: string;
@@ -52,6 +53,12 @@ interface OrderTableProps {
   onDeliver?: (order: ApiInvoice) => void;
   /** Opens the payments popup for an order. */
   onShowPayments?: (order: ApiInvoice) => void;
+  /** Opens the order's lab jobs, where the prescription of each lens can be changed. */
+  onUpdatePrescription?: (order: ApiInvoice) => void;
+  /** Opens the purchase prices of the order's items. */
+  onUpdateCost?: (order: ApiInvoice) => void;
+  /** Shop name and phone for WhatsApp messages. */
+  shop?: { name?: string | null; phone?: string | null };
   selectedIds?: string[];
   onSelectToggle?: (id: string) => void;
   onSelectAll?: (checked: boolean) => void;
@@ -66,6 +73,9 @@ export function OrderTable({
   onDeliveryStatusChange,
   onDeliver,
   onShowPayments,
+  onUpdatePrescription,
+  onUpdateCost,
+  shop,
   selectedIds,
   onSelectToggle,
   onSelectAll,
@@ -73,6 +83,13 @@ export function OrderTable({
   sortDirection,
   onSort
 }: OrderTableProps) {
+  /** Opens WhatsApp with the "ready" text for ready orders, otherwise the bill summary. */
+  const whatsappHref = (order: ApiInvoice) => {
+    const about = { customerName: order.customerName, invoiceNumber: order.invoiceNumber, shopName: shop?.name, shopPhone: shop?.phone, balanceDue: order.balanceAmount };
+    return whatsappLink(order.customerPhone, order.deliveryStatus === "READY"
+      ? orderReadyMessage(about)
+      : orderSummaryMessage({ ...about, total: Number(order.grandTotal) || 0, paid: Number(order.paidAmount ?? order.amountPaid) || 0, deliveryDate: order.deliveryDate }));
+  };
   const router = useRouter();
 
   const handleDownloadPdf = async (invoiceId: string | number) => {
@@ -245,6 +262,23 @@ export function OrderTable({
                         {onShowPayments && (
                           <DropdownMenuItem onClick={() => onShowPayments(order)} data-testid="order-payments">
                             <Wallet className="mr-2 h-4 w-4" /> Payment Details
+                          </DropdownMenuItem>
+                        )}
+                        {order.status !== "VOID" && whatsappHref(order) && (
+                          <DropdownMenuItem asChild>
+                            <a href={whatsappHref(order)!} target="_blank" rel="noopener noreferrer" data-testid="order-whatsapp">
+                              <MessageCircle className="mr-2 h-4 w-4 text-green-600" /> {order.deliveryStatus === "READY" ? "WhatsApp: Order Ready" : "WhatsApp: Bill Summary"}
+                            </a>
+                          </DropdownMenuItem>
+                        )}
+                        {onUpdatePrescription && order.status !== "VOID" && (order.labJobIds?.length ?? 0) > 0 && (
+                          <DropdownMenuItem onClick={() => onUpdatePrescription(order)} data-testid="order-update-rx">
+                            <Stethoscope className="mr-2 h-4 w-4" /> Update Prescription
+                          </DropdownMenuItem>
+                        )}
+                        {onUpdateCost && (
+                          <DropdownMenuItem onClick={() => onUpdateCost(order)} data-testid="order-update-cost">
+                            <IndianRupee className="mr-2 h-4 w-4" /> Update Purchase Price
                           </DropdownMenuItem>
                         )}
                         {(order.labJobIds?.length ?? 0) > 0 && (

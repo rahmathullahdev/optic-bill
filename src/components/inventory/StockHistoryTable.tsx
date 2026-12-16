@@ -14,7 +14,7 @@ function referenceHref(m: InventoryLedgerRecord): string | null {
   if (type === "PURCHASE" || m.movementType === "PURCHASE" || m.movementType === "PURCHASE_EDIT" || m.movementType === "PURCHASE_CANCEL") return `/purchases?search=${encodeURIComponent(number)}`;
   if (type === "INVOICE" || m.movementType === "SALE" || m.movementType === "VOID") return `/orders?search=${encodeURIComponent(number)}`;
   if (type === "PURCHASE_RETURN") return `/purchases/returns?search=${encodeURIComponent(number)}`;
-  if (type === "SALES_RETURN" || type === "RETURN") return `/returns?search=${encodeURIComponent(number)}`;
+  if (type === "RETURN") return `/sales/returns?search=${encodeURIComponent(number)}`;
   return null;
 }
 

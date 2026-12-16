@@ -29,6 +29,19 @@ export interface OrderReadyMessageInput {
   balanceDue?: number | null;
 }
 
+/** A bill summary for an order that is not ready yet: what was billed, paid and still due. */
+export function orderSummaryMessage(input: OrderReadyMessageInput & { total: number; paid: number; deliveryDate?: string | null }): string {
+  const lines = [
+    `Dear ${(input.customerName || "").trim() || "Customer"},`,
+    `Thank you for your order ${input.invoiceNumber || ""} at ${(input.shopName || "our store").trim()}.`.replace(/\s+/g, " "),
+    `Total: ${formatCurrency(input.total)}. Paid: ${formatCurrency(input.paid)}.`,
+  ];
+  if (Number(input.balanceDue) > 0) lines.push(`Balance due: ${formatCurrency(Number(input.balanceDue))}.`);
+  if (input.deliveryDate) lines.push(`Expected delivery: ${new Date(input.deliveryDate).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}.`);
+  if (input.shopPhone) lines.push(`Call us on ${input.shopPhone} for any help.`);
+  return lines.join("\n");
+}
+
 /** The "your glasses are ready" text, like the reference ERP's Order Ready SMS. */
 export function orderReadyMessage(input: OrderReadyMessageInput): string {
   const name = (input.customerName || "").trim();

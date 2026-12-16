@@ -107,9 +107,10 @@ export async function GET(req: Request) {
     }
 
     if (search) {
-      // Every word must appear in the invoice number, customer name or mobile.
+      // Every word must appear in the invoice number, customer name, mobile or
+      // the name of the patient a lens was made for.
       search.split(/\s+/).filter(Boolean).slice(0, 5).forEach((word, i) => {
-        filters.push(`(invoiceNumber match $w${i} || customerName match $w${i} || customerPhone match $w${i} || invoiceNumber == $raw)`);
+        filters.push(`(invoiceNumber match $w${i} || customerName match $w${i} || customerPhone match $w${i} || count(items[rxPower.patientName match $w${i}]) > 0 || invoiceNumber == $raw)`);
         params[`w${i}`] = `*${word}*`;
       });
       params.raw = search;

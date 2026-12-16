@@ -14,6 +14,8 @@ interface ProductPriceFixListProps {
   field: "costPrice" | "sellingPrice";
   idPrefix: string;
   emptyText: string;
+  /** Heading line; defaults to the "needs attention" wording. */
+  intro?: string;
   onFixed: (productId: string) => void;
 }
 
@@ -22,7 +24,7 @@ interface ProductPriceFixListProps {
  * entered right here instead of opening the product editor. Saving a selling
  * price also fills an empty MRP so the item becomes billable at once.
  */
-export function ProductPriceFixList({ products, field, idPrefix, emptyText, onFixed }: ProductPriceFixListProps) {
+export function ProductPriceFixList({ products, field, idPrefix, emptyText, intro, onFixed }: ProductPriceFixListProps) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -60,7 +62,7 @@ export function ProductPriceFixList({ products, field, idPrefix, emptyText, onFi
 
   return (
     <div className="space-y-3">
-      <p className="text-sm text-muted-foreground">{products.length} product(s) need attention. Type the price and press Enter.</p>
+      <p className="text-sm text-muted-foreground">{intro || `${products.length} product(s) need attention. Type the price and press Enter.`}</p>
       <div className="divide-y divide-border border rounded-lg">
         {paged.map((p: any) => (
           <div key={p.id} className="flex items-center gap-2 px-3 py-2 text-sm" data-testid={`${idPrefix}-row`}>
@@ -76,7 +78,7 @@ export function ProductPriceFixList({ products, field, idPrefix, emptyText, onFi
                 min="0"
                 step="0.01"
                 className="pl-6 h-8"
-                placeholder="0.00"
+                placeholder={Number(p[field]) > 0 ? (Number(p[field]) / 100).toFixed(2) : "0.00"}
                 value={drafts[p.id] ?? ""}
                 onChange={(e) => setDrafts((d) => ({ ...d, [p.id]: e.target.value }))}
                 onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); save(p); } }}

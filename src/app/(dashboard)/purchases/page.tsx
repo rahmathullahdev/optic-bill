@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { Button } from "@/components/ui/button";
@@ -47,8 +48,10 @@ function billTotals(p: any) {
   return { quantity, taxable: t.taxableTotal, discount: t.discountTotal + t.additionalDiscount, tax: t.taxTotal, net: Number(p.netAmount ?? p.totalAmount ?? t.netAmount) || 0 };
 }
 
-export default function PurchasesHistoryPage() {
-  const [search, setSearch] = useState("");
+function PurchasesHistoryPageContent() {
+  // Linked from stock history as ?search=<number>.
+  const searchParams = useSearchParams();
+  const [search, setSearch] = useState(() => searchParams.get("search") || "");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [productType, setProductType] = useState("");
@@ -469,5 +472,13 @@ export default function PurchasesHistoryPage() {
         <LensGridModal purchaseId={lensGridPurchaseId} isOpen={true} onClose={() => setLensGridPurchaseId(null)} onSuccess={() => refetch()} />
       )}
     </PageContainer>
+  );
+}
+
+export default function PurchasesHistoryPage() {
+  return (
+    <Suspense fallback={<div className="text-muted-foreground text-sm py-8 text-center">Loading…</div>}>
+      <PurchasesHistoryPageContent />
+    </Suspense>
   );
 }

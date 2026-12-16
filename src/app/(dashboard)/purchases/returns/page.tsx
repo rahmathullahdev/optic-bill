@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,9 +25,11 @@ interface PurchaseBill extends ReturnBill {
 
 interface Meta { totalRecords: number; totalPages: number; currentPage: number; pageSize: number }
 
-export default function PurchaseReturnsPage() {
+function PurchaseReturnsPageContent() {
+  // Linked from stock history as ?search=<number>.
+  const searchParams = useSearchParams();
   const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(() => searchParams.get("search") || "");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [page, setPage] = useState(1);
@@ -231,5 +234,13 @@ export default function PurchaseReturnsPage() {
         onSaved={refetch}
       />
     </PageContainer>
+  );
+}
+
+export default function PurchaseReturnsPage() {
+  return (
+    <Suspense fallback={<div className="text-muted-foreground text-sm py-8 text-center">Loading…</div>}>
+      <PurchaseReturnsPageContent />
+    </Suspense>
   );
 }
