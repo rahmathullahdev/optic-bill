@@ -30,9 +30,10 @@ export default function PurchaseReturnsPage() {
     partyLabel: r.vendorName || "—",
     date: r.createdAt,
     reason: r.reason,
-    itemCount: Array.isArray(r.items) ? r.items.reduce((s: number, i: any) => s + (Number(i.quantity) || 0), 0) : 0,
+    items: (Array.isArray(r.items) ? r.items : []).map((i: any) => ({ name: i.productName || i.productId, quantity: Number(i.quantity) || 0, amount: Number(i.amount) || 0 })),
     amount: Number(r.returnAmount) || 0,
     extra: r.debitNoteNumber,
+    notes: r.notes,
   }));
 
   const loadBills = async (search: string): Promise<PurchaseBill[]> => {

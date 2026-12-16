@@ -6,16 +6,49 @@ import { returnTotal, validateReturnLines, ReturnLineInput } from '@/lib/returns
 import { loadSalesReturnable, returnsEverything } from '@/lib/returns/sales';
 import { deriveInvoiceStatus, invoiceBalance, roundMoney } from '@/lib/billing';
 
+const CREATED = 'coalesce(createdAt, _createdAt)';
+
+/**
+ * GET /api/sales-returns — the sales return history.
+ * Filters: invoiceId, search (return no, invoice no, customer name or mobile),
+ * dateFrom/dateTo (return date). With page or limit the result is one page
+ * plus meta; without them every matching return is returned (order page, reports).
+ */
 export async function GET(req: Request) {
   const authGuard = await requireAuth(req);
   if (isAuthResponse(authGuard)) return authGuard;
 
   try {
     const { searchParams } = new URL(req.url);
-    const invoiceId = searchParams.get('invoiceId');
-    const filter = invoiceId ? 'invoiceId == $invoiceId' : '';
-    const returns = await SanityStore.fetchAll('salesReturn', filter, invoiceId ? { invoiceId } : {});
-    return NextResponse.json({ success: true, data: returns });
+    const get = (k: string) => (searchParams.get(k) || '').trim();
+    const invoiceId = get('invoiceId');
+    const search = get('search');
+    const dateFrom = get('dateFrom');
+    const dateTo = get('dateTo');
+    const paged = searchParams.has('page') || searchParams.has('limit');
+    const page = Math.max(1, Number(searchParams.get('page')) || 1);
+    const limit = Math.min(1000, Math.max(1, Number(searchParams.get('limit')) || 20));
+
+    const filters: string[] = [];
+    const params: Record<string, any> = {};
+    if (invoiceId) { filters.push('invoiceId == $invoiceId'); params.invoiceId = invoiceId; }
+    if (search) {
+      search.split(/\s+/).filter(Boolean).slice(0, 5).forEach((word, i) => {
+        params[`w${i}`] = `*${word}*`;
+        filters.push(`(returnNumber match $w${i} || invoiceNumber match $w${i} || customerName match $w${i} || customerPhone match $w${i} || returnNumber == $raw || invoiceNumber == $raw)`);
+      });
+      params.raw = search;
+    }
+    if (dateFrom) { filters.push(`${CREATED} >= $dateFrom`); params.dateFrom = dateFrom; }
+    if (dateTo) { filters.push(`${CREATED} <= $dateTo`); params.dateTo = dateTo.length === 10 ? `${dateTo}T23:59:59.999Z` : dateTo; }
+    const filter = filters.join(' && ');
+
+    if (!paged) {
+      const returns = await SanityStore.fetchAll('salesReturn', filter, params);
+      return NextResponse.json({ success: true, data: returns });
+    }
+    const { data, total } = await SanityStore.fetchPaged('salesReturn', filter, params, `order(${CREATED} desc)`, `[${(page - 1) * limit}...${page * limit}]`);
+    return NextResponse.json({ success: true, data, meta: { totalRecords: total, totalPages: Math.max(1, Math.ceil(total / limit)), currentPage: page, pageSize: limit } });
   } catch (error: any) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });
   }
