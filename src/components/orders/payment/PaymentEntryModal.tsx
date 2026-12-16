@@ -1,3 +1,4 @@
+import { invoiceBalance } from "@/lib/billing";
 import { useState, useEffect, useRef } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -20,7 +21,7 @@ interface PaymentEntryModalProps {
 }
 
 export function PaymentEntryModal({ open, onOpenChange, invoice, initialIsFull, onPaymentSuccess }: PaymentEntryModalProps) {
-  const balanceDue = Math.max(0, invoice.grandTotal - invoice.amountPaid);
+  const balanceDue = invoiceBalance(invoice);
   
   const [amount, setAmount] = useState<string>(initialIsFull ? (balanceDue / 100).toFixed(2) : "");
   const [method, setMethod] = useState<PaymentMethod>("CASH");

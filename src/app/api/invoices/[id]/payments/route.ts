@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
-import { deriveInvoiceStatus, roundMoney } from '@/lib/billing';
+import { deriveInvoiceStatus, invoiceBalance, roundMoney } from '@/lib/billing';
 
 const schema = z.object({
   amount: z.coerce.number().int().positive(),
@@ -30,7 +30,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
     const grandTotal = Number(invoice.grandTotal ?? invoice.finalAmount ?? invoice.totalAmount ?? 0);
     const paidAmount = Number(invoice.paidAmount ?? 0);
-    const balanceAmount = Math.max(0, grandTotal - paidAmount);
+    const returnedAmount = Number(invoice.returnedAmount) || 0;
+    const refundedAmount = Number(invoice.refundedAmount) || 0;
+    const balanceAmount = invoiceBalance({ grandTotal, paidAmount, returnedAmount, refundedAmount });
     if (body.amount > balanceAmount) {
       return NextResponse.json({ success: false, message: 'Payment exceeds balance due' }, { status: 400 });
     }
@@ -48,8 +50,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     };
 
     const newPaidAmount = roundMoney(paidAmount + body.amount);
-    const newBalanceAmount = Math.max(0, roundMoney(grandTotal - newPaidAmount));
-    const newStatus = deriveInvoiceStatus(grandTotal, newPaidAmount);
+    const newBalanceAmount = invoiceBalance({ grandTotal, paidAmount: newPaidAmount, returnedAmount, refundedAmount });
+    const newStatus = deriveInvoiceStatus(grandTotal - returnedAmount, newPaidAmount - refundedAmount);
 
     const updated = await SanityStore.update('invoice', id, {
       payments: [...(invoice.payments || []), newPayment],

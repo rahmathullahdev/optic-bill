@@ -1,8 +1,11 @@
 import { ApiInvoice } from "@/types/order";
 import { formatCurrency } from "@/lib/utils";
+import { invoiceBalance } from "@/lib/billing";
 
 export function InvoiceSummary({ invoice }: { invoice: ApiInvoice }) {
-  const balanceDue = invoice.grandTotal - invoice.amountPaid;
+  const returned = Number(invoice.returnedAmount) || 0;
+  const refunded = Number(invoice.refundedAmount) || 0;
+  const balanceDue = invoiceBalance(invoice);
   const inv = invoice as ApiInvoice & Record<string, any>;
   // Breakdown rows, only the ones that are non-zero on this invoice.
   const parts: { label: string; amount: number }[] = [
@@ -57,10 +60,23 @@ export function InvoiceSummary({ invoice }: { invoice: ApiInvoice }) {
           </div>
         </div>
         
+        {returned > 0 && (
+          <div className="flex justify-between text-amber-700 dark:text-amber-400" data-testid="summary-returned">
+            <span>Returned goods</span>
+            <span>-{formatCurrency(returned)}</span>
+          </div>
+        )}
+
         <div className="flex justify-between text-muted-foreground pt-2">
           <span>Amount Paid</span>
           <span>{formatCurrency(invoice.amountPaid)}</span>
         </div>
+        {refunded > 0 && (
+          <div className="flex justify-between text-muted-foreground" data-testid="summary-refunded">
+            <span>Refunded</span>
+            <span>-{formatCurrency(refunded)}</span>
+          </div>
+        )}
         
         <div className="bg-muted/50 p-3 rounded-md mt-4 border border-border">
           <div className="flex justify-between items-center">

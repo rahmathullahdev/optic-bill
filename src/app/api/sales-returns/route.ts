@@ -4,6 +4,7 @@ import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { nextDocumentNumber } from '@/lib/sanity/documentNumber';
 import { returnTotal, validateReturnLines, ReturnLineInput } from '@/lib/returns/lines';
 import { loadSalesReturnable, returnsEverything } from '@/lib/returns/sales';
+import { deriveInvoiceStatus, invoiceBalance, roundMoney } from '@/lib/billing';
 
 export async function GET(req: Request) {
   const authGuard = await requireAuth(req);
@@ -60,36 +61,52 @@ export async function POST(req: Request) {
 
     const remainingValue = Math.max(0, grandTotal - priorValue);
     const returnValue = returnsEverything(returnable, requested) ? remainingValue : Math.min(returnTotal(requested), remainingValue);
-    const refundAmount = returnValue;
+    const paidAmount = Number(invoice.paidAmount ?? invoice.amountPaid ?? 0);
+    const priorRefunded = Number(invoice.refundedAmount) || 0;
+    const balanceDue = invoiceBalance({ grandTotal, paidAmount, returnedAmount: priorValue, refundedAmount: priorRefunded });
+    const adjustedAmount = Math.min(balanceDue, returnValue);
+    const refundAmount = returnValue - adjustedAmount;
     const returnNumber = await nextDocumentNumber('return', 'RET', 1000);
     const now = new Date().toISOString();
 
-    const newReturn = await SanityStore.create('salesReturn', {
+    const [products, customer] = await Promise.all([
+      SanityStore.fetchMany('product', requested.map((r) => r.productId)),
+      adjustedAmount > 0 && invoice.customerId ? SanityStore.fetchOne('customer', String(invoice.customerId)) : Promise.resolve(null),
+    ]);
+    const productById = new Map<string, any>();
+    for (const p of products) { productById.set(String(p.id), p); productById.set(String(p._id), p); }
+
+    const returnDoc = SanityStore.newDoc('salesReturn', {
       returnNumber,
       status: 'APPROVED',
       invoiceId: invoice.id,
       invoiceNumber: invoice.invoiceNumber,
       customerId: invoice.customerId || null,
       customerName: invoice.customerName || null,
+      customerPhone: invoice.customerPhone || null,
+      invoiceDate: invoice.invoiceDate || invoice.createdAt || null,
       items: requested.map((r) => ({ ...r, amount: r.unitValue * r.quantity })),
       reason: String(body.reason || 'OTHER'),
       refundMethod: String(body.refundMethod || 'CASH'),
       returnValue,
+      adjustedAmount,
       refundAmount,
       notes: String(body.notes || ''),
       createdBy: authGuard.id,
       createdAt: now,
     });
 
-    // Restore returned stock (tracked items only) and record the movement.
+    // One atomic write: the return, restored stock and its movements, the invoice, the customer balance, the refund.
+    const tx = SanityStore.transaction().create(returnDoc);
+
     for (const item of requested) {
-      const product = await SanityStore.fetchOne('product', item.productId);
+      const product = productById.get(item.productId);
       if (!product) continue;
       if (product.trackInventory === false || product.isLabOrderItem === true) continue;
       const currentStock = Number(product.stockQuantity ?? product.stock ?? 0);
       const newStock = currentStock + item.quantity;
-      await SanityStore.update('product', product.id, { stockQuantity: newStock, stock: newStock });
-      await SanityStore.create('inventoryMovement', {
+      tx.patch(product._id || product.id, { set: { stockQuantity: newStock, stock: newStock, updatedAt: now } });
+      tx.create(SanityStore.newDoc('inventoryMovement', {
         productId: product.id,
         productName: product.name,
         movementType: 'RETURN',
@@ -104,14 +121,48 @@ export async function POST(req: Request) {
         createdAt: now,
         movementDate: now,
         product: { id: product.id, name: product.name, sku: product.sku || '' },
-      });
+      }));
     }
 
-    await SanityStore.update('invoice', invoice.id, {
-      returnedAmount: priorValue + returnValue,
+    const returnedAmount = priorValue + returnValue;
+    const refundedAmount = priorRefunded + refundAmount;
+    const balanceAmount = invoiceBalance({ grandTotal, paidAmount, returnedAmount, refundedAmount });
+    const derived = deriveInvoiceStatus(grandTotal - returnedAmount, paidAmount - refundedAmount);
+    const invoicePatch: Record<string, any> = {
+      returnedAmount,
+      refundedAmount,
+      balanceAmount,
+      paymentStatus: derived === 'PENDING' ? 'UNPAID' : derived,
       lastReturnAt: now,
       hasReturns: true,
-    });
+      updatedAt: now,
+    };
+    // Bills created by the payments flow keep their payment state in `status`.
+    if (['PENDING', 'PARTIAL', 'PAID'].includes(String(invoice.status))) invoicePatch.status = derived;
+    tx.patch(invoice._id || invoice.id, { set: invoicePatch });
+
+    if (customer) {
+      tx.patch(customer._id || customer.id, { set: { balance: roundMoney(Math.max(0, (Number(customer.balance) || 0) - adjustedAmount)), updatedAt: now } });
+    }
+    if (refundAmount > 0) {
+      tx.create(SanityStore.newDoc('payment', {
+        direction: 'OUTFLOW',
+        sourceType: 'SALES_RETURN',
+        sourceId: invoice.id,
+        invoiceId: invoice.id,
+        invoiceNumber: invoice.invoiceNumber,
+        customerId: invoice.customerId,
+        amount: -refundAmount,
+        method: String(body.refundMethod || 'CASH'),
+        referenceNumber: returnNumber,
+        notes: `Refund for sales return ${returnNumber}`,
+        status: 'COMPLETED',
+        recordedAt: now,
+        recordedBy: authGuard.id,
+      }));
+    }
+    await tx.commit();
+    const newReturn = { ...returnDoc, id: returnDoc._id };
 
     return NextResponse.json({ success: true, data: newReturn });
   } catch (error: any) {

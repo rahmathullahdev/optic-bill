@@ -2,6 +2,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatCurrency } from "@/lib/utils";
 import { ApiInvoice } from "@/types/order";
 import { Button } from "@/components/ui/button";
+import { invoiceBalance } from "@/lib/billing";
 
 interface PaymentSummaryCardProps {
   invoice: ApiInvoice;
@@ -9,7 +10,8 @@ interface PaymentSummaryCardProps {
 }
 
 export function PaymentSummaryCard({ invoice, onRecordPayment }: PaymentSummaryCardProps) {
-  const balanceDue = Math.max(0, invoice.grandTotal - invoice.amountPaid);
+  const balanceDue = invoiceBalance(invoice);
+  const returned = Number(invoice.returnedAmount) || 0;
   const isPaid = invoice.paymentStatus === "PAID" || balanceDue === 0;
 
   return (
@@ -25,6 +27,12 @@ export function PaymentSummaryCard({ invoice, onRecordPayment }: PaymentSummaryC
           <span className="text-muted-foreground">Invoice Total</span>
           <span className="font-medium">{formatCurrency(invoice.grandTotal)}</span>
         </div>
+        {returned > 0 && (
+          <div className="flex justify-between items-center text-sm">
+            <span className="text-muted-foreground">Returned</span>
+            <span className="font-medium text-amber-700">-{formatCurrency(returned)}</span>
+          </div>
+        )}
         <div className="flex justify-between items-center text-sm">
           <span className="text-muted-foreground">Amount Paid</span>
           <span className="font-medium text-emerald-600">{formatCurrency(invoice.amountPaid)}</span>

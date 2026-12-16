@@ -217,6 +217,18 @@ export function computeInvoiceTotals(
 }
 
 /** Payment status derived from amounts, so the four status vocabularies collapse to one. */
+/**
+ * What an invoice still owes once sales returns are taken into account:
+ * goods returned reduce the bill, cash refunded reduces what counts as paid.
+ */
+export function invoiceBalance(inv: { grandTotal?: number; paidAmount?: number; amountPaid?: number; returnedAmount?: number; refundedAmount?: number }): number {
+  const grand = Number(inv.grandTotal) || 0;
+  const paid = Number(inv.paidAmount ?? inv.amountPaid ?? 0) || 0;
+  const returned = Number(inv.returnedAmount) || 0;
+  const refunded = Number(inv.refundedAmount) || 0;
+  return Math.max(0, roundMoney(grand - returned - (paid - refunded)));
+}
+
 export function deriveInvoiceStatus(grandTotal: number, paidAmount: number): string {
   if (grandTotal <= 0) return 'PAID';
   if (paidAmount <= 0) return 'PENDING';

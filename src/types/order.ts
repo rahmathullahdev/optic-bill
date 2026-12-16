@@ -62,6 +62,10 @@ export interface ApiInvoice {
   amountPaid: number;
   paidAmount?: number;
   balanceAmount?: number;
+  /** Value of goods taken back on sales returns (paise) and the cash refunded for them. */
+  returnedAmount?: number;
+  refundedAmount?: number;
+  hasReturns?: boolean;
   paymentStatus: PaymentStatus;
   deliveryStatus?: DeliveryStatus;
   status?: OrderStatus;
