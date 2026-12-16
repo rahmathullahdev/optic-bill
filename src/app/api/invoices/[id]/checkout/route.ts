@@ -6,6 +6,10 @@ import { deriveInvoiceStatus, normalizeTaxMode } from '@/lib/billing';
 import { findOrCreateCustomer } from '@/lib/customers/duplicates';
 import { computePricing, type PricingLine } from '@/lib/pricing';
 import { needsLabJob, tracksInventory, allowsNegativeStock } from '@/lib/products/product-type';
+import { branchTag, requestBranch } from '@/lib/branches';
+import { movementDoc, powerChange, powerShortage, stockAt, stockPatch } from '@/lib/inventory/stock';
+import { cleanPowers, hasPowerStock, powerLabel, powersFromRx, powerTotal, type PowerQty } from '@/lib/inventory/powers';
+import { chooseUnits, findUnits, moveUnit, usesUnits, type StockUnit } from '@/lib/inventory/units';
 import { powerSnapshot, type RxPowerSnapshot } from '@/lib/prescriptions/power';
 import { offerKind } from '@/types/offer';
 import type { Patch } from '@sanity/client';
@@ -51,6 +55,12 @@ const checkoutSchema = z.object({
     eyes: z.array(z.enum(['R', 'L'])).optional(),
     /** Given free with the order (case, cloth, solution): billed at zero. */
     nonChargeable: z.boolean().optional(),
+    /** Contact lenses sold by the box or the single piece. */
+    saleUnit: z.enum(['BOX', 'PIECE']).optional(),
+    /** Powers taken from stock, for lenses stocked by power and sold without a prescription. */
+    powers: z.record(z.string(), z.number()).optional(),
+    /** Barcodes scanned, for products with one barcode per piece. */
+    unitBarcodes: z.array(z.string()).max(9999).optional(),
   })).min(1, 'An invoice must contain at least one item'),
   cartDiscount: z.object({
     type: z.enum(['PERCENT', 'AMOUNT']),
@@ -110,7 +120,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const invoiceDate = body.invoiceDate ? new Date(body.invoiceDate) : null;
     if (invoiceDate && Number.isNaN(invoiceDate.getTime())) return bad('Invalid bill date');
 
-    const [existing, products, offer, coupon, comboOffers, settingsAll, customer, prescriptions, numberTaken] = await Promise.all([
+    const [existing, products, offer, coupon, comboOffers, settingsAll, customer, prescriptions, numberTaken, at] = await Promise.all([
       body.idempotencyKey
         ? SanityStore.findWhere<any>('invoice', 'idempotencyKey == $key', { key: body.idempotencyKey })
         : Promise.resolve(null),
@@ -136,6 +146,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
           : Promise.resolve(null),
       rxIds.length ? SanityStore.fetchMany<any>('prescription', rxIds) : Promise.resolve([] as any[]),
       manualNumber ? SanityStore.findWhere<any>('invoice', 'invoiceNumber == $n', { n: manualNumber }) : Promise.resolve(null),
+      requestBranch(req),
     ]);
     if (existing) {
       return NextResponse.json({ success: true, data: { invoiceId: existing.id, invoice: existing, replayed: true } });
@@ -150,15 +161,24 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const lines: PricingLine[] = [];
     const lineProducts: any[] = [];
     const linePowers: (RxPowerSnapshot | null)[] = [];
+    const lineFactors: number[] = [];
+    const lineStockPowers: (PowerQty | undefined)[] = [];
+    const lineUnits: StockUnit[][] = [];
+    const unitProducts = products.filter((p: any) => usesUnits(p) && tracksInventory(p));
+    const units = unitProducts.length ? await findUnits('productId in $ids && status == "AVAILABLE"', { ids: unitProducts.map((p: any) => p.id) }) : [];
     for (const item of body.items) {
       const product = byId(products, item.productId);
       if (!product) return bad(`Product ${item.productId} not found`);
       if (product.isActive === false) return bad(`${product.name} is not available for sale`);
 
       // Made-to-order / service items (trackInventory=false) are billed without stock.
-      const stock = Number(product.stockQuantity ?? product.stock ?? 0) || 0;
-      if (tracksInventory(product) && !allowsNegativeStock(product) && item.quantity > stock) {
-        return bad(`Only ${stock} unit(s) of ${product.name} left in stock`, 409);
+      const stock = stockAt(product, at);
+      const byBox = item.saleUnit === 'BOX' && Number(product.piecesPerBox) > 1;
+      if (item.saleUnit === 'BOX' && !(byBox && Number(product.boxPrice) > 0)) return bad(`${product.name} has no box price`);
+      const factor = byBox ? Number(product.piecesPerBox) : 1;
+      const pieces = item.quantity * factor;
+      if (tracksInventory(product) && !allowsNegativeStock(product) && pieces > stock) {
+        return bad(`Only ${stock} unit(s) of ${product.name} left in stock${at.all.length > 1 && at.branch ? ` at ${at.branch.name}` : ''}`, 409);
       }
 
       let power: RxPowerSnapshot | null = null;
@@ -171,10 +191,34 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         power = powerSnapshot(rx, item.eyes || []);
       }
 
+      // A lens stocked by power leaves from the power it was sold in.
+      let stockPowers: PowerQty | undefined;
+      if (tracksInventory(product) && hasPowerStock(product)) {
+        stockPowers = cleanPowers(item.powers);
+        if (!stockPowers && power) {
+          const derived = powersFromRx(power, pieces, product.powerStockAdd === true);
+          if (typeof derived === 'string') return bad(`${product.name}: ${derived}`);
+          stockPowers = derived;
+        }
+        if (!stockPowers) return bad(`Choose the power of ${product.name}, or add a prescription to it`);
+        if (powerTotal(stockPowers) !== pieces) return bad(`The powers chosen for ${product.name} do not add up to ${pieces}`);
+        const short = allowsNegativeStock(product) ? null : powerShortage(product, stockPowers, powerLabel);
+        if (short) return bad(short, 409);
+      }
+      let chosenUnits: StockUnit[] = [];
+      if (tracksInventory(product) && usesUnits(product)) {
+        const picked = chooseUnits(units, product.id, pieces, item.unitBarcodes || [], at);
+        if (typeof picked === 'string') return bad(picked, 409);
+        chosenUnits = picked;
+      }
+      lineFactors.push(factor);
+      lineStockPowers.push(stockPowers);
+      lineUnits.push(chosenUnits);
+
       lines.push({
         productId: product.id,
         name: product.name,
-        price: item.nonChargeable ? 0 : Number(product.sellingPrice) || 0,
+        price: item.nonChargeable ? 0 : Number(byBox ? product.boxPrice : product.sellingPrice) || 0,
         quantity: item.quantity,
         discountPercent: item.nonChargeable ? 0 : item.discountPercent || 0,
         discountAmount: item.nonChargeable ? 0 : item.discountAmount || 0,
@@ -228,7 +272,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       .map((line, idx) => ({ line, product: lineProducts[idx], power: linePowers[idx] }))
       .filter(({ product }) => needsLabJob(product));
     const stockLines = totals.items
-      .map((line, idx) => ({ line, product: lineProducts[idx] }))
+      .map((line, idx) => ({ line, product: lineProducts[idx], pieces: line.quantity * lineFactors[idx], powers: lineStockPowers[idx], units: lineUnits[idx] }))
       .filter(({ product }) => tracksInventory(product));
 
     const [[allocatedNumber], jobNumbers] = await allocateDocumentNumbers([
@@ -253,6 +297,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         rxEyes: power?.eyes,
         rxPower: power || undefined,
         status: 'PENDING',
+        ...branchTag(at.branch),
         expectedDate: body.deliveryDate,
         notes: `Auto-created from invoice ${invoiceNumber}`,
         createdBy: authGuard.id,
@@ -262,6 +307,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
     const invoiceDoc = SanityStore.newDoc('invoice', {
       invoiceNumber,
+      ...branchTag(at.branch),
       idempotencyKey: body.idempotencyKey,
       customerId: customer?.id,
       customerName,
@@ -275,8 +321,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
           grossAmount: l.grossAmount, discountAmount: l.discountAmount, taxableAmount: l.taxableAmount,
           taxAmount: l.taxAmount, total: l.total,
           nonChargeable: body.items[idx].nonChargeable || undefined,
+          ...(lineFactors[idx] > 1 ? { unitFactor: lineFactors[idx], saleUnit: 'BOX' } : {}),
+          powers: lineStockPowers[idx],
+          unitBarcodes: lineUnits[idx].length ? lineUnits[idx].map((u) => u.barcode) : undefined,
           // Cost at the time of sale, so later price changes do not rewrite past profit.
-          costPrice: Number(lineProducts[idx].costPrice) || 0,
+          costPrice: (Number(lineProducts[idx].costPrice) || 0) * lineFactors[idx],
           prescriptionId: power?.prescriptionId,
           prescriptionNumber: power?.prescriptionNumber || undefined,
           rxEyes: power?.eyes,
@@ -310,29 +359,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
     let tx = SanityStore.transaction().create(invoiceDoc);
     for (const job of labJobDocs) tx = tx.create(job);
-    for (const { line, product } of stockLines) {
-      const stock = Number(product.stockQuantity ?? product.stock ?? 0) || 0;
+    for (const { product, pieces, powers, units: sold } of stockLines) {
       // Atomic decrement, so two counters selling the same frame at once
       // cannot both write the same "stock - 1".
-      tx = tx.patch(product.id, (p: Patch) =>
-        p.setIfMissing({ stockQuantity: stock, stock }).dec({ stockQuantity: line.quantity, stock: line.quantity }).set({ updatedAt: now })
-      );
-      tx = tx.create(SanityStore.newDoc('inventoryMovement', {
-        productId: product.id,
-        productName: product.name,
-        movementType: 'SALE',
-        quantityChange: -line.quantity,
-        quantity: line.quantity,
-        previousQuantity: stock,
-        newQuantity: stock - line.quantity,
-        referenceType: 'INVOICE',
-        referenceId: invoiceNumber,
-        notes: `Sale from invoice ${invoiceNumber}`,
-        createdBy: authGuard.id,
-        createdAt: now,
-        movementDate: now,
-        product: { id: product.id, name: product.name, sku: product.sku || '' },
-      }));
+      const move = { delta: -pieces, branch: at.branch, powers: powerChange(powers, undefined) };
+      tx = tx.patch(product.id, (p: Patch) => stockPatch(p, product, move));
+      tx = tx.create(movementDoc(product, move, { type: 'SALE', referenceType: 'INVOICE', referenceId: invoiceNumber, notes: `Sale from invoice ${invoiceNumber}`, userId: authGuard.id }));
+      for (const unit of sold) tx = moveUnit(tx, unit, 'SOLD', `Sold on ${invoiceNumber}`, authGuard.id, { invoiceId: invoiceDoc._id, invoiceNumber });
     }
     // A coupon is spent once the invoice exists.
     if (coupon && pricing.breakdown.couponDiscount > 0) {

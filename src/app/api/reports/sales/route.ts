@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { reportBranch } from '@/lib/branches';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import {
@@ -18,7 +19,7 @@ export async function GET(req: Request) {
 
   try {
     const range = parseRange(req.url);
-    const invoices = await loadInvoices();
+    const invoices = await loadInvoices((await reportBranch(req)).only);
     const scoped = invoicesInRange(invoices, range);
 
     const revenue = sumBy(scoped, invoiceTotal);

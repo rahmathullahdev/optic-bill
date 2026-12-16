@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { buildPurchaseFields } from '@/lib/purchases/totals';
+import { branchContext, branchTag } from '@/lib/branches';
+import { powerProblem } from '@/lib/purchases/powers';
 import { receivePurchaseItems, creditVendorPurchase, applyPurchaseEdit } from '@/lib/purchases/apply-stock';
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -42,6 +44,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
 
     const body = await req.json();
     const updatedFields: Record<string, any> = {};
+    if (body.taxLedgerId !== undefined) updatedFields.taxLedgerId = body.taxLedgerId || null;
     const wasDraft = String(purchase.status || 'COMPLETED').toUpperCase() === 'DRAFT';
     const nextStatus = body.status !== undefined ? String(body.status).toUpperCase() : undefined;
 
@@ -77,6 +80,11 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       );
     }
 
+    const problem = powerProblem(updatedFields.items || []);
+    if (problem) return NextResponse.json({ success: false, message: problem }, { status: 400 });
+    // The receiving branch can change only until the goods are in stock.
+    const { branch } = await branchContext(wasDraft && body.branchId !== undefined ? body.branchId : purchase.branchId);
+    if (wasDraft) Object.assign(updatedFields, branchTag(branch));
     const completingDraft = wasDraft && nextStatus !== undefined && nextStatus !== 'DRAFT' && nextStatus !== 'CANCELLED';
     if (completingDraft) {
       const vendorId = updatedFields.vendorId ?? purchase.vendorId ?? purchase.supplierId;
@@ -84,7 +92,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       if (!vendorId) return NextResponse.json({ success: false, message: 'Supplier is required to complete this purchase' }, { status: 400 });
       if (items.length === 0) return NextResponse.json({ success: false, message: 'Add at least one item before completing' }, { status: 400 });
       const taxRule = updatedFields.taxRule ?? purchase.taxRule;
-      await receivePurchaseItems(items, { purchaseNumber: purchase.purchaseOrderNumber || purchase.id, taxRule, userId: authGuard.id });
+      await receivePurchaseItems(items, { purchaseNumber: purchase.purchaseOrderNumber || purchase.id, purchaseId: purchase.id, taxRule, userId: authGuard.id, branch });
       await creditVendorPurchase(vendorId, Number(updatedFields.netAmount ?? purchase.netAmount ?? purchase.totalAmount ?? 0));
       updatedFields.receivedAt = new Date().toISOString();
     }
@@ -110,7 +118,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       const after = snapshot({ ...purchase, ...updatedFields });
       if (JSON.stringify(before) !== JSON.stringify(after)) {
         if (itemsChanged) {
-          await applyPurchaseEdit(before.items, after.items, { purchaseNumber: purchase.billNumber || purchase.purchaseOrderNumber || purchase.id, taxRule: after.taxRule, userId: authGuard.id });
+          await applyPurchaseEdit(before.items, after.items, { purchaseNumber: purchase.billNumber || purchase.purchaseOrderNumber || purchase.id, purchaseId: purchase.id, taxRule: after.taxRule, userId: authGuard.id, branch });
           const delta = after.netAmount - before.netAmount;
           if (delta !== 0) await creditVendorPurchase(after.vendorId || undefined, delta);
         }
@@ -167,7 +175,7 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
     if (returned > 0) return NextResponse.json({ success: false, message: 'Items from this bill were already returned to the supplier; it cannot be cancelled' }, { status: 409 });
     const items = Array.isArray(purchase.items) ? purchase.items : [];
     const reason = String(new URL(req.url).searchParams.get('reason') || '');
-    await applyPurchaseEdit(items, [], { purchaseNumber: purchase.billNumber || purchase.challanNumber || purchase.purchaseOrderNumber || purchase.id, taxRule: purchase.taxRule, userId: authGuard.id });
+    await applyPurchaseEdit(items, [], { purchaseNumber: purchase.billNumber || purchase.challanNumber || purchase.purchaseOrderNumber || purchase.id, purchaseId: purchase.id, taxRule: purchase.taxRule, userId: authGuard.id, branch: (await branchContext(purchase.branchId)).branch });
     await creditVendorPurchase(purchase.vendorId || purchase.supplierId, -(Number(purchase.netAmount ?? purchase.totalAmount) || 0));
     const now = new Date().toISOString();
     await SanityStore.update('purchase', purchase.id, { status: 'CANCELLED', cancelledAt: now, cancelledBy: authGuard.id, cancelReason: reason, updatedAt: now });

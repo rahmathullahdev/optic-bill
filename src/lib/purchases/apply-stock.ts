@@ -1,5 +1,18 @@
 import { SanityStore } from '@/lib/sanity/db';
+import type { Branch } from '@/lib/branches';
+import { linePieces, movementDoc, powerChange, stockFields, stockOf } from '@/lib/inventory/stock';
+import type { PowerQty } from '@/lib/inventory/powers';
+import { findUnits, moveUnit, newUnits, usesUnits } from '@/lib/inventory/units';
 import { PurchaseItemInput, itemTotals, PurchaseTaxRule } from './totals';
+
+export interface ReceiveContext {
+  purchaseNumber: string;
+  purchaseId?: string;
+  taxRule?: PurchaseTaxRule;
+  userId?: string;
+  /** Where the goods arrive; stock is added there. */
+  branch?: Branch | null;
+}
 
 /**
  * Receives purchased items into stock: bumps product quantity, records an
@@ -9,7 +22,7 @@ import { PurchaseItemInput, itemTotals, PurchaseTaxRule } from './totals';
  */
 export async function receivePurchaseItems(
   items: PurchaseItemInput[],
-  ctx: { purchaseNumber: string; taxRule?: PurchaseTaxRule; userId?: string }
+  ctx: ReceiveContext
 ) {
   const now = new Date().toISOString();
   for (const item of items) {
@@ -19,21 +32,24 @@ export async function receivePurchaseItems(
 
     const patch: Record<string, any> = {};
     const tracked = item.trackInventory !== undefined ? item.trackInventory : product.trackInventory !== false;
-    const currentStock = Number(product.stockQuantity ?? product.stock ?? 0);
-    const newStock = tracked ? currentStock + item.quantity : currentStock;
-    if (tracked) {
-      patch.stockQuantity = newStock;
-      patch.stock = newStock;
-    }
+    const pieces = linePieces(item);
+    const move = { delta: pieces, branch: ctx.branch, powers: item.powers };
+    if (tracked) Object.assign(patch, stockFields(product, move));
+    if (item.barcodeOption === 'SYSTEM') patch.unitBarcodes = true;
+    if (item.barcodeOption) patch.barcodeNotRequired = item.barcodeOption === 'NONE';
+    if (item.hsnCode && item.hsnCode !== product.hsnCode) patch.hsnCode = item.hsnCode;
     if (item.trackInventory !== undefined) patch.trackInventory = item.trackInventory;
     if (item.unitCost > 0) {
       // Store the effective (post-discount) purchase price as cost.
       const t = itemTotals(item, ctx.taxRule);
-      patch.costPrice = item.quantity > 0 ? Math.round(t.taxable / item.quantity) : item.unitCost;
+      patch.costPrice = pieces > 0 ? Math.round(t.taxable / pieces) : item.unitCost;
     }
     if (item.retailPrice !== undefined && item.retailPrice > 0) {
-      patch.sellingPrice = item.retailPrice;
-      if (!product.mrp || Number(product.mrp) < item.retailPrice) patch.mrp = item.retailPrice;
+      if ((item.unitFactor || 1) > 1) patch.boxPrice = item.retailPrice;
+      else {
+        patch.sellingPrice = item.retailPrice;
+        if (!product.mrp || Number(product.mrp) < item.retailPrice) patch.mrp = item.retailPrice;
+      }
     }
     if (item.gstPercent !== undefined && Number(product.gstPercent ?? -1) !== item.gstPercent && item.gstPercent >= 0) {
       patch.gstPercent = item.gstPercent;
@@ -41,22 +57,12 @@ export async function receivePurchaseItems(
     if (Object.keys(patch).length > 0) await SanityStore.update('product', product.id, patch);
 
     if (tracked) {
-      await SanityStore.create('inventoryMovement', {
-        productId: product.id,
-        productName: product.name,
-        movementType: 'PURCHASE',
-        quantityChange: item.quantity,
-        quantity: item.quantity,
-        previousQuantity: currentStock,
-        newQuantity: newStock,
-        notes: `Purchase ${ctx.purchaseNumber}`,
-        referenceId: ctx.purchaseNumber,
-        referenceType: 'PURCHASE',
-        createdBy: ctx.userId,
-        createdAt: now,
-        movementDate: now,
-        product: { id: product.id, name: product.name, sku: product.sku || '' },
-      });
+      let tx = SanityStore.transaction().create(movementDoc(product, move, { type: 'PURCHASE', referenceType: 'PURCHASE', referenceId: ctx.purchaseNumber, notes: `Purchase ${ctx.purchaseNumber}`, userId: ctx.userId }));
+      if (usesUnits({ ...product, ...patch })) {
+        const units = await newUnits(product, pieces, { branch: ctx.branch, note: `Received on ${ctx.purchaseNumber}`, by: ctx.userId, costPrice: patch.costPrice ?? product.costPrice, purchaseId: ctx.purchaseId, purchaseNumber: ctx.purchaseNumber });
+        for (const unit of units) tx = tx.create(unit);
+      }
+      await tx.commit();
     }
   }
 }
@@ -72,13 +78,20 @@ export async function creditVendorPurchase(vendorId: string | undefined, amount:
   });
 }
 
+const mergePowers = (a?: PowerQty, b?: PowerQty): PowerQty | undefined => {
+  if (!a || !b) return a || b;
+  const out = { ...a };
+  for (const [k, q] of Object.entries(b)) out[k] = (out[k] || 0) + q;
+  return out;
+};
+
 /** One product's quantity/price delta between two versions of a bill. */
 function indexItems(items: PurchaseItemInput[]) {
   const map = new Map<string, PurchaseItemInput>();
   for (const it of items) {
     if (!it.productId) continue;
     const cur = map.get(it.productId);
-    map.set(it.productId, cur ? { ...it, quantity: cur.quantity + it.quantity } : { ...it });
+    map.set(it.productId, cur ? { ...it, quantity: cur.quantity + it.quantity, powers: mergePowers(cur.powers, it.powers) } : { ...it });
   }
   return map;
 }
@@ -93,7 +106,7 @@ function indexItems(items: PurchaseItemInput[]) {
 export async function applyPurchaseEdit(
   oldItems: PurchaseItemInput[],
   newItems: PurchaseItemInput[],
-  ctx: { purchaseNumber: string; taxRule?: PurchaseTaxRule; userId?: string }
+  ctx: ReceiveContext
 ) {
   const before = indexItems(oldItems);
   const after = indexItems(newItems);
@@ -108,41 +121,34 @@ export async function applyPurchaseEdit(
     if (!product) continue;
 
     if (delta > 0 && next) {
-      await receivePurchaseItems([{ ...next, quantity: delta }], { ...ctx, purchaseNumber: `${ctx.purchaseNumber} (edit)` });
+      await receivePurchaseItems([{ ...next, quantity: delta, powers: powerChange(prev?.powers, next.powers) }], { ...ctx, purchaseNumber: `${ctx.purchaseNumber} (edit)` });
       continue;
     }
 
     const patch: Record<string, any> = {};
     const tracked = next?.trackInventory !== undefined ? next.trackInventory : product.trackInventory !== false;
-    if (delta < 0 && tracked) {
-      const currentStock = Number(product.stockQuantity ?? product.stock ?? 0);
-      const newStock = Math.max(0, currentStock + delta);
-      patch.stockQuantity = newStock;
-      patch.stock = newStock;
-      await SanityStore.create('inventoryMovement', {
-        productId: product.id,
-        productName: product.name,
-        movementType: 'PURCHASE_EDIT',
-        quantityChange: newStock - currentStock,
-        quantity: Math.abs(newStock - currentStock),
-        previousQuantity: currentStock,
-        newQuantity: newStock,
-        notes: `Purchase ${ctx.purchaseNumber} edited: quantity reduced`,
-        referenceId: ctx.purchaseNumber,
-        referenceType: 'PURCHASE',
-        createdBy: ctx.userId,
-        createdAt: now,
-        movementDate: now,
-        product: { id: product.id, name: product.name, sku: product.sku || '' },
-      });
+    const powers = powerChange(prev?.powers, next?.powers);
+    if ((delta < 0 || powers) && tracked) {
+      const pieces = linePieces({ quantity: -delta, unitFactor: (next || prev)?.unitFactor });
+      const move = { delta: pieces ? -Math.min(pieces, Math.max(0, stockOf(product))) : 0, branch: ctx.branch, powers };
+      Object.assign(patch, stockFields(product, move));
+      await SanityStore.create('inventoryMovement', movementDoc(product, move, { type: 'PURCHASE_EDIT', referenceType: 'PURCHASE', referenceId: ctx.purchaseNumber, notes: `Purchase ${ctx.purchaseNumber} edited: ${delta < 0 ? 'quantity reduced' : 'powers changed'}`, userId: ctx.userId }));
+      if (pieces && ctx.purchaseId && usesUnits(product)) {
+        const gone = (await findUnits('productId == $p && purchaseId == $id && status == "AVAILABLE"', { p: product.id, id: ctx.purchaseId })).slice(-pieces);
+        if (gone.length) {
+          let tx = SanityStore.transaction();
+          for (const unit of gone) tx = moveUnit(tx, unit, 'REMOVED', `Taken off purchase ${ctx.purchaseNumber}`, ctx.userId);
+          await tx.commit();
+        }
+      }
     }
     if (next) {
       if (next.unitCost > 0 && next.unitCost !== prev?.unitCost) {
         const t = itemTotals(next, ctx.taxRule);
-        patch.costPrice = next.quantity > 0 ? Math.round(t.taxable / next.quantity) : next.unitCost;
+        patch.costPrice = next.quantity > 0 ? Math.round(t.taxable / linePieces(next)) : next.unitCost;
       }
       if (next.retailPrice !== undefined && next.retailPrice > 0 && next.retailPrice !== prev?.retailPrice) {
-        patch.sellingPrice = next.retailPrice;
+        patch[(next.unitFactor || 1) > 1 ? 'boxPrice' : 'sellingPrice'] = next.retailPrice;
       }
     }
     if (Object.keys(patch).length > 0) await SanityStore.update('product', product.id, { ...patch, updatedAt: now });

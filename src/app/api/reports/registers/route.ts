@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { reportBranch } from '@/lib/branches';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { parseRange } from '@/lib/reports';
 import { buildRegister } from '@/lib/reports/registers';
@@ -13,7 +14,7 @@ export async function GET(req: Request) {
     if (!Object.hasOwn(REGISTERS, type)) return NextResponse.json({ success: false, message: 'Unknown report' }, { status: 400 });
     const key = type as RegisterKey;
     if ('adminOnly' in REGISTERS[key] && auth.role !== 'ADMIN') return NextResponse.json({ success: false, message: 'Only an admin can see this report' }, { status: 403 });
-    return NextResponse.json({ success: true, data: await buildRegister(key, parseRange(req.url)) });
+    return NextResponse.json({ success: true, data: await buildRegister(key, parseRange(req.url), (await reportBranch(req)).only) });
   } catch (error: any) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });
   }

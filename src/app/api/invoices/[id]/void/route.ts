@@ -4,6 +4,9 @@ import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { roundMoney } from '@/lib/billing';
 import { tracksInventory } from '@/lib/products/product-type';
+import { branchContext } from '@/lib/branches';
+import { linePieces, movementDoc, powerChange, stockFields } from '@/lib/inventory/stock';
+import { findUnits, moveUnit } from '@/lib/inventory/units';
 
 const voidSchema = z.object({
   reason: z.string().min(3).max(500).optional(),
@@ -47,34 +50,21 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       return NextResponse.json({ success: false, message: 'This bill already has a sales return. Return the remaining items instead of voiding it.' }, { status: 409 });
     }
 
+    const { branch } = await branchContext(invoice.branchId);
+    const number = invoice.invoiceNumber || id;
     for (const item of invoice.items || []) {
       if (!item.productId) continue;
       const product: any = await SanityStore.fetchOne('product', String(item.productId));
       if (!product || !tracksInventory(product)) continue;
-      const currentStock = Number(product.stockQuantity ?? product.stock ?? 0) || 0;
-      const restoredStock = currentStock + (Number(item.quantity) || 0);
-      await SanityStore.update('product', product.id, { stockQuantity: restoredStock, stock: restoredStock });
-
-      await SanityStore.create('inventoryMovement', {
-        productId: product.id,
-        productName: product.name,
-        movementType: 'RETURN',
-        quantityChange: Number(item.quantity) || 0,
-        quantity: Number(item.quantity) || 0,
-        previousQuantity: currentStock,
-        newQuantity: restoredStock,
-        notes: `Restored from voided invoice ${invoice.invoiceNumber || id}`,
-        referenceId: invoice.invoiceNumber || id,
-        referenceType: 'INVOICE',
-        createdBy: authGuard.id,
-        createdAt: new Date().toISOString(),
-        movementDate: new Date().toISOString(),
-        product: {
-          id: product.id,
-          name: product.name,
-          sku: product.sku || '',
-        },
-      });
+      const move = { delta: linePieces(item), branch, powers: powerChange(undefined, item.powers) };
+      await SanityStore.update('product', product.id, stockFields(product, move));
+      await SanityStore.create('inventoryMovement', movementDoc(product, move, { type: 'RETURN', referenceType: 'INVOICE', referenceId: number, notes: `Restored from voided invoice ${number}`, userId: authGuard.id }));
+    }
+    const sold = await findUnits('invoiceId == $id && status == "SOLD"', { id: String(invoice.id) });
+    if (sold.length) {
+      let tx = SanityStore.transaction();
+      for (const unit of sold) tx = moveUnit(tx, unit, 'AVAILABLE', `Invoice ${number} voided`, authGuard.id, { invoiceId: null, invoiceNumber: null });
+      await tx.commit();
     }
 
     const grandTotal = Number(invoice.grandTotal ?? invoice.finalAmount ?? invoice.totalAmount) || 0;

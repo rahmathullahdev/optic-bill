@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { SanityStore, nextDocumentNumber } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
+import { requestBranch } from '@/lib/branches';
+import { stockFields } from '@/lib/inventory/stock';
 import { categoryIdForms } from '@/lib/category-id';
 import { nextBarcode, productWithBarcode } from '@/lib/products/barcode';
 import { parsePaging, groqSlice, groqOrder, pagedMeta } from '@/lib/api/paging';
@@ -137,8 +139,7 @@ export async function POST(req: Request) {
     const initialStock = Number(body.initialStock ?? body.stockQuantity ?? body.stock ?? 0) || 0;
     const newProduct = await SanityStore.create('product', {
       ...body,
-      stockQuantity: initialStock,
-      stock: initialStock,
+      ...stockFields({}, { delta: initialStock, branch: (await requestBranch(req)).branch }),
       costPrice: Number(body.costPrice) || 0,
       sellingPrice: Number(body.sellingPrice) || 0,
       mrp: body.mrp ?? body.sellingPrice ?? 0,

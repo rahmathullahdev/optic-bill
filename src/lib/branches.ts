@@ -1,0 +1,59 @@
+import { SanityStore } from '@/lib/sanity/db';
+
+export interface Branch {
+  id: string;
+  name: string;
+  code?: string;
+  address?: string | null;
+  contactNumber?: string | null;
+  gstNumber?: string | null;
+  isActive: boolean;
+  /** The shop's first branch. Records made before branches existed belong to it. */
+  isMain: boolean;
+  /** Field on `product.branchStock`; the main branch has none, it holds whatever the others do not. */
+  stockKey: string | null;
+}
+
+/** All branches, oldest first. The oldest is the main branch; a shop with none works as one. */
+export async function loadBranches(): Promise<Branch[]> {
+  const rows = await SanityStore.fetchAll<any>('location');
+  return rows
+    .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))
+    .map((l, i) => ({
+      id: String(l.id), name: l.name, code: l.code, address: l.address, contactNumber: l.contactNumber, gstNumber: l.gstNumber,
+      isActive: l.isActive !== false, isMain: i === 0, stockKey: i === 0 ? null : `b_${String(l.id).replace(/\W/g, '_')}`,
+    }));
+}
+
+export interface BranchContext { branch: Branch | null; all: Branch[] }
+
+/** The branch with this id; an empty or unknown id means the main branch. Null when the shop has no branches. */
+export const branchById = (all: Branch[], id: unknown): Branch | null => all.find((b) => b.id === String(id ?? '')) || all[0] || null;
+
+export async function branchContext(id: unknown): Promise<BranchContext> {
+  const all = await loadBranches();
+  return { branch: branchById(all, id), all };
+}
+
+/** The branch the signed-in person is working in, sent by the app with every request. */
+export const requestBranch = (req: Request) => branchContext(req.headers.get('x-branch-id'));
+
+/** Fields that mark a record as made at a branch. */
+export const branchTag = (branch: Branch | null) => (branch ? { branchId: branch.id, branchName: branch.name } : {});
+
+/** Does a record belong to this branch? Records with no branch, or a deleted one, count for the main branch. */
+export function belongsTo(all: Branch[], branchId: string | null | undefined): (record: { branchId?: unknown } | null | undefined) => boolean {
+  if (!branchId || !all.length) return () => true;
+  return (record) => branchById(all, record?.branchId)?.id === branchId;
+}
+
+export type BranchOnly = (record: { branchId?: unknown } | null | undefined) => boolean;
+export const everyBranch: BranchOnly = () => true;
+
+/** The branch a report is limited to, chosen on the report page; none means the whole shop. */
+export async function reportBranch(req: Request): Promise<BranchContext & { only: BranchOnly }> {
+  const id = req.headers.get('x-report-branch');
+  const all = id ? await loadBranches() : [];
+  const branch = all.find((b) => b.id === id) || null;
+  return { branch, all, only: branch ? belongsTo(all, branch.id) : everyBranch };
+}

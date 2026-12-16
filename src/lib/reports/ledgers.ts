@@ -1,3 +1,5 @@
+import { stockAt, stockOf } from '@/lib/inventory/stock';
+import { everyBranch, type BranchContext, type BranchOnly } from '@/lib/branches';
 import { SanityStore } from '@/lib/sanity/db';
 import { monthKey } from '@/lib/dates';
 import { vendorBalances } from '@/lib/vendors/ledger';
@@ -16,9 +18,9 @@ export function purchaseDate(p: any): Date | null {
 }
 
 /** Purchases that were received: drafts and cancelled bills are left out of every report. */
-export async function loadPurchases(): Promise<any[]> {
+export async function loadPurchases(only: BranchOnly = everyBranch): Promise<any[]> {
   const rows = (await SanityStore.fetchAll('purchase')) as any[];
-  return rows.filter((p) => !['DRAFT', 'CANCELLED', 'VOID'].includes(String(p.status || 'COMPLETED').toUpperCase()));
+  return rows.filter(only).filter((p) => !['DRAFT', 'CANCELLED', 'VOID'].includes(String(p.status || 'COMPLETED').toUpperCase()));
 }
 
 /** Goods value before GST; bills entered before that was recorded have only a total and a tax. */
@@ -38,8 +40,8 @@ export function num(v: any): number {
 }
 
 /** Output GST (sales) and input GST (purchases) per month over the range, in paise. */
-export async function gstSummary(range: DateRange) {
-  const [invoices, purchases] = await Promise.all([loadInvoices(), loadPurchases()]);
+export async function gstSummary(range: DateRange, only: BranchOnly = everyBranch) {
+  const [invoices, purchases] = await Promise.all([loadInvoices(only), loadPurchases(only)]);
   const sales = invoicesInRange(invoices, range).filter(isRevenueBearing);
   const buys = purchasesInRange(purchases, range);
 
@@ -93,8 +95,8 @@ export async function gstSummary(range: DateRange) {
 }
 
 /** Customer dues (unpaid balances) and advances (paid more than billed). */
-export async function duesSummary() {
-  const [allInvoices, vendors, balances] = await Promise.all([loadInvoices(), SanityStore.fetchAll('vendor'), vendorBalances()]);
+export async function duesSummary(only: BranchOnly = everyBranch) {
+  const [allInvoices, vendors, balances] = await Promise.all([loadInvoices(only), SanityStore.fetchAll('vendor'), vendorBalances()]);
   const invoices = allInvoices.filter(isRevenueBearing);
   const payables = vendors
     .map((v: any) => ({ id: String(v.id), name: v.name || v.companyName || String(v.id), phone: v.phone || '', ...(balances.get(String(v.id)) || { balance: 0, purchases: 0, returns: 0, payments: 0, lastPaymentAt: null, lastPurchaseAt: null }) }))
@@ -142,7 +144,7 @@ export async function duesSummary() {
 }
 
 /** Stock on hand valued at cost and at selling price, grouped by category. */
-export async function closingStockSummary() {
+export async function closingStockSummary(at: BranchContext | null = null) {
   const [products, categories] = await Promise.all([SanityStore.fetchAll('product'), SanityStore.fetchAll('category')]);
   const catName = (id: any) => {
     const key = String(id ?? '').replace(/^category\./, '');
@@ -152,7 +154,7 @@ export async function closingStockSummary() {
   const groups = new Map<string, any>();
   for (const p of products as any[]) {
     if (p.isActive === false || p.trackInventory === false || p.isLabOrderItem) continue;
-    const stock = num(p.stockQuantity ?? p.stock);
+    const stock = at?.branch ? stockAt(p, at) : stockOf(p);
     const cat = catName(p.categoryId);
     const g = groups.get(cat.id) || { categoryId: cat.id, category: cat.name, products: 0, inStockProducts: 0, units: 0, costValue: 0, retailValue: 0 };
     g.products += 1;
@@ -177,11 +179,11 @@ const LOSS_REASONS: Record<string, RegExp> = {
 };
 
 /** Stock written off as damaged, lost or expired, valued at cost. */
-export async function lossDamageSummary(range: DateRange) {
+export async function lossDamageSummary(range: DateRange, only: BranchOnly = everyBranch) {
   const [movements, products] = await Promise.all([SanityStore.fetchAll('inventoryMovement'), SanityStore.fetchAll('product')]);
   const productById = new Map((products as any[]).map((p) => [String(p.id), p]));
   const rows: any[] = [];
-  for (const m of movements as any[]) {
+  for (const m of (movements as any[]).filter(only)) {
     if (String(m.movementType || '').toUpperCase() !== 'ADJUSTMENT_SUBTRACT') continue;
     const raw = m.movementDate || m.createdAt;
     const d = raw ? new Date(raw) : null;
@@ -230,15 +232,15 @@ export async function lossDamageSummary(range: DateRange) {
  * Goods are costed at the price recorded on the bill line when it was sold;
  * bills from before that was recorded use the product's current cost.
  */
-export async function profitLossSummary(range: DateRange) {
+export async function profitLossSummary(range: DateRange, only: BranchOnly = everyBranch) {
   const [invoices, legacyItems, returns, products, expenses, writeOffs, purchases] = await Promise.all([
     loadInvoices(),
     SanityStore.fetchAll<any>('invoiceItem'),
     SanityStore.fetchAll<any>('salesReturn'),
     SanityStore.fetchAll<any>('product'),
     SanityStore.fetchAll<any>('expense', '!defined(cancelledAt)'),
-    lossDamageSummary(range),
-    loadPurchases(),
+    lossDamageSummary(range, only),
+    loadPurchases(only),
   ]);
   const bare = (id: unknown) => String(id ?? '').replace(/^[a-zA-Z]+\./, '');
   const inRange = (raw: unknown) => { const d = new Date(String(raw)); return d >= range.start && d <= range.end; };
@@ -250,7 +252,7 @@ export async function profitLossSummary(range: DateRange) {
   const taxShare = (inv: any) => { const total = invoiceTotal(inv); return total > 0 ? num(inv.taxTotal ?? inv.taxAmount) / total : 0; };
   let missingCost = 0;
 
-  const sold = invoicesInRange(invoices, range);
+  const sold = invoicesInRange(invoices.filter(only), range);
   let sales = 0, goodsCost = 0;
   for (const inv of sold) {
     sales += invoiceTotal(inv) * (1 - taxShare(inv));
@@ -262,7 +264,7 @@ export async function profitLossSummary(range: DateRange) {
   }
   const invoiceById = new Map(invoices.map((i) => [bare(i.id), i]));
   let returned = 0;
-  for (const r of returns.filter((x) => inRange(x.returnDate || x.createdAt))) {
+  for (const r of returns.filter(only).filter((x) => inRange(x.returnDate || x.createdAt))) {
     const inv = invoiceById.get(bare(r.invoiceId));
     // A voided bill is already out of sales altogether.
     if (inv && !isRevenueBearing(inv)) continue;
@@ -272,7 +274,7 @@ export async function profitLossSummary(range: DateRange) {
       goodsCost -= unitCost(line, it.productId) * num(it.quantity);
     }
   }
-  const spent = expenses.filter((e) => inRange(e.expenseDate));
+  const spent = expenses.filter(only).filter((e) => inRange(e.expenseDate));
   const byPurpose = new Map<string, number>();
   for (const e of spent) byPurpose.set(e.purpose, (byPurpose.get(e.purpose) || 0) + num(e.amount));
   const expenseTotal = spent.reduce((s, e) => s + num(e.amount), 0);

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
+import { branchTag, requestBranch } from '@/lib/branches';
 import { deriveInvoiceStatus, invoiceBalance, roundMoney } from '@/lib/billing';
 
 const schema = z.object({
@@ -38,12 +39,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     }
 
     const now = new Date().toISOString();
+    const at = branchTag((await requestBranch(req)).branch);
     const newPayment = {
       amount: body.amount,
       paymentMethod: body.paymentMethod,
       referenceNumber: body.referenceNumber || '',
       notes: body.notes || '',
       status: 'COMPLETED',
+      ...at,
       date: now,
       recordedAt: now,
       recordedBy: authGuard.id,
@@ -72,6 +75,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
     await SanityStore.create('payment', {
       direction: 'INFLOW',
+      ...at,
       sourceType: 'INVOICE',
       sourceId: invoice.id,
       customerId: invoice.customerId,

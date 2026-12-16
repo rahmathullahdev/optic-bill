@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
+import { branchTag, requestBranch } from '@/lib/branches';
 import { nextDocumentNumber } from '@/lib/sanity/documentNumber';
 import { vendorLedger } from '@/lib/vendors/ledger';
 import { PAYMENT_METHODS } from '@/lib/payment-methods';
@@ -60,6 +61,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const now = new Date().toISOString();
     const payment = await SanityStore.create('vendorPayment', {
       paymentNumber,
+      ...branchTag((await requestBranch(req)).branch),
       vendorId: String(vendor.id),
       vendorName: vendor.name || vendor.companyName,
       amount: body.amount,

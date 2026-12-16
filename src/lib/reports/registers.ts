@@ -6,6 +6,7 @@ import { isPendingChallan } from '@/lib/purchases/challan';
 import { barcodeStatus } from '@/lib/products/barcode';
 import { DateRange, invoiceDate, invoiceTotal, invoicesInRange, isRevenueBearing, loadInvoices } from '@/lib/reports';
 import { loadPurchases, num, purchasesInRange, purchaseTaxable } from '@/lib/reports/ledgers';
+import { everyBranch, type BranchOnly } from '@/lib/branches';
 import type { RegisterColumn, RegisterData, RegisterKey } from '@/lib/reports/register-types';
 
 const col = (key: string, header: string, kind?: RegisterColumn['kind'], sum?: boolean): RegisterColumn => ({ key, header, kind, sum });
@@ -21,11 +22,11 @@ const sumQty = (items: any[]) => (items || []).reduce((s, i) => s + num(i.quanti
 const taxColumns = [col('taxable', 'Taxable value', 'money', true), col('cgst', 'CGST', 'money', true), col('sgst', 'SGST', 'money', true), col('igst', 'IGST', 'money', true), col('gst', 'Total GST', 'money', true), col('total', 'Bill total', 'money', true)];
 const taxOf = (d: any) => ({ cgst: num(d.cgst), sgst: num(d.sgst), igst: num(d.igst), gst: num(d.taxTotal ?? d.taxAmount) });
 
-type Builder = (range: DateRange) => Promise<RegisterData>;
+type Builder = (range: DateRange, only: BranchOnly) => Promise<RegisterData>;
 
 const builders: Record<RegisterKey, Builder> = {
-  purchases: async (range) => {
-    const [all, vendor] = await Promise.all([loadPurchases(), vendorNames()]);
+  purchases: async (range, only) => {
+    const [all, vendor] = await Promise.all([loadPurchases(only), vendorNames()]);
     return {
       columns: [col('date', 'Date', 'date'), col('bill', 'Bill No'), col('challan', 'Challan No'), col('supplier', 'Supplier'), col('quantity', 'Qty', 'number', true), col('taxable', 'Taxable value', 'money', true), col('gst', 'GST', 'money', true), col('total', 'Bill total', 'money', true), col('status', 'Status')],
       rows: newestFirst(purchasesInRange(all, range).map((p) => ({
@@ -34,8 +35,8 @@ const builders: Record<RegisterKey, Builder> = {
       }))),
     };
   },
-  'purchase-items': async (range) => {
-    const [all, vendor, products] = await Promise.all([loadPurchases(), vendorNames(), SanityStore.fetchAll<any>('product')]);
+  'purchase-items': async (range, only) => {
+    const [all, vendor, products] = await Promise.all([loadPurchases(only), vendorNames(), SanityStore.fetchAll<any>('product')]);
     const byId = new Map(products.map((p) => [String(p.id), p]));
     return {
       columns: [col('date', 'Date', 'date'), col('bill', 'Bill No'), col('supplier', 'Supplier'), col('code', 'Product code'), col('product', 'Product'), col('quantity', 'Qty', 'number', true), col('cost', 'Unit cost', 'money'), col('gst', 'GST %', 'number'), col('total', 'Amount', 'money', true)],
@@ -45,16 +46,16 @@ const builders: Record<RegisterKey, Builder> = {
       })))),
     };
   },
-  'gst-sales': async (range) => ({
+  'gst-sales': async (range, only) => ({
     columns: [col('date', 'Date', 'date'), col('bill', 'Invoice No'), col('party', 'Customer'), col('gstin', 'GSTIN'), ...taxColumns],
-    rows: newestFirst(invoicesInRange(await loadInvoices(), range).filter(isRevenueBearing).map((i) => {
+    rows: newestFirst(invoicesInRange(await loadInvoices(only), range).filter(isRevenueBearing).map((i) => {
       const tax = num(i.taxTotal ?? i.taxAmount);
       const total = invoiceTotal(i);
       return { id: i.id, href: `/orders/${i.id}`, date: invoiceDate(i)?.toISOString(), bill: i.invoiceNumber, party: i.customerName || 'Walk-in Customer', gstin: i.customerGstin || i.gstin, taxable: Math.max(0, total - num(i.roundOff) - tax), ...taxOf(i), total };
     })),
   }),
-  'gst-purchases': async (range) => {
-    const [all, vendors] = await Promise.all([loadPurchases(), SanityStore.fetchAll<any>('vendor')]);
+  'gst-purchases': async (range, only) => {
+    const [all, vendors] = await Promise.all([loadPurchases(only), SanityStore.fetchAll<any>('vendor')]);
     const byId = new Map(vendors.map((v) => [String(v.id), v]));
     return {
       columns: [col('date', 'Date', 'date'), col('bill', 'Bill No'), col('party', 'Supplier'), col('gstin', 'GSTIN'), ...taxColumns],
@@ -64,16 +65,16 @@ const builders: Record<RegisterKey, Builder> = {
       })),
     };
   },
-  expenses: async (range) => ({
+  expenses: async (range, only) => ({
     columns: [col('date', 'Date', 'date'), col('voucher', 'Voucher No'), col('type', 'Type'), col('purpose', 'Purpose'), col('supplier', 'Supplier'), col('amount', 'Amount', 'money', true), col('gst', 'GST', 'money', true), col('total', 'Total', 'money', true), col('method', 'Paid by'), col('status', 'Status')],
-    rows: newestFirst((await SanityStore.fetchAll<any>('expense', '!defined(cancelledAt)')).filter((e) => within(e.expenseDate, range)).map((e) => ({
+    rows: newestFirst((await SanityStore.fetchAll<any>('expense', '!defined(cancelledAt)')).filter(only).filter((e) => within(e.expenseDate, range)).map((e) => ({
       id: e.id, href: `/expenses?search=${encodeURIComponent(e.voucherNumber)}`, date: e.expenseDate, voucher: e.voucherNumber, type: EXPENSE_TYPES[e.type as keyof typeof EXPENSE_TYPES] || e.type, purpose: e.purpose,
       supplier: e.vendorName, amount: num(e.amount), gst: num(e.taxAmount), total: num(e.totalAmount), method: e.status === 'PAID' ? e.method : '', status: e.status === 'PAID' ? 'Paid' : 'Pending',
     }))),
   }),
-  'eye-tests': async (range) => ({
+  'eye-tests': async (range, only) => ({
     columns: [col('date', 'Date', 'datetime'), col('rx', 'Rx No'), col('customer', 'Customer'), col('mobile', 'Mobile'), col('patient', 'Patient'), col('right', 'Right eye'), col('left', 'Left eye'), col('type', 'Type'), col('doctor', 'Tested by')],
-    rows: newestFirst((await SanityStore.fetchAll<any>('prescription', 'countInRecords != false')).filter((r) => within(r.prescriptionDate || r.createdAt, range)).map((r) => {
+    rows: newestFirst((await SanityStore.fetchAll<any>('prescription', 'countInRecords != false')).filter(only).filter((r) => within(r.prescriptionDate || r.createdAt, range)).map((r) => {
       const t = primaryTest(r.tests);
       return {
         id: r.id, href: `/prescriptions/${r.id}`, date: r.prescriptionDate || r.createdAt, rx: r.prescriptionNumber, customer: r.customerName, mobile: r.customerPhone || r.patientMobile,
@@ -81,25 +82,25 @@ const builders: Record<RegisterKey, Builder> = {
       };
     })),
   }),
-  'order-forms': async (range) => {
+  'order-forms': async (range, only) => {
     const [jobs, vendor] = await Promise.all([SanityStore.fetchAll<any>('labJob'), vendorNames()]);
     return {
       columns: [col('date', 'Date', 'date'), col('job', 'Job No'), col('bill', 'Invoice No'), col('customer', 'Customer'), col('mobile', 'Mobile'), col('product', 'Lens'), col('power', 'Power'), col('quantity', 'Qty', 'number', true), col('lab', 'Lab'), col('expected', 'Expected', 'date'), col('status', 'Status')],
-      rows: newestFirst(jobs.filter((j) => within(j.createdAt, range)).map((j) => ({
+      rows: newestFirst(jobs.filter(only).filter((j) => within(j.createdAt, range)).map((j) => ({
         id: j.id, href: j.invoiceId ? `/orders/${j.invoiceId}/order-form` : `/lab-jobs/${j.id}`, date: j.createdAt, job: j.jobTicketNumber, bill: j.invoiceNumber, customer: j.customerName, mobile: j.customerPhone,
         product: j.productName, power: powerSnapshotLines(j.rxPower).join(' | '), quantity: num(j.quantity), lab: vendor(j), expected: j.expectedDate || j.expectedDeliveryDate, status: String(j.status || 'PENDING').replace(/_/g, ' '),
       }))),
     };
   },
-  'pending-orders': async () => ({
+  'pending-orders': async (_range, only) => ({
     columns: [col('date', 'Date', 'date'), col('bill', 'Order No'), col('customer', 'Customer'), col('mobile', 'Mobile'), col('total', 'Total', 'money', true), col('paid', 'Paid', 'money', true), col('balance', 'Balance', 'money', true), col('delivery', 'Delivery date', 'date'), col('status', 'Delivery status')],
-    rows: newestFirst((await pendingOrders()).map((i) => ({
+    rows: newestFirst((await pendingOrders(only)).map((i) => ({
       id: i.id, href: `/orders/${i.id}`, date: i.invoiceDate || i.createdAt, bill: i.invoiceNumber, customer: i.customerName || 'Walk-in Customer', mobile: i.customerPhone,
       total: invoiceTotal(i), paid: num(i.paidAmount), balance: i.balance, delivery: i.deliveryDate, status: String(i.deliveryStatus || 'PENDING').replace(/_/g, ' '),
     }))),
   }),
-  challans: async () => {
-    const [all, vendor] = await Promise.all([loadPurchases(), vendorNames()]);
+  challans: async (_range, only) => {
+    const [all, vendor] = await Promise.all([loadPurchases(only), vendorNames()]);
     return {
       columns: [col('date', 'Date', 'date'), col('challan', 'Challan No'), col('supplier', 'Supplier'), col('quantity', 'Qty', 'number', true), col('total', 'Value', 'money', true), col('items', 'Items')],
       rows: newestFirst(all.filter(isPendingChallan).map((p) => ({
@@ -137,11 +138,11 @@ const builders: Record<RegisterKey, Builder> = {
 };
 
 /** Bills still owed money, or with lab or delivery work not handed over; same rule as the Pending Orders page. */
-export async function pendingOrders(): Promise<any[]> {
+export async function pendingOrders(only: BranchOnly = everyBranch): Promise<any[]> {
   const bills = await SanityStore.fetchAll<any>('invoice', '!(coalesce(status, "") in ["VOID", "CANCELLED", "REFUNDED", "DRAFT"])');
-  return bills
+  return bills.filter(only)
     .map((i) => ({ ...i, balance: Math.max(0, invoiceBalance({ grandTotal: invoiceTotal(i), paidAmount: num(i.paidAmount ?? i.amountPaid), returnedAmount: num(i.returnedAmount), refundedAmount: num(i.refundedAmount) })) }))
     .filter((i) => i.balance > 0 || ((i.deliveryStatus || 'PENDING') !== 'DELIVERED' && ((i.labJobIds || []).length > 0 || i.deliveryDate)));
 }
 
-export const buildRegister = (key: RegisterKey, range: DateRange) => builders[key](range);
+export const buildRegister = (key: RegisterKey, range: DateRange, only: BranchOnly = everyBranch) => builders[key](range, only);

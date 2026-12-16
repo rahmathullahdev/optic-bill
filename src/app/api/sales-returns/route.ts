@@ -4,6 +4,10 @@ import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { nextDocumentNumber } from '@/lib/sanity/documentNumber';
 import { returnTotal, validateReturnLines, ReturnLineInput } from '@/lib/returns/lines';
 import { loadSalesReturnable, returnsEverything } from '@/lib/returns/sales';
+import { branchTag, requestBranch } from '@/lib/branches';
+import { linePieces, movementDoc, powerChange, stockPatch } from '@/lib/inventory/stock';
+import { takePowers, type PowerQty } from '@/lib/inventory/powers';
+import { findUnits, moveUnit } from '@/lib/inventory/units';
 import { deriveInvoiceStatus, invoiceBalance, roundMoney } from '@/lib/billing';
 
 const CREATED = 'coalesce(createdAt, _createdAt)';
@@ -102,15 +106,30 @@ export async function POST(req: Request) {
     const returnNumber = await nextDocumentNumber('return', 'RET', 1000);
     const now = new Date().toISOString();
 
-    const [products, customer] = await Promise.all([
+    const [products, customer, at, soldUnits, earlier] = await Promise.all([
       SanityStore.fetchMany('product', requested.map((r) => r.productId)),
       adjustedAmount > 0 && invoice.customerId ? SanityStore.fetchOne('customer', String(invoice.customerId)) : Promise.resolve(null),
+      requestBranch(req),
+      findUnits('invoiceId == $id && status == "SOLD"', { id: String(invoice.id) }),
+      SanityStore.fetchAll<any>('salesReturn', 'invoiceId == $id', { id: invoice.id }),
     ]);
+    const lineOf = (productId: string) => (invoice.items || []).find((l: any) => String(l.productId) === productId);
+    // Powers sold on the line that earlier returns have not brought back yet.
+    const powersLeft = (productId: string): PowerQty | undefined => {
+      let left: PowerQty | undefined = lineOf(productId)?.powers;
+      for (const r of earlier) for (const i of r.items || []) if (String(i.productId) === productId && i.powers) left = powerChange(i.powers, left);
+      return left;
+    };
+    const backAs = new Map(requested.map((r) => {
+      const pieces = linePieces({ quantity: r.quantity, unitFactor: lineOf(r.productId)?.unitFactor });
+      return [r.productId, { pieces, powers: takePowers(powersLeft(r.productId), pieces) }];
+    }));
     const productById = new Map<string, any>();
     for (const p of products) { productById.set(String(p.id), p); productById.set(String(p._id), p); }
 
     const returnDoc = SanityStore.newDoc('salesReturn', {
       returnNumber,
+      ...branchTag(at.branch),
       status: 'APPROVED',
       invoiceId: invoice.id,
       invoiceNumber: invoice.invoiceNumber,
@@ -118,7 +137,7 @@ export async function POST(req: Request) {
       customerName: invoice.customerName || null,
       customerPhone: invoice.customerPhone || null,
       invoiceDate: invoice.invoiceDate || invoice.createdAt || null,
-      items: requested.map((r) => ({ ...r, amount: r.unitValue * r.quantity })),
+      items: requested.map((r) => ({ ...r, amount: r.unitValue * r.quantity, powers: backAs.get(r.productId)?.powers })),
       reason: String(body.reason || 'OTHER'),
       refundMethod: String(body.refundMethod || 'CASH'),
       returnValue,
@@ -136,25 +155,13 @@ export async function POST(req: Request) {
       const product = productById.get(item.productId);
       if (!product) continue;
       if (product.trackInventory === false || product.isLabOrderItem === true) continue;
-      const currentStock = Number(product.stockQuantity ?? product.stock ?? 0);
-      const newStock = currentStock + item.quantity;
-      tx.patch(product._id || product.id, { set: { stockQuantity: newStock, stock: newStock, updatedAt: now } });
-      tx.create(SanityStore.newDoc('inventoryMovement', {
-        productId: product.id,
-        productName: product.name,
-        movementType: 'RETURN',
-        quantityChange: item.quantity,
-        quantity: item.quantity,
-        previousQuantity: currentStock,
-        newQuantity: newStock,
-        notes: `Sales return ${returnNumber} against ${invoice.invoiceNumber || invoice.id}`,
-        referenceId: returnNumber,
-        referenceType: 'RETURN',
-        createdBy: authGuard.id,
-        createdAt: now,
-        movementDate: now,
-        product: { id: product.id, name: product.name, sku: product.sku || '' },
-      }));
+      const { pieces, powers } = backAs.get(item.productId)!;
+      const move = { delta: pieces, branch: at.branch, powers };
+      tx.patch(product._id || product.id, (p: any) => stockPatch(p, product, move));
+      tx.create(movementDoc(product, move, { type: 'RETURN', referenceType: 'RETURN', referenceId: returnNumber, notes: `Sales return ${returnNumber} against ${invoice.invoiceNumber || invoice.id}`, userId: authGuard.id }));
+      for (const unit of soldUnits.filter((u) => u.productId === product.id).slice(-pieces)) {
+        moveUnit(tx, unit, 'AVAILABLE', `Returned by customer, ${returnNumber}`, authGuard.id, { invoiceId: null, invoiceNumber: null, ...branchTag(at.branch) });
+      }
     }
 
     const returnedAmount = priorValue + returnValue;
@@ -180,6 +187,7 @@ export async function POST(req: Request) {
     if (refundAmount > 0) {
       tx.create(SanityStore.newDoc('payment', {
         direction: 'OUTFLOW',
+        ...branchTag(at.branch),
         sourceType: 'SALES_RETURN',
         sourceId: invoice.id,
         invoiceId: invoice.id,

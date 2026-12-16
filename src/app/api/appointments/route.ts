@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
+import { branchTag, requestBranch } from '@/lib/branches';
 import { nextDocumentNumber } from '@/lib/sanity/documentNumber';
 import { findOrCreateCustomer } from '@/lib/customers/duplicates';
 
@@ -87,6 +88,7 @@ export async function POST(req: Request) {
     const appointmentNumber = await nextDocumentNumber('appointment', 'APT', 1000);
     const appointment = await SanityStore.create('appointment', {
       appointmentNumber,
+      ...branchTag((await requestBranch(req)).branch),
       customerId: customerId || null,
       customerName,
       customerPhone,

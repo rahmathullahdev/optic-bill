@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
+import { branchTag, requestBranch } from '@/lib/branches';
+import { stockAt, stockFields } from '@/lib/inventory/stock';
 
 export async function POST(req: Request) {
   const authGuard = await requireAuth(req, ['ADMIN']);
@@ -10,6 +12,7 @@ export async function POST(req: Request) {
     const body = await req.json();
     const adjustments = Array.isArray(body.adjustments) ? body.adjustments : [];
 
+    const at = await requestBranch(req);
     const entries: any[] = [];
     const updatedStockSummary: Record<string, number> = {};
     let successCount = 0;
@@ -23,7 +26,7 @@ export async function POST(req: Request) {
           continue;
         }
 
-        const currentStock = Number(product.stockQuantity ?? product.stock ?? 0);
+        const currentStock = stockAt(product, at);
         const qty = Number(item.quantity || 0);
 
         let newStock = currentStock;
@@ -37,15 +40,13 @@ export async function POST(req: Request) {
 
         const diff = newStock - currentStock;
 
-        await SanityStore.update('product', product.id, {
-          stockQuantity: newStock,
-          stock: newStock,
-        });
+        await SanityStore.update('product', product.id, stockFields(product, { delta: diff, branch: at.branch }));
 
         const entry = await SanityStore.create('inventoryMovement', {
           productId: product.id,
           productName: product.name,
           movementType: item.adjustmentType || 'ADJUSTMENT',
+          ...branchTag(at.branch),
           quantityChange: diff,
           quantity: Math.abs(diff),
           previousQuantity: currentStock,

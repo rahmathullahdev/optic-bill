@@ -1,4 +1,6 @@
 import { NextResponse } from 'next/server';
+import { reportBranch } from '@/lib/branches';
+import { stockAt, stockOf } from '@/lib/inventory/stock';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import {
@@ -20,6 +22,8 @@ export async function GET(req: Request) {
     const categoryFilter = url.searchParams.get('categoryId');
     const stockStatus = url.searchParams.get('stockStatus');
 
+    const at = await reportBranch(req);
+    const stockHere = (p: any) => (at.branch ? stockAt(p, at) : stockOf(p));
     const products = (await SanityStore.fetchAll('product')) as any[];
     const categories = (await SanityStore.fetchAll('category')) as any[];
 
@@ -28,7 +32,7 @@ export async function GET(req: Request) {
     // Movements come from the actual inventoryMovement ledger rather than the
     // hardcoded { stockIn: 50, stockOut: 20, adjustments: 5 } this route
     // returned before.
-    const movements = (await SanityStore.fetchAll('inventoryMovement')) as any[];
+    const movements = ((await SanityStore.fetchAll('inventoryMovement')) as any[]).filter(at.only);
     const inRange = movements.filter((m: any) => {
       const raw = m.movementDate || m.createdAt || m._createdAt;
       if (!raw) return false;
@@ -49,7 +53,7 @@ export async function GET(req: Request) {
     }
 
     // Sales reduce stock too; count them so stockOut reflects real outflow.
-    const invoices = await loadInvoices();
+    const invoices = await loadInvoices(at.only);
     const salesUnits = sumBy(
       invoicesInRange(invoices, range).flatMap((inv: any) => inv.items || []),
       (item: any) => Number(item.quantity) || 0
@@ -61,7 +65,7 @@ export async function GET(req: Request) {
 
     const scopedStock = scoped.map((p: any) => ({
       product: p,
-      stock: Number(p.stockQuantity ?? p.stock ?? 0),
+      stock: stockHere(p),
       threshold: Number(p.minStockAlert ?? 5),
     }));
 
@@ -90,14 +94,14 @@ export async function GET(req: Request) {
     const categoryBreakdown = categories
       .map((cat: any) => {
         const catProducts = products.filter((p: any) => String(p.categoryId) === String(cat.id));
-        const stock = sumBy(catProducts, (p: any) => Number(p.stockQuantity ?? p.stock ?? 0));
+        const stock = sumBy(catProducts, (p: any) => stockHere(p));
         return {
           category: cat.name,
           categoryId: cat.id,
           stock,
           value: sumBy(
             catProducts,
-            (p: any) => (Number(p.stockQuantity ?? p.stock ?? 0)) * (Number(p.costPrice) || 0)
+            (p: any) => stockHere(p) * (Number(p.costPrice) || 0)
           ),
           productCount: catProducts.length,
         };

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { SanityStore, nextDocumentNumber } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
+import { branchTag, requestBranch } from '@/lib/branches';
 import { findOrCreateCustomer } from '@/lib/customers/duplicates';
 
 export async function GET(req: Request) {
@@ -118,6 +119,7 @@ export async function POST(req: Request) {
 
     const newPrescription = await SanityStore.create('prescription', {
       ...rest,
+      ...branchTag((await requestBranch(req)).branch),
       customerId,
       patientId: rest.patientId ? String(rest.patientId) : rest.patientId,
       createdBy: authGuard.id,

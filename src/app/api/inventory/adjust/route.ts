@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
+import { branchTag, requestBranch } from '@/lib/branches';
+import { stockAt, stockFields } from '@/lib/inventory/stock';
 
 export async function POST(req: Request) {
   const authGuard = await requireAuth(req);
@@ -16,7 +18,8 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: false, message: 'Product not found' }, { status: 404 });
     }
 
-    const currentStock = Number(product.stockQuantity ?? product.stock ?? 0);
+    const at = await requestBranch(req);
+    const currentStock = stockAt(product, at);
     const qty = Number(quantity || 0);
 
     let calculatedStock = currentStock;
@@ -35,16 +38,14 @@ export async function POST(req: Request) {
     const diff = calculatedStock - currentStock;
 
     // Update product stock in Sanity
-    await SanityStore.update('product', product.id, {
-      stockQuantity: calculatedStock,
-      stock: calculatedStock,
-    });
+    await SanityStore.update('product', product.id, stockFields(product, { delta: diff, branch: at.branch }));
 
     // Create ledger movement record
     const movement = await SanityStore.create('inventoryMovement', {
       productId: product.id,
       productName: product.name,
       movementType: type,
+      ...branchTag(at.branch),
       quantityChange: diff,
       quantity: Math.abs(diff),
       previousQuantity: currentStock,

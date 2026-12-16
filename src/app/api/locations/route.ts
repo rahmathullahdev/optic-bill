@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
+import { loadBranches } from '@/lib/branches';
 
 export async function GET(req: Request) {
   // Readable by every signed-in user: BranchSelector loads this on app shell
@@ -9,8 +10,9 @@ export async function GET(req: Request) {
   if (isAuthResponse(authGuard)) return authGuard;
 
   try {
-    const locations = await SanityStore.fetchAll('location');
-    return NextResponse.json({ success: true, data: locations });
+    const activeOnly = new URL(req.url).searchParams.get('isActive') === 'true';
+    const branches = await loadBranches();
+    return NextResponse.json({ success: true, data: branches.filter((b) => b.isActive || !activeOnly) });
   } catch (error: any) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });
   }

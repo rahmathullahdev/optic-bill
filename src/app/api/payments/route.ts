@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
+import { branchTag, requestBranch } from '@/lib/branches';
 
 export async function GET(req: Request) {
   const authGuard = await requireAuth(req);
@@ -77,6 +78,7 @@ export async function POST(req: Request) {
     const newPayment = await SanityStore.create('payment', {
       ...body,
       paymentDate: body.paymentDate || new Date().toISOString(),
+      ...branchTag((await requestBranch(req)).branch),
     });
     return NextResponse.json({ success: true, data: newPayment });
   } catch (error: any) {

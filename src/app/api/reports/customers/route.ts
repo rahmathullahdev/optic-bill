@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { reportBranch } from '@/lib/branches';
 import { SanityStore } from '@/lib/sanity/db';
 import { monthKey } from '@/lib/dates';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
@@ -18,7 +19,7 @@ export async function GET(req: Request) {
   try {
     const range = parseRange(req.url);
     const customers = (await SanityStore.fetchAll('customer')) as any[];
-    const invoices = await loadInvoices();
+    const invoices = await loadInvoices((await reportBranch(req)).only);
 
     // Group purchases per customer so returning/new/retention are measured
     // instead of assumed. The old route hardcoded returningCustomers: 0 and

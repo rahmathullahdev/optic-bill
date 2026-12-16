@@ -5,6 +5,8 @@
  * All money values are integer paise. Percentages are plain numbers (0–100).
  */
 
+import { cleanPowers, type PowerQty } from '@/lib/inventory/powers';
+
 export type PurchaseTaxRule = "GST" | "IGST" | "NONE";
 
 export const PURCHASE_TAX_RULES: { value: PurchaseTaxRule; label: string; hint: string }[] = [
@@ -26,7 +28,21 @@ export interface PurchaseItemInput {
   trackInventory?: boolean;
   /** Free-text, e.g. lens power for lens rows */
   description?: string;
+  hsnCode?: string;
+  /** Pieces in each unit bought: a box of contact lenses is bought as 1 and stocked as its pieces. */
+  unitFactor?: number;
+  /** Lenses by power; the quantities add up to the line's quantity. */
+  powers?: PowerQty;
+  /** How the goods are labelled: a barcode per piece, one for the product, or none. */
+  barcodeOption?: BarcodeOption;
 }
+
+export type BarcodeOption = 'SYSTEM' | 'COMMON' | 'NONE';
+export const BARCODE_OPTIONS: { value: BarcodeOption; label: string }[] = [
+  { value: 'COMMON', label: 'One barcode for the product' },
+  { value: 'SYSTEM', label: 'A barcode for each piece' },
+  { value: 'NONE', label: 'No barcode needed' },
+];
 
 export interface PurchaseItemTotals {
   gross: number;
@@ -106,6 +122,10 @@ export function normalizePurchaseItem(raw: any): PurchaseItemInput {
     retailPrice: raw?.retailPrice !== undefined && raw?.retailPrice !== null && raw?.retailPrice !== "" ? Math.max(0, Math.round(Number(raw.retailPrice) || 0)) : undefined,
     trackInventory: raw?.trackInventory === undefined ? undefined : raw.trackInventory !== false,
     description: raw?.description ? String(raw.description) : undefined,
+    hsnCode: raw?.hsnCode ? String(raw.hsnCode).trim().slice(0, 20) : undefined,
+    unitFactor: Number(raw?.unitFactor) > 1 ? Math.round(Number(raw.unitFactor)) : undefined,
+    powers: cleanPowers(raw?.powers),
+    barcodeOption: BARCODE_OPTIONS.some((o) => o.value === raw?.barcodeOption) ? raw.barcodeOption : undefined,
   };
 }
 

@@ -4,6 +4,10 @@ import { computePricing, type PricingLine } from '@/lib/pricing';
 import { deriveInvoiceStatus, normalizeTaxMode, roundMoney } from '@/lib/billing';
 import { tracksInventory, allowsNegativeStock, needsLabJob } from '@/lib/products/product-type';
 import { invoiceDeliveryPatch } from '@/lib/lab-jobs/sync';
+import { branchContext } from '@/lib/branches';
+import { movementDoc, powerChange, powerShortage, stockAt, stockPatch } from '@/lib/inventory/stock';
+import { hasPowerStock, powerLabel, powersFromRx, type PowerQty } from '@/lib/inventory/powers';
+import { chooseUnits, findUnits, moveUnit, usesUnits, type StockUnit } from '@/lib/inventory/units';
 import { flatLineDiscount } from './line-discount';
 
 /** An error with the HTTP status the route should answer with. */
@@ -55,7 +59,7 @@ export async function applyInvoiceEdit(
   if (new Set(newIds).size !== newIds.length) throw new InvoiceEditError('Each product can be on the bill only once; change its quantity instead');
 
   const allIds = Array.from(new Set([...oldIds, ...newIds]));
-  const [products, settingsAll, offer, coupon, comboOffers, customer, jobs] = await Promise.all([
+  const [products, settingsAll, offer, coupon, comboOffers, customer, jobs, at] = await Promise.all([
     SanityStore.fetchMany<any>('product', allIds),
     SanityStore.fetchAll<any>('settings'),
     invoice.offerId ? SanityStore.fetchOne<any>('offer', String(invoice.offerId)) : null,
@@ -63,6 +67,7 @@ export async function applyInvoiceEdit(
     invoice.combos?.length ? SanityStore.fetchMany<any>('offer', invoice.combos.map((c: any) => c.offerId)) : [],
     invoice.customerId ? SanityStore.fetchOne<any>('customer', String(invoice.customerId)) : null,
     SanityStore.fetchAll<any>('labJob', 'invoiceId == $invoiceId', { invoiceId: String(invoice.id) }),
+    branchContext(invoice.branchId),
   ]);
   const productOf = (id: unknown) => products.find((p: any) => same(p.id, id));
   const settings: any = settingsAll[0] || null;
@@ -145,9 +150,29 @@ export async function applyInvoiceEdit(
   // Quantity change per product drives both stock and lab jobs.
   const qty = (list: { productId?: unknown; quantity?: unknown }[], id: string) => Number(list.find((i) => same(i.productId, id))?.quantity) || 0;
   const changes = allIds.map((id) => ({ id, product: productOf(id), from: qty(oldItems, id), to: qty(newItems, id) })).filter((c) => c.from !== c.to);
-  const stockChanges = changes.filter((c) => c.product && tracksInventory(c.product)).map((c) => ({ product: c.product, delta: c.to - c.from, stock: Number(c.product.stockQuantity ?? c.product.stock ?? 0) || 0 }));
-  for (const { product, delta, stock } of stockChanges) {
-    if (delta > stock && !allowsNegativeStock(product)) throw new InvoiceEditError(`Only ${stock} more unit(s) of ${product.name} in stock`, 409);
+  const oldLine = (id: string) => oldItems.find((i) => same(i.productId, id));
+  const factorOf = (id: string) => Number(oldLine(id)?.unitFactor) || 1;
+  /** Powers of a line at its new quantity, worked out the way it was sold. */
+  const powersAt = (id: string, product: any, to: number): PowerQty | undefined => {
+    const old = oldLine(id);
+    if (!to || !(old?.powers || hasPowerStock(product))) return undefined;
+    const pieces = to * factorOf(id);
+    const keys = Object.keys(old?.powers || {});
+    if (keys.length === 1) return { [keys[0]]: pieces };
+    const fromRx = old?.rxPower ? powersFromRx(old.rxPower, pieces, product.powerStockAdd === true) : 'choose its power on a new bill instead';
+    if (typeof fromRx === 'string') throw new InvoiceEditError(`${product.name} is stocked by power: ${fromRx}`, 409);
+    return fromRx;
+  };
+  const stockChanges = changes.filter((c) => c.product && tracksInventory(c.product)).map((c) => {
+    const powers = powersAt(c.id, c.product, c.to);
+    return { id: c.id, product: c.product, delta: (c.to - c.from) * factorOf(c.id), stock: stockAt(c.product, at), powers, powerDelta: powerChange(powers, oldLine(c.id)?.powers) };
+  });
+  for (const { product, delta, stock, powerDelta } of stockChanges) {
+    if (allowsNegativeStock(product)) continue;
+    if (delta > stock) throw new InvoiceEditError(`Only ${stock} more unit(s) of ${product.name} in stock`, 409);
+    const taken = Object.fromEntries(Object.entries(powerDelta || {}).filter(([, d]) => d < 0).map(([k, d]) => [k, -d]));
+    const short = powerShortage(product, taken, powerLabel);
+    if (short) throw new InvoiceEditError(short, 409);
   }
   const jobChanges = changes.filter((c) => c.product && needsLabJob(c.product)).map((c) => ({ ...c, job: jobs.find((j) => same(j.productId, c.id)) }));
   for (const { job } of jobChanges) {
@@ -157,6 +182,14 @@ export async function applyInvoiceEdit(
 
   const now = new Date().toISOString();
   const label = invoice.invoiceNumber || invoice.id;
+  const unitIds = stockChanges.filter((c) => usesUnits(c.product)).map((c) => c.product.id);
+  const units = unitIds.length ? await findUnits('productId in $ids && (status == "AVAILABLE" || (status == "SOLD" && invoiceId == $inv))', { ids: unitIds, inv: String(invoice.id) }) : [];
+  const unitMoves = stockChanges.filter((c) => usesUnits(c.product)).map((c) => {
+    const onBill = units.filter((u) => u.status === 'SOLD' && u.productId === c.product.id);
+    const back = c.delta < 0 ? onBill.slice(c.delta) : [];
+    const out = c.delta > 0 ? (chooseUnits(units, c.product.id, c.delta, [], at) as StockUnit[]) : [];
+    return { id: c.id, back, out, barcodes: [...onBill.filter((u) => !back.includes(u)), ...out].map((u) => u.barcode) };
+  });
   const newJobs = jobChanges.filter((c) => !c.job && c.from === 0);
   const [jobNumbers] = newJobs.length ? await allocateDocumentNumbers([{ series: 'lab-job', prefix: 'JOB', count: newJobs.length, start: 1000 }]) : [[]];
   const jobDocs = newJobs.map((c, i) => SanityStore.newDoc('labJob', {
@@ -179,6 +212,8 @@ export async function applyInvoiceEdit(
       discountPercent: l.discountPercent, gstPercent: l.gstPercent, hsnCode: l.hsnCode,
       grossAmount: l.grossAmount, discountAmount: l.discountAmount, taxableAmount: l.taxableAmount,
       taxAmount: l.taxAmount, total: l.total,
+      ...(stockChanges.some((c) => same(c.id, l.productId)) ? { powers: stockChanges.find((c) => same(c.id, l.productId))!.powers } : {}),
+      ...(unitMoves.some((c) => same(c.id, l.productId)) ? { unitBarcodes: unitMoves.find((c) => same(c.id, l.productId))!.barcodes } : {}),
       nonChargeable: !!newItems.find((i) => same(i.productId, l.productId))?.nonChargeable,
     };
   });
@@ -215,16 +250,14 @@ export async function applyInvoiceEdit(
   for (const doc of jobDocs) tx = tx.create(doc);
   for (const job of removedJobs) tx = tx.delete(String(job._id));
   for (const c of jobChanges) if (c.job && c.to > 0) tx = tx.patch(String(c.job._id), (p: Patch) => p.set({ quantity: c.to, updatedAt: now }));
-  for (const { product, delta, stock } of stockChanges) {
-    tx = tx.patch(String(product._id), (p: Patch) => p.setIfMissing({ stockQuantity: stock, stock }).dec({ stockQuantity: delta, stock: delta }).set({ updatedAt: now }));
-    tx = tx.create(SanityStore.newDoc('inventoryMovement', {
-      productId: product.id, productName: product.name, movementType: 'SALE_EDIT',
-      quantityChange: -delta, quantity: Math.abs(delta), previousQuantity: stock, newQuantity: stock - delta,
-      referenceType: 'INVOICE', referenceId: label,
-      notes: delta > 0 ? `Invoice ${label} edited: ${delta} more sold` : `Invoice ${label} edited: ${-delta} put back`,
-      createdBy: opts.user.id, createdAt: now, movementDate: now,
-      product: { id: product.id, name: product.name, sku: product.sku || '' },
-    }));
+  for (const { product, delta, powerDelta } of stockChanges) {
+    const move = { delta: -delta, branch: at.branch, powers: powerDelta };
+    tx = tx.patch(String(product._id), (p: Patch) => stockPatch(p, product, move));
+    tx = tx.create(movementDoc(product, move, { type: 'SALE_EDIT', referenceType: 'INVOICE', referenceId: label, notes: delta > 0 ? `Invoice ${label} edited: ${delta} more sold` : `Invoice ${label} edited: ${-delta} put back`, userId: opts.user.id }));
+  }
+  for (const { back, out } of unitMoves) {
+    for (const unit of back) tx = moveUnit(tx, unit, 'AVAILABLE', `Taken off invoice ${label}`, opts.user.id, { invoiceId: null, invoiceNumber: null });
+    for (const unit of out) tx = moveUnit(tx, unit, 'SOLD', `Added to invoice ${label}`, opts.user.id, { invoiceId: String(invoice.id), invoiceNumber: label });
   }
   if (couponDropped) tx = tx.patch(String(coupon._id), (p: Patch) => p.set({ usedCount: ownCoupon!.usedCount, updatedAt: now }));
   if (customer) {

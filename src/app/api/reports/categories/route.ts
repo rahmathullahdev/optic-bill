@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { reportBranch } from '@/lib/branches';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { parseRange, invoicesInRange, aggregateLines, sumBy, loadInvoices } from '@/lib/reports';
@@ -11,7 +12,7 @@ export async function GET(req: Request) {
     const range = parseRange(req.url);
     const categories = (await SanityStore.fetchAll('category')) as any[];
     const products = (await SanityStore.fetchAll('product')) as any[];
-    const invoices = await loadInvoices();
+    const invoices = await loadInvoices((await reportBranch(req)).only);
     const scoped = invoicesInRange(invoices, range);
 
     // Revenue per category is derived from real invoice lines. This route

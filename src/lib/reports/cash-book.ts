@@ -1,3 +1,4 @@
+import { everyBranch, type BranchOnly } from '@/lib/branches';
 import { SanityStore } from '@/lib/sanity/db';
 import type { DateRange } from '@/lib/reports';
 
@@ -10,6 +11,7 @@ export interface CashEntry {
   reference: string;
   party: string;
   href: string | null;
+  branchId?: string;
 }
 
 const when = (p: any) => p.recordedAt || p.paymentDate || p.date || p.createdAt;
@@ -24,7 +26,7 @@ const methodOf = (p: any) => String(p.paymentMethod || p.method || 'CASH').toUpp
  * only the bill, and a later balance payment writes both with one timestamp;
  * those doubles are counted once.
  */
-export async function loadCashBook(range: DateRange): Promise<CashEntry[]> {
+export async function loadCashBook(range: DateRange, only: BranchOnly = everyBranch): Promise<CashEntry[]> {
   const [invoices, payments, supplierPayments, expenses] = await Promise.all([
     SanityStore.fetchAll<any>('invoice', 'status != "DRAFT"'),
     SanityStore.fetchAll<any>('payment'),
@@ -44,8 +46,9 @@ export async function loadCashBook(range: DateRange): Promise<CashEntry[]> {
       if (!amount) continue;
       const at = when(p) || inv.invoiceDate || inv.createdAt;
       seen.add(key(inv.id, p));
-      entries.push({ at, kind: 'SALE', method: methodOf(p), amount, ...about });
-      if (p.status === 'REFUNDED') entries.push({ at: p.refundedAt || inv.voidedAt || at, kind: 'REFUND', method: methodOf(p), amount: -amount, ...about });
+      const branchId = p.branchId || inv.branchId;
+      entries.push({ at, kind: 'SALE', method: methodOf(p), amount, branchId, ...about });
+      if (p.status === 'REFUNDED') entries.push({ at: p.refundedAt || inv.voidedAt || at, kind: 'REFUND', method: methodOf(p), amount: -amount, branchId, ...about });
     }
   }
   for (const p of payments) {
@@ -55,15 +58,16 @@ export async function loadCashBook(range: DateRange): Promise<CashEntry[]> {
     const inv = invoiceOf.get(bare(invoiceId));
     const about = { reference: p.invoiceNumber || inv?.invoiceNumber || p.referenceNumber || '', party: inv?.customerName || 'Walk-in Customer', href: inv ? `/orders/${inv.id}` : null };
     const out = amount < 0 || p.direction === 'OUTFLOW';
-    entries.push({ at: when(p), kind: out ? 'REFUND' : 'SALE', method: methodOf(p), amount: out ? -Math.abs(amount) : amount, ...about });
+    entries.push({ at: when(p), kind: out ? 'REFUND' : 'SALE', method: methodOf(p), amount: out ? -Math.abs(amount) : amount, branchId: p.branchId || inv?.branchId, ...about });
   }
   for (const p of supplierPayments) {
-    entries.push({ at: when(p), kind: 'SUPPLIER', method: methodOf(p), amount: -(Number(p.amount) || 0), reference: p.paymentNumber || '', party: p.vendorName || 'Supplier', href: p.vendorId ? `/vendors/${p.vendorId}` : null });
+    entries.push({ at: when(p), kind: 'SUPPLIER', method: methodOf(p), amount: -(Number(p.amount) || 0), reference: p.paymentNumber || '', party: p.vendorName || 'Supplier', href: p.vendorId ? `/vendors/${p.vendorId}` : null, branchId: p.branchId });
   }
   for (const e of expenses) {
-    entries.push({ at: e.paidAt, kind: 'EXPENSE', method: methodOf(e), amount: -(Number(e.totalAmount) || 0), reference: e.voucherNumber, party: e.purpose, href: `/expenses?search=${encodeURIComponent(e.voucherNumber)}` });
+    entries.push({ at: e.paidAt, kind: 'EXPENSE', method: methodOf(e), amount: -(Number(e.totalAmount) || 0), reference: e.voucherNumber, party: e.purpose, href: `/expenses?search=${encodeURIComponent(e.voucherNumber)}`, branchId: e.branchId });
   }
   return entries
+    .filter(only)
     .filter((e) => { const d = new Date(e.at); return d >= range.start && d <= range.end; })
     .sort((a, b) => String(a.at).localeCompare(String(b.at)));
 }

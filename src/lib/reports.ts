@@ -1,4 +1,5 @@
 import { SanityStore } from '@/lib/sanity/db';
+import { everyBranch, type BranchOnly } from '@/lib/branches';
 import { MS_PER_DAY, dayKey, endOfDay, parseDay, startOfDay } from '@/lib/dates';
 
 export { MS_PER_DAY, dayKey, endOfDay, startOfDay };
@@ -167,8 +168,9 @@ export function paymentStatusCounts(invoices: any[]) {
   return { paid, partial, unpaid };
 }
 
-export async function loadInvoices() {
-  return (await SanityStore.fetchAll('invoice')) as any[];
+/** Bills of one branch, or of the whole shop. Orders not confirmed as a sale yet are left out. */
+export async function loadInvoices(only: BranchOnly = everyBranch) {
+  return ((await SanityStore.fetchAll('invoice', 'saleStage != "ORDER"')) as any[]).filter(only);
 }
 
 /**

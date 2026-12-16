@@ -66,6 +66,17 @@ export async function fetchClient<T>(endpoint: string, options: FetchOptions = {
   }
 
   const defaultHeaders: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+  // The branch picked in the header bar; the server works out stock and records for it.
+  if (typeof window !== "undefined") {
+    try {
+      const branch = JSON.parse(localStorage.getItem("activeBranch") || "null");
+      if (branch?.id) defaultHeaders["X-Branch-Id"] = String(branch.id);
+      const reportBranch = sessionStorage.getItem("reportBranch");
+      if (reportBranch && endpoint.startsWith("/reports/")) defaultHeaders["X-Report-Branch"] = reportBranch;
+    } catch {
+      // A damaged entry means the main branch.
+    }
+  }
 
   const restHeaders = rest.headers as any || {};
   let mergedHeaders: Record<string, string> = { ...defaultHeaders };
