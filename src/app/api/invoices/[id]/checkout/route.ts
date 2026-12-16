@@ -25,6 +25,10 @@ const checkoutSchema = z.object({
     age: z.union([z.string(), z.number()]).nullish(),
   }).nullish(),
   idempotencyKey: z.string().min(4).optional(),
+  /** Direct bills: a bill number typed by staff (must be unused) instead of the next INV number. */
+  invoiceNumber: z.string().trim().max(40).nullish(),
+  /** Direct bills: the sale date and time, for back-dated or externally numbered bills. */
+  invoiceDate: z.string().nullish(),
   discountPercent: z.coerce.number().min(0).max(100).optional(),
   discountAmount: z.coerce.number().min(0).optional(),
   roundToRupee: z.boolean().optional(),
@@ -100,8 +104,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const couponCode = body.couponCode ? String(body.couponCode).trim().toUpperCase() : '';
     const comboOfferIds = Array.from(new Set((body.combos || []).map((c) => c.offerId)));
     const rxIds = Array.from(new Set(body.items.map((i) => i.prescriptionId).filter((v): v is string => !!v)));
+    const manualNumber = body.invoiceNumber?.trim() || '';
+    const invoiceDate = body.invoiceDate ? new Date(body.invoiceDate) : null;
+    if (invoiceDate && Number.isNaN(invoiceDate.getTime())) return bad('Invalid bill date');
 
-    const [existing, products, offer, coupon, comboOffers, settingsAll, customer, prescriptions] = await Promise.all([
+    const [existing, products, offer, coupon, comboOffers, settingsAll, customer, prescriptions, numberTaken] = await Promise.all([
       body.idempotencyKey
         ? SanityStore.findWhere<any>('invoice', 'idempotencyKey == $key', { key: body.idempotencyKey })
         : Promise.resolve(null),
@@ -126,11 +133,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
             ).then((r) => r.customer)
           : Promise.resolve(null),
       rxIds.length ? SanityStore.fetchMany<any>('prescription', rxIds) : Promise.resolve([] as any[]),
+      manualNumber ? SanityStore.findWhere<any>('invoice', 'invoiceNumber == $n', { n: manualNumber }) : Promise.resolve(null),
     ]);
     if (existing) {
       return NextResponse.json({ success: true, data: { invoiceId: existing.id, invoice: existing, replayed: true } });
     }
     const settingsDoc: any = settingsAll[0] || null;
+    if (numberTaken) return bad(`Bill number ${manualNumber} is already used by another invoice`, 409);
 
     if (body.offerId && !offer) return bad('Selected offer is no longer available');
     if (couponCode && (!coupon || offerKind(coupon) !== 'COUPON')) return bad(`Coupon ${couponCode} not found`);
@@ -220,10 +229,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       .map((line, idx) => ({ line, product: lineProducts[idx] }))
       .filter(({ product }) => tracksInventory(product));
 
-    const [[invoiceNumber], jobNumbers] = await allocateDocumentNumbers([
-      { series: 'invoice', prefix: 'INV', count: 1, start: 1000 },
+    const [[allocatedNumber], jobNumbers] = await allocateDocumentNumbers([
+      { series: 'invoice', prefix: 'INV', count: manualNumber ? 0 : 1, start: 1000 },
       { series: 'lab-job', prefix: 'JOB', count: labLines.length, start: 1000 },
     ]);
+    const invoiceNumber = manualNumber || allocatedNumber;
 
     const labJobDocs = labLines.map(({ line, product, power }, i) =>
       SanityStore.newDoc('labJob', {
@@ -289,7 +299,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         recordedAt: now, recordedBy: authGuard.id,
       })),
       labJobIds: labJobIds.length ? labJobIds : undefined,
-      deliveryStatus: 'PENDING', invoiceDate: now, createdBy: authGuard.id,
+      deliveryStatus: 'PENDING', invoiceDate: invoiceDate ? invoiceDate.toISOString() : now, createdBy: authGuard.id,
     });
     for (const job of labJobDocs) job.invoiceId = invoiceDoc._id;
 

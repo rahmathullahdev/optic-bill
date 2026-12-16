@@ -19,6 +19,9 @@ export interface CheckoutPayload {
   }[];
   /** GST on top of prices, inside them, or none (defaults to the shop setting). */
   taxMode?: TaxMode;
+  /** Direct bills: bill number typed by staff (else the next INV number) and the sale date/time. */
+  invoiceNumber?: string;
+  invoiceDate?: string;
   notes?: string;
   /** Whole-bill discount typed by staff: percent (0-100) or paise. */
   cartDiscount?: { type: 'PERCENT' | 'AMOUNT'; value: number } | null;
