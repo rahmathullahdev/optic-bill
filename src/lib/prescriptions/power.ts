@@ -47,8 +47,11 @@ export interface RxEyePower {
   sph?: string | null;
   cyl?: string | null;
   axis?: number | string | null;
+  va?: string | null;
   add?: string | null;
   pd?: string | null;
+  /** Near-vision reading, when the test recorded one (printed on the order form). */
+  nv?: EyeValues | null;
 }
 
 /**
@@ -66,14 +69,21 @@ export interface RxPowerSnapshot {
   right?: RxEyePower | null;
   left?: RxEyePower | null;
   totalPd?: string | null;
+  /** Lens types ticked on the prescription (Progressive, Bifocal…), for the order form. */
+  lensTypes?: string[] | null;
 }
 
 const eyePower = (test: any, side: "right" | "left"): RxEyePower | null => {
   const dv = test?.[`${side}EyeDv`] || {};
+  const nv = test?.[`${side}EyeNv`] || {};
   const add = test?.[`${side}EyeAdd`] ?? null;
   const pd = test?.[`${side}EyePd`] ?? null;
   if (!dv.sph && !dv.cyl && !add) return null;
-  return { sph: dv.sph ?? null, cyl: dv.cyl ?? null, axis: dv.axis ?? null, add, pd };
+  const hasNv = !!(nv.sph || nv.cyl);
+  return {
+    sph: dv.sph ?? null, cyl: dv.cyl ?? null, axis: dv.axis ?? null, va: dv.va ?? null, add, pd,
+    nv: hasNv ? { sph: nv.sph ?? null, cyl: nv.cyl ?? null, axis: nv.axis ?? null, va: nv.va ?? null } : null,
+  };
 };
 
 /** Builds the snapshot for the chosen eyes from the prescription's primary test. */
@@ -89,6 +99,7 @@ export function powerSnapshot(rx: any, eyes: RxEye[]): RxPowerSnapshot {
     right: chosen.includes("R") ? eyePower(test, "right") : null,
     left: chosen.includes("L") ? eyePower(test, "left") : null,
     totalPd: test?.totalPd ?? null,
+    lensTypes: Array.isArray(rx?.lensTypes) && rx.lensTypes.length ? rx.lensTypes : null,
   };
 }
 
