@@ -1,6 +1,15 @@
 import { NextResponse } from 'next/server';
 import { SanityStore } from '@/lib/sanity/db';
 import { extractBearerToken, verifyToken, type Role, type SessionUser } from '@/lib/jwt';
+import { defaultRolesFor } from '@/lib/auth/policy';
+
+function safePathname(url: string): string {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return '/';
+  }
+}
 
 export type { Role, SessionUser } from '@/lib/jwt';
 export { ROLES, getJwtSecret, getTokenExpiry, signToken, verifyToken, extractBearerToken } from '@/lib/jwt';
@@ -51,7 +60,10 @@ export async function requireAuth(
   if (!user) return unauthorized('Account no longer exists');
   if (user.isActive === false) return forbidden('This account has been deactivated');
 
-  if (allowedRoles && !allowedRoles.includes(session.role)) {
+  // Explicit roles from the handler win; otherwise the central matrix in
+  // lib/auth/policy.ts decides, so no route is left on "any signed-in user".
+  const roles = allowedRoles ?? defaultRolesFor(req.method, safePathname(req.url));
+  if (!roles.includes(session.role)) {
     return forbidden();
   }
 
