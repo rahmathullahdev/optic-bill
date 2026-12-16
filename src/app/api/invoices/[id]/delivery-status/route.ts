@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
+import { confirmSale } from '@/lib/invoices/confirm';
 import { setInvoiceDeliveryStatus } from '@/lib/lab-jobs/sync';
 
 /**
@@ -25,7 +26,9 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       return NextResponse.json({ success: false, message: 'A voided or cancelled invoice cannot be delivered' }, { status: 409 });
     }
     const updated = await setInvoiceDeliveryStatus(invoice, deliveryStatus);
-    return NextResponse.json({ success: true, data: updated });
+    // Handing an order over makes it a sale.
+    const sale = deliveryStatus === 'DELIVERED' ? await confirmSale(invoice.id, authGuard.id) : null;
+    return NextResponse.json({ success: true, data: { ...updated, ...(sale ? { ...sale, saleStage: 'SALE' } : {}) } });
   } catch (error: any) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });
   }

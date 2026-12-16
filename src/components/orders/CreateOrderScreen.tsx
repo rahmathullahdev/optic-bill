@@ -43,6 +43,8 @@ import { useFetch } from "@/hooks/useApi";
 import { PrintableInvoice } from "@/components/orders/print/PrintableInvoice";
 import { PrintableReceipt } from "@/components/invoices/PrintableReceipt";
 import { useReactToPrint } from "react-to-print";
+import { isOrder } from "@/lib/invoices/stage";
+import { needsLabJob } from "@/lib/products/product-type";
 import { SettingsService, ApiSettings } from "@/services/settings.service";
 import { dayKey } from "@/lib/dates";
 import type { FreePackage } from "@/lib/settings/shop";
@@ -415,7 +417,13 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
     setAmountPaid(grandTotal / 100);
   };
 
-  const handleSubmit = async () => {
+  // With the order stage on, anything to be made or still to be paid is booked
+  // as an order; a paid counter sale is billed straight away. The second
+  // button does the other.
+  const orderStage = !!settings?.orderStage && !direct;
+  const bookFirst = orderStage && lineItems.length > 0 && (balanceDue > 0 || lineItems.some((i) => needsLabJob(i.product)));
+
+  const handleSubmit = async (asOrder = bookFirst) => {
     if (lineItems.length === 0) {
       toast.error("Please add at least one product.");
       return;
@@ -470,6 +478,7 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
           unitBarcodes: i.unitBarcodes?.length ? i.unitBarcodes : undefined,
         })),
         taxMode,
+        asOrder: asOrder || undefined,
         notes: orderNotes.trim() || undefined,
         offerId: selectedOfferId,
         couponCode: coupon?.code || undefined,
@@ -495,7 +504,7 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
       // Fetch the full invoice details immediately so we can print it
       const fullInvoice = await OrderService.getOrderById(newInvoice.invoiceId);
       
-      toast.success("Order created successfully!");
+      toast.success(isOrder(fullInvoice) ? `Order ${fullInvoice.invoiceNumber} booked` : "Order created successfully!");
       // Reset state immediately so useEffect doesn't re-save the draft
       setLineItems([]);
       setWalkIn(EMPTY_WALK_IN);
@@ -618,18 +627,20 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
     const successGrand = Number(successInvoice.grandTotal ?? 0);
     const successPaid = Number(successInvoice.paidAmount ?? successInvoice.amountPaid ?? 0);
     const successBalance = Math.max(0, successGrand - successPaid);
-    const isAdvance = successBalance > 0;
+    const isAdvance = successBalance > 0 || isOrder(successInvoice);
     return (
       <PageContainer title={isAdvance ? "Order Booked" : "Order Successful"} description="The checkout session has completed.">
         <div className="flex flex-col items-center justify-center p-12 bg-card border rounded-lg mt-12 text-center max-w-3xl mx-auto shadow-sm" data-testid="checkout-success">
           <div className="h-16 w-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mb-6">
             <CheckCircle2 className="h-8 w-8" />
           </div>
-          <h2 className="text-2xl font-bold mb-2">{isAdvance ? "Advance Received" : "Invoice Created!"}</h2>
+          <h2 className="text-2xl font-bold mb-2">{isOrder(successInvoice) ? "Order Booked" : isAdvance ? "Advance Received" : "Invoice Created!"}</h2>
           <p className="text-muted-foreground mb-2">
             {successInvoice.invoiceNumber ? <span className="font-mono font-medium text-foreground">{successInvoice.invoiceNumber}</span> : null}
             {successInvoice.invoiceNumber ? " · " : ""}
-            {isAdvance
+            {isOrder(successInvoice)
+              ? "The bill number is given when you deliver the order or confirm the sale."
+              : isAdvance
               ? "The order is saved as pending. Collect the balance on delivery."
               : "The order has been successfully saved to the ledger and inventory has been deducted."}
           </p>
@@ -647,7 +658,7 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
             </Button>
             <Button onClick={() => handlePrintInvoice()} size="lg" variant="outline" className="h-16 text-lg relative">
               <FileText className="mr-2 h-6 w-6" />
-              Print A4 Bill
+              {isOrder(successInvoice) ? "Print A4 Order" : "Print A4 Bill"}
               <span className="absolute right-4 text-xs font-mono opacity-60 border border-current/30 px-1.5 py-0.5 rounded">[F12]</span>
             </Button>
           </div>
@@ -1197,7 +1208,8 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
                   className="w-full h-12 text-lg relative" 
                   size="lg" 
                   disabled={isSubmitting || lineItems.length === 0}
-                  onClick={handleSubmit}
+                  onClick={() => handleSubmit()}
+                  id="checkout-submit"
                 >
                   {isSubmitting ? (
                     <>
@@ -1207,11 +1219,16 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
                   ) : (
                     <>
                       <Save className="mr-2 h-5 w-5" />
-                      {lineItems.length > 0 && balanceDue > 0 ? "Book Order & Advance Receipt" : "Complete Checkout"}
+                      {bookFirst || (!orderStage && lineItems.length > 0 && balanceDue > 0) ? "Book Order & Advance Receipt" : "Complete Checkout"}
                       <span className="absolute right-4 text-xs font-mono opacity-60 border border-primary-foreground/30 px-1.5 py-0.5 rounded">[F10]</span>
                     </>
                   )}
                 </Button>
+                {orderStage && lineItems.length > 0 && (
+                  <Button id="checkout-other" variant="outline" className="mt-2 w-full" disabled={isSubmitting} onClick={() => handleSubmit(!bookFirst)}>
+                    {bookFirst ? "Bill it now instead" : "Book as an order instead"}
+                  </Button>
+                )}
               </div>
             </Card>
           </div>

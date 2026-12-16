@@ -36,6 +36,10 @@ export function SalesPrintSettings({ settings, onChange, onSave }: { settings: A
             <input id="round-default" type="checkbox" className="h-4 w-4" checked={!!settings.roundToRupeeDefault} onChange={(e) => onChange({ roundToRupeeDefault: e.target.checked })} />
             Round the bill to the nearest rupee
           </label>
+          <label className="flex items-start gap-2 text-sm md:col-span-2">
+            <input id="order-stage" type="checkbox" className="mt-0.5 h-4 w-4" checked={!!settings.orderStage} onChange={(e) => onChange({ orderStage: e.target.checked })} />
+            <span>Book an order first, bill later<span className="block text-muted-foreground">An order gets an order number when booked, and its bill number when the goods are handed over. It counts as a sale only from then. Direct bills stay possible.</span></span>
+          </label>
         </div>
       </SettingsSection>
 

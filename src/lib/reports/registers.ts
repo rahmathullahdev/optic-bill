@@ -1,3 +1,4 @@
+import { isOrder } from '@/lib/invoices/stage';
 import { SanityStore } from '@/lib/sanity/db';
 import { invoiceBalance } from '@/lib/billing';
 import { EXPENSE_TYPES } from '@/lib/expenses';
@@ -150,7 +151,7 @@ export async function pendingOrders(only: BranchOnly = everyBranch): Promise<any
   const bills = await SanityStore.fetchAll<any>('invoice', '!(coalesce(status, "") in ["VOID", "CANCELLED", "REFUNDED", "DRAFT"])');
   return bills.filter(only)
     .map((i) => ({ ...i, balance: Math.max(0, invoiceBalance({ grandTotal: invoiceTotal(i), paidAmount: num(i.paidAmount ?? i.amountPaid), returnedAmount: num(i.returnedAmount), refundedAmount: num(i.refundedAmount) })) }))
-    .filter((i) => i.balance > 0 || ((i.deliveryStatus || 'PENDING') !== 'DELIVERED' && ((i.labJobIds || []).length > 0 || i.deliveryDate)));
+    .filter((i) => isOrder(i) || i.balance > 0 || ((i.deliveryStatus || 'PENDING') !== 'DELIVERED' && ((i.labJobIds || []).length > 0 || i.deliveryDate)));
 }
 
 export const buildRegister = (key: RegisterKey, range: DateRange, only: BranchOnly = everyBranch) => builders[key](range, only);

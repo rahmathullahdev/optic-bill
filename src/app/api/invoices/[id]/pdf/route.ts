@@ -1,6 +1,7 @@
 ﻿import { NextResponse } from 'next/server';
 import PDFDocument from 'pdfkit';
 import { SanityStore } from '@/lib/sanity/db';
+import { billTitle, isOrder } from '@/lib/invoices/stage';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { formatMoney } from '@/lib/billing';
 import { invoiceTotal } from '@/lib/reports';
@@ -27,10 +28,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     const contact = [settings.phone, settings.email, settings.gstNumber ? `GSTIN: ${settings.gstNumber}` : ''].filter(Boolean).join(' | ');
     if (contact) doc.fontSize(9).text(contact, { align: 'center' });
     doc.moveDown(0.5);
-    doc.fontSize(14).text('TAX INVOICE', { align: 'center', underline: true });
+    doc.fontSize(14).text(billTitle(invoice), { align: 'center', underline: true });
     doc.moveDown();
 
-    const left = [`Invoice No: ${invoice.invoiceNumber || id}`, `Date: ${new Date(invoice.invoiceDate || invoice.createdAt).toLocaleDateString('en-IN')}`, `Status: ${invoice.status || ''}`, invoice.deliveryStatus ? `Delivery: ${invoice.deliveryStatus}` : ''].filter(Boolean).join('\n');
+    const left = [`${isOrder(invoice) ? 'Order' : 'Invoice'} No: ${invoice.invoiceNumber || id}`, `Date: ${new Date(invoice.invoiceDate || invoice.createdAt).toLocaleDateString('en-IN')}`, `Status: ${invoice.status || ''}`, invoice.deliveryStatus ? `Delivery: ${invoice.deliveryStatus}` : ''].filter(Boolean).join('\n');
     const right = [`Customer: ${invoice.customerName || 'Walk-in Customer'}`, invoice.customerPhone ? `Phone: ${invoice.customerPhone}` : '', invoice.deliveryDate ? `Due/Delivery: ${new Date(invoice.deliveryDate).toLocaleDateString('en-IN')}` : ''].filter(Boolean).join('\n');
     const colWidth = (doc.page.width - doc.page.margins.left - doc.page.margins.right) / 2;
     const topY = doc.y;

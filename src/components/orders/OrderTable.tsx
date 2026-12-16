@@ -19,6 +19,7 @@ import Link from "next/link";
 import { formatCurrency } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import { handleRowClick } from "@/lib/table-utils";
+import { isOrder } from "@/lib/invoices/stage";
 import { ExportService } from "@/services/export.service";
 import { toast } from "sonner";
 import { orderReadyMessage, orderSummaryMessage, whatsappLink } from "@/lib/whatsapp";
@@ -163,6 +164,8 @@ export function OrderTable({
                 <TableCell className="whitespace-nowrap" data-label="Invoice">
                   <div className="flex flex-col">
                     <span className="font-medium text-foreground">{order.invoiceNumber}</span>
+                    {isOrder(order) && order.status !== "VOID" && <span className="text-xs font-medium text-blue-700 dark:text-blue-300" data-testid="order-stage">Order, not billed</span>}
+                    {order.saleStage === "SALE" && order.orderNumber && <span className="text-xs text-muted-foreground">Order {order.orderNumber}</span>}
                     <span className="text-xs text-muted-foreground">
                       {new Date(order.createdAt).toLocaleDateString(undefined, { 
                         month: 'short', day: 'numeric', year: 'numeric'
@@ -288,7 +291,7 @@ export function OrderTable({
                             </Link>
                           </DropdownMenuItem>
                         )}
-                        {!["VOID", "DRAFT", "CANCELLED"].includes(String(order.status)) && (
+                        {!isOrder(order) && !["VOID", "DRAFT", "CANCELLED"].includes(String(order.status)) && (
                           <DropdownMenuItem asChild>
                             <Link href={`/sales/returns?invoice=${encodeURIComponent(order.id)}`} data-testid="order-return">
                               <Undo2 className="mr-2 h-4 w-4" /> Return Items

@@ -1,6 +1,7 @@
 import { ApiInvoice } from "@/types/order";
 import { OrderStatusBadge } from "../OrderStatusBadge";
 import { PaymentStatusBadge } from "../PaymentStatusBadge";
+import { isOrder } from "@/lib/invoices/stage";
 import { CalendarIcon, FileTextIcon } from "lucide-react";
 
 export function OrderHeader({ invoice }: { invoice: ApiInvoice }) {
@@ -10,6 +11,7 @@ export function OrderHeader({ invoice }: { invoice: ApiInvoice }) {
         <div className="flex items-center gap-3 mb-2">
           <FileTextIcon className="h-6 w-6 text-primary" />
           <h1 className="text-2xl font-bold text-foreground">{invoice.invoiceNumber}</h1>
+          {isOrder(invoice) && <span className="text-xs font-semibold uppercase tracking-wide rounded-full px-2 py-0.5 bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300" data-testid="order-stage-badge">Order, not billed</span>}
           <OrderStatusBadge status={invoice.status || "COMPLETED"} />
           <PaymentStatusBadge status={invoice.paymentStatus} />
           {Number(invoice.returnedAmount) > 0 && (
@@ -23,6 +25,7 @@ export function OrderHeader({ invoice }: { invoice: ApiInvoice }) {
             <CalendarIcon className="h-4 w-4" />
             <span>Created: {new Date(invoice.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}</span>
           </div>
+          {invoice.saleStage === "SALE" && invoice.orderNumber && <span>Order {invoice.orderNumber}</span>}
           {invoice.dueDate && (
             <div className="flex items-center gap-1.5">
               <CalendarIcon className="h-4 w-4" />

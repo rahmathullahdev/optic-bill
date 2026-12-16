@@ -24,11 +24,12 @@ const bare = (id: unknown) => String(id ?? '').replace(/^[a-zA-Z]+\./, '');
 const iso = (raw: unknown) => { const d = new Date(String(raw)); return Number.isNaN(d.getTime()) ? new Date(0).toISOString() : d.toISOString(); };
 
 export async function loadBooks(): Promise<Books> {
-  const [ledgers, own, methods, invoices, purchases, salesReturns, purchaseReturns, expenses, cash, writeOffs, products, legacyItems, customers, vendors, stock] = await Promise.all([
+  const [ledgers, own, methods, invoices, purchases, salesReturns, purchaseReturns, expenses, cash, writeOffs, products, legacyItems, customers, vendors, stock, orders] = await Promise.all([
     loadLedgers(), loadOwnVouchers(), methodLedgerIds(), loadInvoices(), loadPurchases(),
     SanityStore.fetchAll<any>('salesReturn'), SanityStore.fetchAll<any>('purchaseReturn'), SanityStore.fetchAll<any>('expense', '!defined(cancelledAt)'),
     loadCashBook(ALL_TIME), lossDamageSummary(ALL_TIME), SanityStore.fetchAll<any>('product'), SanityStore.fetchAll<any>('invoiceItem'),
     SanityStore.fetchAll<any>('customer'), SanityStore.fetchAll<any>('vendor'), closingStockSummary(),
+    SanityStore.fetchAll<any>('invoice', 'saleStage == "ORDER"'),
   ]);
   const vouchers: Voucher[] = [];
   const customerName = new Map(customers.map((c) => [bare(c.id), c.fullName || c.name || c.phone]));
@@ -63,6 +64,11 @@ export async function loadBooks(): Promise<Books> {
       { id: `sale:${inv.id}`, number: inv.invoiceNumber || String(inv.id), type: 'SALES', date: invoiceDate(inv)?.toISOString() || '', href: `/orders/${inv.id}`, branchId: inv.branchId, branchName: inv.branchName },
       [[party('customer', inv.customerId, inv.customerName || 'Customer'), total], [sys('sales'), tax - total], [sys('output-gst'), -tax], [sys('goods-cost'), cost], [sys('stock'), -cost]],
     );
+  }
+  // Goods of a booked order have left the shelf but are not sold until the sale is confirmed.
+  for (const o of orders.filter(isRevenueBearing)) {
+    const cost = Math.round(goodsCost(o));
+    post({ id: `order:${o.id}`, number: o.invoiceNumber, type: 'JOURNAL', date: o.createdAt, narration: 'Goods kept for an order', href: `/orders/${o.id}`, branchId: o.branchId, branchName: o.branchName }, [[sys('order-goods'), cost], [sys('stock'), -cost]]);
   }
   for (const r of salesReturns) {
     const inv = invoiceById.get(bare(r.invoiceId));

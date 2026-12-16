@@ -21,6 +21,7 @@ import { InvoiceSummary } from "@/components/orders/details/InvoiceSummary";
 import { OrderChangesCard } from "@/components/orders/details/OrderChangesCard";
 import { PaymentTimeline } from "@/components/orders/details/PaymentTimeline";
 import { OrderActionsBar } from "@/components/orders/details/OrderActionsBar";
+import { isOrder } from "@/lib/invoices/stage";
 import { printableLines } from "@/lib/invoices/line-detail";
 import { PrintableInvoice } from "@/components/orders/print/PrintableInvoice";
 import { InvoicePrintToolbar } from "@/components/orders/print/InvoicePrintToolbar";
@@ -151,7 +152,7 @@ export default function OrderDetailsPage() {
               <div className="lg:col-span-2 space-y-6">
                 <OrderItemsTable lines={invoice.lines || []} returnedByProduct={returnedByProduct(returns)} />
 
-                {(returns.length > 0 || !["VOID", "DRAFT"].includes(String(invoice.status))) && (
+                {(returns.length > 0 || !isOrder(invoice) && !["VOID", "DRAFT"].includes(String(invoice.status))) && (
                   <OrderReturnsCard invoice={invoice} returns={returns} />
                 )}
 

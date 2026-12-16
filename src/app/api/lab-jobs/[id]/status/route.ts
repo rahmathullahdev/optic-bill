@@ -10,7 +10,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   try {
     const { id } = await params;
     const body = await req.json().catch(() => ({}));
-    const result = await updateLabJob(id, { status: body.status });
+    const result = await updateLabJob(id, { status: body.status }, authGuard.id);
     if ('error' in result) return NextResponse.json({ success: false, message: result.error }, { status: result.status });
     return NextResponse.json({ success: true, data: result.updated });
   } catch (error: any) {

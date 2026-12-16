@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { SanityStore } from '@/lib/sanity/db';
+import { confirmSale } from '@/lib/invoices/confirm';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { loadInvoiceItems } from '@/lib/invoices/items';
 import { applyInvoiceEdit, InvoiceEditError } from '@/lib/invoices/edit';
@@ -224,6 +225,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     }
 
     const updated = await SanityStore.update('invoice', id, patchData);
+    if (patchData.deliveryStatus === 'DELIVERED') await confirmSale(String((invoice as any).id), authGuard.id);
     return NextResponse.json({ success: true, data: updated, edit });
   } catch (error: any) {
     if (error instanceof InvoiceEditError) return NextResponse.json({ success: false, message: error.message }, { status: error.status });

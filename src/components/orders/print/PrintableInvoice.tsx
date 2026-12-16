@@ -2,6 +2,7 @@ import { forwardRef } from "react";
 import { ApiInvoice } from "@/types/order";
 import { ApiCustomer } from "@/types/customer";
 import { formatCurrency } from "@/lib/utils";
+import { billTitle, isOrder } from "@/lib/invoices/stage";
 import { InvoiceLineItem } from "../InvoiceLineItems";
 import { powerSnapshotLines } from "@/lib/prescriptions/power";
 
@@ -23,7 +24,7 @@ export const PrintableInvoice = forwardRef<HTMLDivElement, PrintableInvoiceProps
     const balance = Math.max(0, grand - paid);
     const customerName = customer?.fullName || inv.customerName || inv.customer?.name || "Walk-in Customer";
     const customerPhone = customer?.phone || inv.customerPhone || inv.customer?.phone;
-    const date = inv.createdAt || inv.invoiceDate || new Date().toISOString();
+    const date = inv.invoiceDate || inv.createdAt || new Date().toISOString();
 
     return (
       <div ref={ref} className="bg-white text-black w-[210mm] min-h-[297mm] mx-auto p-8 text-[12px] leading-tight print:w-full print:min-h-0">
@@ -36,8 +37,9 @@ export const PrintableInvoice = forwardRef<HTMLDivElement, PrintableInvoiceProps
             {settings?.gstNumber && <p className="font-semibold">GSTIN: {settings.gstNumber}</p>}
           </div>
           <div className="text-right">
-            <h2 className="text-xl font-bold">TAX INVOICE</h2>
-            <p><span className="font-semibold">Invoice #:</span> {inv.invoiceNumber || inv.id}</p>
+            <h2 className="text-xl font-bold">{billTitle(inv)}</h2>
+            <p><span className="font-semibold">{isOrder(inv) ? "Order" : "Invoice"} #:</span> {inv.invoiceNumber || inv.id}</p>
+            {!isOrder(inv) && inv.orderNumber && <p><span className="font-semibold">Order #:</span> {inv.orderNumber}</p>}
             <p><span className="font-semibold">Date:</span> {new Date(date).toLocaleString("en-IN")}</p>
             <p><span className="font-semibold">Status:</span> {inv.paymentStatus || inv.status || "-"}</p>
           </div>

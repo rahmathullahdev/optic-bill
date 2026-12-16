@@ -4,6 +4,7 @@ import { PAYMENT_METHODS, type PaymentMethodCode } from '@/lib/payment-methods';
 /** Documents whose number prefix the shop can change. The running number itself always continues. */
 export const NUMBER_SERIES = [
   { key: 'invoice', series: 'invoice', label: 'Invoice', prefix: 'INV' },
+  { key: 'salesOrder', series: 'sales-order', label: 'Order', prefix: 'ORD' },
   { key: 'labJob', series: 'lab-job', label: 'Lab job', prefix: 'JOB' },
   { key: 'prescription', series: 'prescription', label: 'Prescription', prefix: 'RX' },
   { key: 'salesReturn', series: 'return', label: 'Sales return', prefix: 'RET' },
@@ -43,6 +44,7 @@ export const shopSettingsSchema = z.object({
   numberPrefixes: z.record(z.string(), z.string().trim().toUpperCase().regex(/^([A-Z0-9][A-Z0-9/-]{0,9})?$/, 'A prefix is up to 10 letters, numbers, - or /')),
   defaultDeliveryDays: z.number().int().min(0).max(90).nullable(),
   roundToRupeeDefault: z.boolean(),
+  orderStage: z.boolean(),
   customerRequiredFields: z.array(z.enum(CUSTOMER_REQUIRED_FIELDS.map((f) => f.key) as [string, ...string[]])),
   invoiceTerms: z.string().max(1000).nullable(),
   prescriptionNote: z.string().max(500).nullable(),
@@ -56,6 +58,8 @@ export interface ShopSettings {
   /** New Invoice fills the delivery date this many days ahead; blank leaves it empty. */
   defaultDeliveryDays?: number | null;
   roundToRupeeDefault?: boolean | null;
+  /** New Invoice can book an order first; it gets a bill number when the sale is confirmed. */
+  orderStage?: boolean | null;
   customerRequiredFields?: string[] | null;
   /** Printed at the foot of invoices and receipts. */
   invoiceTerms?: string | null;

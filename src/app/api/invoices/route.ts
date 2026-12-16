@@ -77,10 +77,10 @@ export async function GET(req: Request) {
     // promised delivery date) not yet handed over. Plain paid counter sales
     // are not pending even though they never get a delivery status.
     if (flag('pending')) {
-      filters.push(`${NOT_STATUS(['VOID', 'CANCELLED', 'REFUNDED', 'DRAFT'])} && (${BALANCE} > 0 || (coalesce(deliveryStatus, "PENDING") != "DELIVERED" && (count(coalesce(labJobIds, [])) > 0 || defined(deliveryDate))))`);
+      filters.push(`${NOT_STATUS(['VOID', 'CANCELLED', 'REFUNDED', 'DRAFT'])} && (saleStage == "ORDER" || ${BALANCE} > 0 || (coalesce(deliveryStatus, "PENDING") != "DELIVERED" && (count(coalesce(labJobIds, [])) > 0 || defined(deliveryDate))))`);
     }
     // "Invoices": settled bills, nothing owed.
-    if (flag('settled')) filters.push(`${NOT_STATUS(['VOID', 'CANCELLED', 'DRAFT'])} && ${BALANCE} <= 0`);
+    if (flag('settled')) filters.push(`${NOT_STATUS(['VOID', 'CANCELLED', 'DRAFT'])} && saleStage != "ORDER" && ${BALANCE} <= 0`);
 
     const dateExpr = DATE_FIELDS[get('dateField')] || CREATED;
     if (get('dateFrom')) { filters.push(`${dateExpr} >= $dateFrom`); params.dateFrom = get('dateFrom'); }
@@ -110,7 +110,7 @@ export async function GET(req: Request) {
       // Every word must appear in the invoice number, customer name, mobile or
       // the name of the patient a lens was made for.
       search.split(/\s+/).filter(Boolean).slice(0, 5).forEach((word, i) => {
-        filters.push(`(invoiceNumber match $w${i} || customerName match $w${i} || customerPhone match $w${i} || count(items[rxPower.patientName match $w${i}]) > 0 || invoiceNumber == $raw)`);
+        filters.push(`(invoiceNumber match $w${i} || orderNumber match $w${i} || customerName match $w${i} || customerPhone match $w${i} || count(items[rxPower.patientName match $w${i}]) > 0 || invoiceNumber == $raw)`);
         params[`w${i}`] = `*${word}*`;
       });
       params.raw = search;

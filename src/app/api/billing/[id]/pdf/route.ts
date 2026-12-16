@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import PDFDocument from 'pdfkit';
 import { SanityStore } from '@/lib/sanity/db';
+import { billTitle, isOrder } from '@/lib/invoices/stage';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { formatMoney } from '@/lib/billing';
 import { invoiceTotal } from '@/lib/reports';
@@ -33,13 +34,13 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     if (settings.gstNumber) doc.fontSize(9).text(`GSTIN: ${settings.gstNumber}`, { align: 'center' });
 
     doc.moveDown(0.5);
-    doc.fontSize(13).text('TAX INVOICE', { align: 'center' });
+    doc.fontSize(13).text(billTitle(invoice), { align: 'center' });
     doc.moveDown();
 
     // ── Parties ──
     doc.fontSize(10);
     const left = [
-      `Invoice No: ${invoice.invoiceNumber || id}`,
+      `${isOrder(invoice) ? 'Order' : 'Invoice'} No: ${invoice.invoiceNumber || id}`,
       `Date: ${invoice.invoiceDate ? new Date(invoice.invoiceDate).toLocaleDateString('en-IN') : '-'}`,
       `Status: ${String(invoice.status || '').toUpperCase() || '-'}`,
     ].join('\n');

@@ -23,6 +23,8 @@ export interface CheckoutPayload {
   invoiceNumber?: string;
   invoiceDate?: string;
   notes?: string;
+  /** Book an order first; the bill number comes when the sale is confirmed. */
+  asOrder?: boolean;
   /** Whole-bill discount typed by staff: percent (0-100) or paise. */
   cartDiscount?: { type: 'PERCENT' | 'AMOUNT'; value: number } | null;
   couponCode?: string | null;
@@ -109,6 +111,12 @@ export class OrderService {
   /** Changes the items of a billed order; with `preview` only the new totals are worked out. */
   static async editItems(id: string | number, items: InvoiceEditItem[], opts: { preview?: boolean; reason?: string } = {}): Promise<InvoiceEditTotals> {
     const response = await fetchClient<{ success: boolean; data: InvoiceEditTotals }>(`/invoices/${encodeURIComponent(String(id))}`, { method: "PUT", data: { items, preview: opts.preview, editReason: opts.reason } });
+    return response.data;
+  }
+
+  /** Turns a booked order into a sale with a bill number. */
+  static async confirmSale(id: string | number): Promise<{ invoiceNumber: string; orderNumber: string }> {
+    const response = await fetchClient<{ data: { invoiceNumber: string; orderNumber: string } }>(`/invoices/${encodeURIComponent(String(id))}/confirm`, { method: "POST" });
     return response.data;
   }
 

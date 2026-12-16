@@ -1,5 +1,6 @@
 import { forwardRef } from "react";
 import { ApiCustomer } from "@/types/customer";
+import { isOrder } from "@/lib/invoices/stage";
 import { formatMoney } from "@/lib/billing";
 import { powerSnapshotLines, type RxPowerSnapshot } from "@/lib/prescriptions/power";
 
@@ -19,6 +20,8 @@ interface ReceiptItem {
 
 interface ReceiptInvoice {
   invoiceNumber?: string;
+  saleStage?: string | null;
+  invoiceDate?: string;
   createdAt?: string;
   date?: string;
   customerName?: string;
@@ -90,8 +93,8 @@ export const PrintableReceipt = forwardRef<HTMLDivElement, PrintableReceiptProps
         {/* ── Invoice Info ── */}
         <div style={{ borderBottom: "1px dashed #000", paddingBottom: "8px", marginBottom: "8px" }}>
           {[
-            ["Receipt #:", invoice.invoiceNumber],
-            ["Date:", new Date(invoice.createdAt || invoice.date || Date.now()).toLocaleString()],
+            [isOrder(invoice) ? "Order #:" : "Receipt #:", invoice.invoiceNumber],
+            ["Date:", new Date(invoice.invoiceDate || invoice.createdAt || invoice.date || Date.now()).toLocaleString()],
             ["Customer:", customer?.fullName || invoice.customerName || "Walk-in"],
             ["Status:", (invoice.status || invoice.paymentStatus || "").toUpperCase()],
           ].map(([label, value]) => (

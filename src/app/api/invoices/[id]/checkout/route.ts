@@ -72,6 +72,8 @@ const checkoutSchema = z.object({
     productIdA: z.string().min(1),
     productIdB: z.string().min(1),
   })).optional(),
+  /** Book an order now and give it a bill number when the sale is confirmed; needs the order stage setting. */
+  asOrder: z.boolean().optional(),
   payments: z.array(z.object({
     method: z.enum(['CASH', 'CARD', 'UPI', 'BANK_TRANSFER', 'CHEQUE']),
     amount: z.coerce.number().int().min(0),
@@ -152,6 +154,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       return NextResponse.json({ success: true, data: { invoiceId: existing.id, invoice: existing, replayed: true } });
     }
     const settingsDoc: any = settingsAll[0] || null;
+    const asOrder = body.asOrder === true && settingsDoc?.orderStage === true && !manualNumber;
     if (numberTaken) return bad(`Bill number ${manualNumber} is already used by another invoice`, 409);
 
     if (body.offerId && !offer) return bad('Selected offer is no longer available');
@@ -276,7 +279,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       .filter(({ product }) => tracksInventory(product));
 
     const [[allocatedNumber], jobNumbers] = await allocateDocumentNumbers([
-      { series: 'invoice', prefix: 'INV', count: manualNumber ? 0 : 1, start: 1000 },
+      { series: asOrder ? 'sales-order' : 'invoice', prefix: asOrder ? 'ORD' : 'INV', count: manualNumber ? 0 : 1, start: 1000 },
       { series: 'lab-job', prefix: 'JOB', count: labLines.length, start: 1000 },
     ]);
     const invoiceNumber = manualNumber || allocatedNumber;
@@ -299,7 +302,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         status: 'PENDING',
         ...branchTag(at.branch),
         expectedDate: body.deliveryDate,
-        notes: `Auto-created from invoice ${invoiceNumber}`,
+        notes: `Auto-created from ${asOrder ? 'order' : 'invoice'} ${invoiceNumber}`,
         createdBy: authGuard.id,
       })
     );
@@ -307,6 +310,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
     const invoiceDoc = SanityStore.newDoc('invoice', {
       invoiceNumber,
+      ...(asOrder ? { saleStage: 'ORDER', orderNumber: invoiceNumber } : {}),
       ...branchTag(at.branch),
       idempotencyKey: body.idempotencyKey,
       customerId: customer?.id,
@@ -364,7 +368,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       // cannot both write the same "stock - 1".
       const move = { delta: -pieces, branch: at.branch, powers: powerChange(powers, undefined) };
       tx = tx.patch(product.id, (p: Patch) => stockPatch(p, product, move));
-      tx = tx.create(movementDoc(product, move, { type: 'SALE', referenceType: 'INVOICE', referenceId: invoiceNumber, notes: `Sale from invoice ${invoiceNumber}`, userId: authGuard.id }));
+      tx = tx.create(movementDoc(product, move, { type: 'SALE', referenceType: 'INVOICE', referenceId: invoiceNumber, notes: `Sale from ${asOrder ? 'order' : 'invoice'} ${invoiceNumber}`, userId: authGuard.id }));
       for (const unit of sold) tx = moveUnit(tx, unit, 'SOLD', `Sold on ${invoiceNumber}`, authGuard.id, { invoiceId: invoiceDoc._id, invoiceNumber });
     }
     // A coupon is spent once the invoice exists.

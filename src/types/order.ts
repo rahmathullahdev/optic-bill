@@ -48,6 +48,9 @@ import { Offer } from "./offer";
 export interface ApiInvoice {
   id: string;
   invoiceNumber: string;
+  /** ORDER until the sale is confirmed; then the order keeps its first number here. */
+  saleStage?: "ORDER" | "SALE" | null;
+  orderNumber?: string;
   requestId?: string;
   customerId?: string;
   customerName?: string;

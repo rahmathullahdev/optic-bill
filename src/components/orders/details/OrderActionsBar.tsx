@@ -9,7 +9,8 @@ import {
   CheckCircle, 
   XCircle, 
   Copy,
-  MoreHorizontal
+  MoreHorizontal,
+  FileCheck
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -21,6 +22,7 @@ import {
 import Link from "next/link";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
+import { isOrder } from "@/lib/invoices/stage";
 import { OrderService } from "@/services/order.service";
 
 export function OrderActionsBar({ invoice, onRecordPayment }: { invoice: ApiInvoice, onRecordPayment: () => void }) {
@@ -39,6 +41,17 @@ export function OrderActionsBar({ invoice, onRecordPayment }: { invoice: ApiInvo
       window.location.reload();
     } catch (err: any) {
       toast.error(err.data?.message || err.message || "Failed to void invoice");
+    }
+  };
+
+  const handleConfirm = async () => {
+    if (!window.confirm(`Confirm the sale of ${invoice.invoiceNumber}? It gets a bill number dated today.`)) return;
+    try {
+      const sale = await OrderService.confirmSale(invoice.id);
+      toast.success(`Bill ${sale.invoiceNumber} made from order ${sale.orderNumber}`);
+      window.location.reload();
+    } catch (err: any) {
+      toast.error(err.data?.message || err.message || "Could not confirm the sale");
     }
   };
 
@@ -80,6 +93,12 @@ export function OrderActionsBar({ invoice, onRecordPayment }: { invoice: ApiInvo
           <Link href={`/orders/${invoice.id}/edit`}>
             <Edit className="mr-2 h-4 w-4" /> Edit
           </Link>
+        </Button>
+      )}
+
+      {isOrder(invoice) && !isVoided && !["VOID", "CANCELLED"].includes(String(invoice.status)) && (
+        <Button id="confirm-sale" variant="outline" onClick={handleConfirm}>
+          <FileCheck className="mr-2 h-4 w-4" /> Confirm Sale
         </Button>
       )}
 

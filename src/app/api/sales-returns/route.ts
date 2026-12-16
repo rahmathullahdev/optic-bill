@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { SanityStore } from '@/lib/sanity/db';
+import { isOrder } from '@/lib/invoices/stage';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { nextDocumentNumber } from '@/lib/sanity/documentNumber';
 import { returnTotal, validateReturnLines, ReturnLineInput } from '@/lib/returns/lines';
@@ -79,6 +80,7 @@ export async function POST(req: Request) {
 
     const invoice: any = await SanityStore.fetchOne('invoice', invoiceId);
     if (!invoice) return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+    if (isOrder(invoice)) return NextResponse.json({ success: false, message: 'This order is not billed yet. Change its items or cancel it instead of returning goods.' }, { status: 409 });
     if (invoice.status === 'VOID') return NextResponse.json({ success: false, message: 'This invoice is void' }, { status: 409 });
 
     const { lines: returnable, priorValue, grandTotal } = await loadSalesReturnable(invoice);

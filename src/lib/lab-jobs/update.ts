@@ -2,6 +2,8 @@ import type { Patch } from '@sanity/client';
 import { SanityStore } from '@/lib/sanity/db';
 import { isLabJobStatus } from './status';
 import { invoiceDeliveryPatch, jobStatusStamps } from './sync';
+import { confirmSale } from '@/lib/invoices/confirm';
+import { isOrder } from '@/lib/invoices/stage';
 
 /** Fields staff may change on a job; identity, money and Rx snapshots are set elsewhere. */
 const EDITABLE_FIELDS = ['status', 'vendorId', 'expectedDate', 'notes', 'jobTitle', 'readyDate', 'deliveredDate', 'sentToLabDate'] as const;
@@ -11,7 +13,7 @@ const EDITABLE_FIELDS = ['status', 'vendorId', 'expectedDate', 'notes', 'jobTitl
  * invoice's delivery status, in the same transaction, so a click on the
  * status badge costs one read burst and one commit.
  */
-export async function updateLabJob(id: string, body: Record<string, any>): Promise<{ updated: any } | { error: string; status: number }> {
+export async function updateLabJob(id: string, body: Record<string, any>, userId: string): Promise<{ updated: any } | { error: string; status: number }> {
   const patch: Record<string, any> = {};
   for (const field of EDITABLE_FIELDS) if (field in body) patch[field] = body[field];
   if ('status' in body) {
@@ -44,6 +46,11 @@ export async function updateLabJob(id: string, body: Record<string, any>): Promi
     tx.patch(String(invoice._id || invoice.id), (p: Patch) => p.set(invoiceDeliveryPatch(invoice, jobsAfter, now)));
   }
   await tx.commit();
+  // The last job handed over makes a booked order a sale.
+  if (invoice && isOrder(invoice) && patch.status === 'DELIVERED') {
+    const after = await SanityStore.fetchOne<any>('invoice', String(invoice.id));
+    if (after?.deliveryStatus === 'DELIVERED') await confirmSale(String(invoice.id), userId);
+  }
 
   return { updated: { ...job, ...patch, updatedAt: now } };
 }

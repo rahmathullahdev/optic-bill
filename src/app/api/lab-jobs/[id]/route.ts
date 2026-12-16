@@ -27,7 +27,7 @@ async function handleUpdate(req: Request, params: Promise<{ id: string }>) {
   try {
     const { id } = await params;
     const body = await req.json().catch(() => ({}));
-    const result = await updateLabJob(id, body);
+    const result = await updateLabJob(id, body, authGuard.id);
     if ('error' in result) return NextResponse.json({ success: false, message: result.error }, { status: result.status });
     return NextResponse.json({ success: true, data: result.updated });
   } catch (error: any) {

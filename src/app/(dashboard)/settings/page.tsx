@@ -80,6 +80,7 @@ export default function SettingsPage() {
         numberPrefixes: settings.numberPrefixes ?? {},
         defaultDeliveryDays: settings.defaultDeliveryDays ?? null,
         roundToRupeeDefault: !!settings.roundToRupeeDefault,
+        orderStage: !!settings.orderStage,
         customerRequiredFields: settings.customerRequiredFields ?? [],
         invoiceTerms: settings.invoiceTerms?.trim() || null,
         prescriptionNote: settings.prescriptionNote?.trim() || null,

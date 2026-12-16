@@ -35,6 +35,7 @@ export const SYSTEM_LEDGERS = {
   cash: { name: 'Cash', type: 'CASH' },
   bank: { name: 'Bank', type: 'BANK' },
   stock: { name: 'Stock', type: 'STOCK' },
+  'order-goods': { name: 'Goods kept for orders', type: 'CURRENT_ASSET' },
   'input-gst': { name: 'Input GST', type: 'DUTIES' },
   'output-gst': { name: 'Output GST', type: 'DUTIES' },
   'expenses-payable': { name: 'Expenses to be paid', type: 'CURRENT_LIABILITY' },

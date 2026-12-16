@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { isOrder } from "@/lib/invoices/stage";
 import { OrderService } from "@/services/order.service";
 import { formatCurrency } from "@/lib/utils";
 import type { ApiInvoice, PaymentMethod } from "@/types/order";
@@ -63,8 +64,9 @@ export function DeliverOrderDialog({ open, onOpenChange, invoice, onDone }: Deli
     setIsSubmitting(true);
     try {
       if (collectPaise > 0) await OrderService.addPayment(invoice.id, { method, amount: collectPaise, reference: reference || undefined });
-      await OrderService.updateDeliveryStatus(invoice.id, "DELIVERED");
-      toast.success(collectPaise > 0 ? `Collected ${formatCurrency(collectPaise)} and delivered ${invoice.invoiceNumber}` : `${invoice.invoiceNumber} marked delivered`);
+      const done = await OrderService.updateDeliveryStatus(invoice.id, "DELIVERED");
+      const billed = isOrder(invoice) ? `. Bill ${done.invoiceNumber}` : "";
+      toast.success((collectPaise > 0 ? `Collected ${formatCurrency(collectPaise)} and delivered ${invoice.invoiceNumber}` : `${invoice.invoiceNumber} marked delivered`) + billed);
       onOpenChange(false);
       onDone?.();
     } catch (err: any) {
@@ -84,6 +86,7 @@ export function DeliverOrderDialog({ open, onOpenChange, invoice, onDone }: Deli
               {balanceDue > 0
                 ? `Collect the balance and hand over the order. ${invoice?.customerName || "The customer"} still owes ${formatCurrency(balanceDue)}.`
                 : "This order is fully paid. Confirm to mark it and its lab jobs delivered."}
+              {isOrder(invoice) && " It gets its bill number now."}
             </DialogDescription>
           </DialogHeader>
 
