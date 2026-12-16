@@ -28,8 +28,13 @@ export async function nextDocumentNumber(
     .inc({ seq: 1 })
     .commit();
 
-  const seq = Number(doc?.seq);
-  const value = Number.isFinite(seq) && seq > start ? seq : start + 1;
+  let seq = Number(doc?.seq);
+  if (!Number.isFinite(seq) || seq <= start) {
+    // A legacy counter document (seeded below the series start) would otherwise
+    // hand out `start + 1` forever; move it onto the series range once.
+    seq = start + 1;
+    await sanityClient.patch(counterId).set({ seq, series }).commit();
+  }
 
-  return `${prefix}-${String(value).padStart(width, '0')}`;
+  return `${prefix}-${String(seq).padStart(width, '0')}`;
 }

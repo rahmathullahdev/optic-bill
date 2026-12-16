@@ -20,6 +20,7 @@ import { CategorySelector } from "@/components/products/CategorySelector";
 import { ApiCategory, CategoryService } from "@/services/category.service";
 import { ApiProduct, ProductService } from "@/services/product.service";
 import { ApiAttributeDefinition, ProductAttributeService } from "@/services/product-attribute.service";
+import { MasterService } from "@/services/master.service";
 import { sameCategoryId } from "@/lib/category-id";
 import { TAX_RULES, defaultGstForCategory, productTypeForCategory } from "@/lib/products/product-type";
 
@@ -84,6 +85,7 @@ export function QuickAddProductDialog({
 }: QuickAddProductDialogProps) {
   const [categories, setCategories] = useState<ApiCategory[]>([]);
   const [attributes, setAttributes] = useState<ApiAttributeDefinition[]>([]);
+  const [brandMaster, setBrandMaster] = useState<string[]>([]);
   const [values, setValues] = useState<QuickValues>(() => emptyValues(defaultCategoryId || "", context));
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -106,6 +108,18 @@ export function QuickAddProductDialog({
       active = false;
     };
   }, [open]);
+
+  // Brand names from Settings > Masters feed the brand type-ahead in every category.
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    MasterService.list("brand")
+      .then((items) => { if (active) setBrandMaster(items.map((i) => i.name)); })
+      .catch(() => { if (active) setBrandMaster([]); });
+    return () => { active = false; };
+  }, [open]);
+
+  const hasBrandAttribute = attributes.some((a) => a.name.toLowerCase() === "brand");
 
   const selectedCategory = useMemo(
     () => categories.find((c) => sameCategoryId(c.id, values.categoryId)),
@@ -241,9 +255,32 @@ export function QuickAddProductDialog({
               />
             </div>
 
+            {!hasBrandAttribute && (
+              <div className="space-y-1.5">
+                <Label htmlFor={`${idPrefix}-attr-brand`}>Brand</Label>
+                <Input
+                  id={`${idPrefix}-attr-brand`}
+                  list={brandMaster.length > 0 ? `${idPrefix}-attr-brand-list` : undefined}
+                  placeholder={brandMaster.length > 0 ? "Type or pick brand" : "Brand (optional)"}
+                  value={values.attributes.brand ?? ""}
+                  onChange={(e) => setAttribute("brand", e.target.value)}
+                  autoComplete="off"
+                />
+                {brandMaster.length > 0 && (
+                  <datalist id={`${idPrefix}-attr-brand-list`}>
+                    {brandMaster.map((b) => <option key={b} value={b} />)}
+                  </datalist>
+                )}
+              </div>
+            )}
+
             {attributes.map((attr) => {
               const listId = `${idPrefix}-attr-${attr.name}-list`;
-              const options = (attr.options || []).filter((o) => o.isActive !== false);
+              const own = (attr.options || []).filter((o) => o.isActive !== false).map((o) => ({ id: String(o.id), value: o.value }));
+              const options =
+                attr.name.toLowerCase() === "brand"
+                  ? [...own, ...brandMaster.filter((b) => !own.some((o) => o.value.toLowerCase() === b.toLowerCase())).map((b) => ({ id: `master-${b}`, value: b }))]
+                  : own;
               const isNumber = attr.inputType === "NUMBER";
               return (
                 <div key={String(attr.id)} className="space-y-1.5">

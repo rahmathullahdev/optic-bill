@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -11,20 +10,23 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useFetch } from "@/hooks/useApi";
 import { fetchClient } from "@/lib/api-client";
-import { StockPagination } from "@/components/inventory/StockPagination";
+import { ProductPriceFixList } from "@/components/purchases/ProductPriceFixList";
+import { PendingChallanList, isPendingChallan } from "@/components/purchases/PendingChallanList";
 import { toast } from "sonner";
 
 export default function PurchasesExceptionsPage() {
-  const { data: productsRes } = useFetch<{ success: boolean; data: any[] }>("/products");
+  const { data: productsRes, refetch: refetchProducts } = useFetch<{ success: boolean; data: any[] }>("/products");
   const { data: purchasesRes, refetch: refetchPurchases } = useFetch<{ success: boolean; data: any[] }>("/purchases");
+  const { data: vendorsRes } = useFetch<{ success: boolean; data: any[] }>("/vendors");
 
-  const missingCostProducts = (productsRes?.data || []).filter((p: any) => !p.costPrice || Number(p.costPrice) <= 0);
-  const [missingPage, setMissingPage] = useState(1);
-  const [missingPageSize, setMissingPageSize] = useState(10);
-  const missingTotalPages = Math.max(1, Math.ceil(missingCostProducts.length / missingPageSize));
-  const safeMissingPage = Math.min(missingPage, missingTotalPages);
-  const paginatedMissingCost = missingCostProducts.slice((safeMissingPage - 1) * missingPageSize, safeMissingPage * missingPageSize);
+  const [fixedIds, setFixedIds] = useState<Set<string>>(new Set());
+  const markFixed = (id: string) => { setFixedIds((s) => new Set(s).add(id)); refetchProducts(); };
+  const activeProducts = (productsRes?.data || []).filter((p: any) => p.isActive !== false && !fixedIds.has(p.id));
+  const missingCostProducts = activeProducts.filter((p: any) => !p.costPrice || Number(p.costPrice) <= 0);
+  const missingSellingProducts = activeProducts.filter((p: any) => !(Number(p.sellingPrice) > 0));
   const purchases = purchasesRes?.data || [];
+  const pendingChallans = purchases.filter(isPendingChallan);
+  const vendorNameMap = Object.fromEntries((vendorsRes?.data || []).map((v: any) => [String(v.id), v.name || v.companyName || String(v.id)]));
 
   const [isAdjustmentOpen, setIsAdjustmentOpen] = useState(false);
   const [selectedPurchaseId, setSelectedPurchaseId] = useState("");
@@ -71,51 +73,47 @@ export default function PurchasesExceptionsPage() {
   };
 
   return (
-    <PageContainer title="Exceptions & Adjustments" description="Handle missing purchase prices and post-bill financials.">
+    <PageContainer title="Exceptions & Adjustments" description="Pending challans, items missing a price, and post-bill financial adjustments.">
       <div className="grid gap-6 md:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Pending Challans</CardTitle>
+            <CardDescription>Goods received on a delivery challan; the supplier&apos;s tax invoice is still to come.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <PendingChallanList purchases={pendingChallans} vendorNameMap={vendorNameMap} onUpdated={refetchPurchases} />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Missing Selling Prices</CardTitle>
+            <CardDescription>Items that cannot be billed until a retail price is set.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ProductPriceFixList
+              products={missingSellingProducts}
+              field="sellingPrice"
+              idPrefix="missing-selling"
+              emptyText="Every active product has a selling price."
+              onFixed={markFixed}
+            />
+          </CardContent>
+        </Card>
+
         <Card>
           <CardHeader>
             <CardTitle>Missing Purchase Prices</CardTitle>
             <CardDescription>Items received into inventory without a defined cost.</CardDescription>
           </CardHeader>
           <CardContent>
-            {missingCostProducts.length === 0 ? (
-              <div className="flex flex-col items-center justify-center p-8 border border-dashed rounded-lg bg-muted/30">
-                <p className="text-muted-foreground text-sm text-center mb-4">
-                  No items are currently missing purchase prices.
-                </p>
-                <Button variant="outline" disabled>Review Missing Prices</Button>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                <p className="text-sm text-muted-foreground">
-                  {missingCostProducts.length} product(s) have missing or zero cost prices:
-                </p>
-                <div className="divide-y divide-border border rounded-lg">
-                  {paginatedMissingCost.map((p: any) => (
-                    <div key={p.id} className="flex items-center justify-between px-3 py-2 text-sm">
-                      <div className="min-w-0">
-                        <div className="font-medium truncate">{p.name}</div>
-                        <div className="text-xs text-muted-foreground font-mono">{p.sku}</div>
-                      </div>
-                      <Button variant="outline" size="sm" asChild>
-                        <Link href={`/products/${p.id}/edit`}>Set Cost</Link>
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-                {missingCostProducts.length > missingPageSize && (
-                  <StockPagination
-                    currentPage={safeMissingPage}
-                    totalPages={missingTotalPages}
-                    pageSize={missingPageSize}
-                    totalItems={missingCostProducts.length}
-                    onPageChange={setMissingPage}
-                    onPageSizeChange={(size) => { setMissingPageSize(size); setMissingPage(1); }}
-                  />
-                )}
-              </div>
-            )}
+            <ProductPriceFixList
+              products={missingCostProducts}
+              field="costPrice"
+              idPrefix="missing-cost"
+              emptyText="No items are currently missing purchase prices."
+              onFixed={markFixed}
+            />
           </CardContent>
         </Card>
 

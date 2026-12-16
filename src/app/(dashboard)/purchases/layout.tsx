@@ -9,7 +9,7 @@ const tabs = [
   { name: "New Purchase", href: "/purchases/new" },
   { name: "Purchase Returns", href: "/purchases/returns" },
   { name: "Barcodes", href: "/purchases/barcodes" },
-  { name: "Exceptions", href: "/purchases/exceptions" },
+  { name: "Challans & Exceptions", href: "/purchases/exceptions" },
 ];
 
 export default function PurchasesLayout({
