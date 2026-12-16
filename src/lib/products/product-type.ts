@@ -34,6 +34,17 @@ export function defaultGstForCategory(categoryName: string | null | undefined): 
 /** Lens-like products: ordered against a prescription and fulfilled through a lab job. */
 export const LAB_PRODUCT_TYPES = ["LENS", "CONTACT_LENS"];
 
+/** Product types stored on product documents, with labels for filters (same set as the reference ERP's product menu). */
+export const PRODUCT_TYPES: { value: string; label: string }[] = [
+  { value: "FRAME", label: "Frame" },
+  { value: "LENS", label: "Lens" },
+  { value: "SUNGLASSES", label: "Sunglasses" },
+  { value: "CONTACT_LENS", label: "Contact Lens" },
+  { value: "SOLUTION", label: "Solution" },
+  { value: "NON_CHARGEABLE", label: "Non Chargeable" },
+  { value: "OTHER", label: "Other" },
+];
+
 /**
  * Whether selling this product creates a lab job (and may carry an eye power).
  * Shared by the checkout route and the POS line list so both agree on which

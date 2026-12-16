@@ -35,8 +35,35 @@ export interface CheckoutPayload {
   payments?: { method: PaymentMethod; amount: number; reference?: string }[];
 }
 
+export type OrderSortBy = "date" | "invoice" | "customer" | "amount" | "updated" | "delivery";
+export type OrderDateField = "order" | "invoice" | "delivery";
+
+/** Query options for the sales history list (see GET /api/invoices). */
+export interface OrderListParams {
+  page?: number;
+  limit?: number;
+  search?: string;
+  status?: string;
+  paymentStatus?: string;
+  deliveryStatus?: string;
+  sortBy?: OrderSortBy | string;
+  sortDirection?: "asc" | "desc";
+  /** Only orders still owed money or still to be delivered. */
+  pending?: boolean;
+  /** Only fully paid bills. */
+  settled?: boolean;
+  dateField?: OrderDateField | string;
+  dateFrom?: string;
+  dateTo?: string;
+  /** Salesperson on the bill, else the user who billed it. */
+  salespersonId?: string;
+  productType?: string;
+  /** Product name or SKU that appears on the bill. */
+  product?: string;
+}
+
 export class OrderService {
-  static async getOrders(params?: { page?: number; limit?: number; search?: string; status?: string; paymentStatus?: string; deliveryStatus?: string; sortBy?: string; sortDirection?: "asc" | "desc"; /** Only orders still owed money or still to be delivered. */ pending?: boolean; }): Promise<{ data: ApiInvoice[]; total: number }> {
+  static async getOrders(params?: OrderListParams): Promise<{ data: ApiInvoice[]; total: number }> {
     const query = new URLSearchParams();
     if (params) Object.entries(params).forEach(([key, value]) => { if (value !== undefined && value !== null && value !== "" && value !== "all") query.append(key, value.toString()); });
     const queryString = query.toString();

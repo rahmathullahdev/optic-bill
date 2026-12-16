@@ -3,104 +3,175 @@ import { z } from 'zod';
 import { SanityStore, nextDocumentNumber } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 
+const PAID = 'coalesce(paidAmount, amountPaid, 0)';
+const GRAND = 'coalesce(grandTotal, finalAmount, totalAmount, 0)';
+const BALANCE = `coalesce(balanceAmount, select(${GRAND} - ${PAID} > 0 => ${GRAND} - ${PAID}, 0))`;
+const NOT_STATUS = (list: string[]) => `(!defined(status) || !(status in [${list.map((s) => `"${s}"`).join(', ')}]))`;
+const CREATED = 'coalesce(createdAt, _createdAt)';
+
+const DATE_FIELDS: Record<string, string> = {
+  created: CREATED,
+  order: CREATED,
+  invoice: `coalesce(invoiceDate, ${CREATED})`,
+  delivery: 'deliveryDate',
+};
+
+const SORTS: Record<string, string> = {
+  date: CREATED,
+  invoice: 'invoiceNumber',
+  customer: 'lower(coalesce(customerName, "~"))', // "~" sorts nameless bills last
+  amount: GRAND,
+  updated: 'coalesce(updatedAt, _updatedAt)',
+  delivery: 'deliveryDate',
+};
+
+/** Sort expression for a field and direction; bills without a delivery date always sort last. */
+function sortExpr(sortBy: string, dir: 'asc' | 'desc'): string {
+  if (sortBy === 'delivery') return dir === 'desc' ? 'coalesce(deliveryDate, "")' : 'coalesce(deliveryDate, "~")';
+  return SORTS[sortBy] || CREATED;
+}
+
+/** Payment status as a GROQ condition: the stored value when present, else derived from the amounts (older bills). */
+function paymentStatusFilter(target: string): string | null {
+  const derivable = `!defined(paymentStatus) && ${NOT_STATUS(['VOID', 'DRAFT'])}`;
+  if (target === 'PAID') return `((defined(paymentStatus) && paymentStatus == "PAID") || (${derivable} && ${BALANCE} <= 0))`;
+  if (target === 'PARTIAL') return `((defined(paymentStatus) && paymentStatus == "PARTIAL") || (${derivable} && ${BALANCE} > 0 && ${PAID} > 0))`;
+  if (target === 'UNPAID' || target === 'PENDING') return `((defined(paymentStatus) && paymentStatus in ["UNPAID", "PENDING"]) || (${derivable} && ${BALANCE} > 0 && ${PAID} <= 0))`;
+  return null;
+}
+
+/**
+ * GET /api/invoices — the sales history. Filtering, sorting and paging run in
+ * GROQ so one page costs one query however many bills exist.
+ *
+ * Filters: search (invoice no, customer, mobile), status, paymentStatus,
+ * deliveryStatus, pending=1 (owed or undelivered), settled=1 (fully paid),
+ * dateField (order|invoice|delivery) + dateFrom/dateTo, salespersonId
+ * (salesperson, else the billing user), productType, product (name or SKU),
+ * sortBy (date|invoice|customer|amount|updated|delivery), sortDirection.
+ */
 export async function GET(req: Request) {
   const authGuard = await requireAuth(req);
   if (isAuthResponse(authGuard)) return authGuard;
 
   try {
     const { searchParams } = new URL(req.url);
-    const search = (searchParams.get('search') || '').trim().toLowerCase();
-    const status = searchParams.get('status');
-    const paymentStatus = searchParams.get('paymentStatus');
-    const deliveryStatus = searchParams.get('deliveryStatus');
+    const get = (k: string) => (searchParams.get(k) || '').trim();
+    const search = get('search');
+    const status = get('status');
+    const paymentStatus = get('paymentStatus').toUpperCase();
+    const deliveryStatus = get('deliveryStatus').toUpperCase();
     const page = Math.max(1, Number(searchParams.get('page')) || 1);
     const limit = Math.min(1000, Math.max(1, Number(searchParams.get('limit')) || 10));
-    const sortBy = searchParams.get('sortBy') || 'date';
-    const sortDirection = searchParams.get('sortDirection') === 'asc' ? 'asc' : 'desc';
+    const sortBy = get('sortBy') || 'date';
+    const sortDirection = get('sortDirection') === 'asc' ? 'asc' : 'desc';
+    const flag = (k: string) => ['1', 'true'].includes(get(k));
 
-    let invoices = (await SanityStore.fetchAll('invoice')).map((inv: any) => {
+    const filters: string[] = [];
+    const params: Record<string, any> = {};
+
+    if (status && status !== 'all') { filters.push('status == $status'); params.status = status; }
+    if (paymentStatus && paymentStatus !== 'ALL') { const f = paymentStatusFilter(paymentStatus); if (f) filters.push(f); }
+    if (deliveryStatus && deliveryStatus !== 'ALL') { filters.push('coalesce(deliveryStatus, "PENDING") == $deliveryStatus'); params.deliveryStatus = deliveryStatus; }
+    // "Pending orders": money still owed, or lab/delivery work (a lab job or a
+    // promised delivery date) not yet handed over. Plain paid counter sales
+    // are not pending even though they never get a delivery status.
+    if (flag('pending')) {
+      filters.push(`${NOT_STATUS(['VOID', 'CANCELLED', 'REFUNDED', 'DRAFT'])} && (${BALANCE} > 0 || (coalesce(deliveryStatus, "PENDING") != "DELIVERED" && (count(coalesce(labJobIds, [])) > 0 || defined(deliveryDate))))`);
+    }
+    // "Invoices": settled bills, nothing owed.
+    if (flag('settled')) filters.push(`${NOT_STATUS(['VOID', 'CANCELLED', 'DRAFT'])} && ${BALANCE} <= 0`);
+
+    const dateExpr = DATE_FIELDS[get('dateField')] || CREATED;
+    if (get('dateFrom')) { filters.push(`${dateExpr} >= $dateFrom`); params.dateFrom = get('dateFrom'); }
+    if (get('dateTo')) { filters.push(`${dateExpr} <= $dateTo`); params.dateTo = `${get('dateTo')}T23:59:59.999Z`; }
+
+    if (get('salespersonId')) {
+      filters.push('(salespersonId == $staff || (!defined(salespersonId) && createdBy == $staff))');
+      params.staff = get('salespersonId');
+    }
+
+    if (get('productType') && get('productType') !== 'all') {
+      const ids: string[] = await SanityStore.fetchAll<any>('product', 'upper(productType) == $pt', { pt: get('productType').toUpperCase() })
+        .then((docs) => docs.flatMap((d: any) => [String(d._id), String(d.id)]));
+      filters.push('count(items[productId in $productIds]) > 0');
+      params.productIds = Array.from(new Set(ids));
+    }
+    if (get('product')) {
+      const q = get('product');
+      const ids: string[] = await SanityStore.fetchAll<any>('product', '(sku == $q || barcode == $q || name match $qLike)', { q, qLike: `*${q}*` })
+        .then((docs) => docs.flatMap((d: any) => [String(d._id), String(d.id)]));
+      filters.push('(count(items[productId in $matchIds]) > 0 || count(items[name match $qLike]) > 0)');
+      params.matchIds = Array.from(new Set(ids));
+      params.qLike = `*${q}*`;
+    }
+
+    if (search) {
+      // Every word must appear in the invoice number, customer name or mobile.
+      search.split(/\s+/).filter(Boolean).slice(0, 5).forEach((word, i) => {
+        filters.push(`(invoiceNumber match $w${i} || customerName match $w${i} || customerPhone match $w${i} || invoiceNumber == $raw)`);
+        params[`w${i}`] = `*${word}*`;
+      });
+      params.raw = search;
+    }
+
+    const orderClause = `order(${sortExpr(sortBy, sortDirection)} ${sortDirection})`;
+    const start = (page - 1) * limit;
+    const { data: rows, total: totalRecords } = await SanityStore.fetchPaged<any>('invoice', filters.join(' && '), params, orderClause, `[${start}...${start + limit}]`);
+
+    // Names for the salesperson / billed-by column and item counts for bills
+    // that kept their lines in separate documents.
+    const staffIds = rows.flatMap((inv: any) => [inv.salespersonId, inv.createdBy]).filter(Boolean);
+    const needCounts = rows.filter((inv: any) => !(Array.isArray(inv.items) && inv.items.length) && !(Array.isArray(inv.lines) && inv.lines.length) && !inv.itemCount);
+    const [users, legacyItems] = await Promise.all([
+      staffIds.length ? SanityStore.fetchMany<any>('user', staffIds) : Promise.resolve([]),
+      needCounts.length
+        // Older bills kept their lines as invoiceItem documents whose invoiceId
+        // may be the bare id, "invoice.<id>", or a number.
+        ? SanityStore.fetchAll<any>('invoiceItem', '(string(invoiceId) in $ids)', {
+            ids: Array.from(new Set(needCounts.flatMap((inv: any) => {
+              const raw = String(inv.id); const bare = raw.replace(/^invoice\./, '');
+              return [raw, bare, `invoice.${bare}`];
+            }))),
+          })
+        : Promise.resolve([]),
+    ]);
+    const userName = new Map<string, string>();
+    for (const u of users) { const name = u.fullName || u.name || u.email; userName.set(String(u.id), name); userName.set(String(u._id), name); }
+    const countByInv = new Map<string, number>();
+    for (const item of legacyItems) {
+      const key = String(item?.invoiceId ?? '').replace(/^invoice\./, '');
+      countByInv.set(key, (countByInv.get(key) || 0) + 1);
+    }
+
+    const data = rows.map((inv: any) => {
       const grandTotal = Number(inv.grandTotal ?? inv.finalAmount ?? inv.totalAmount ?? 0);
       // Older invoices store the paid amount as `amountPaid`.
       const paidAmount = Number(inv.paidAmount ?? inv.amountPaid ?? 0);
       const balanceAmount = inv.balanceAmount !== undefined ? Number(inv.balanceAmount) : Math.max(0, grandTotal - paidAmount);
       const derivedPaymentStatus =
         inv.paymentStatus ||
-        (inv.status === 'VOID' || inv.status === 'DRAFT'
-          ? inv.status
-          : balanceAmount <= 0
-            ? 'PAID'
-            : paidAmount > 0
-              ? 'PARTIAL'
-              : 'UNPAID');
+        (inv.status === 'VOID' || inv.status === 'DRAFT' ? inv.status : balanceAmount <= 0 ? 'PAID' : paidAmount > 0 ? 'PARTIAL' : 'UNPAID');
+      const itemCount =
+        inv.itemCount ??
+        (Array.isArray(inv.items) && inv.items.length > 0 ? inv.items.length
+          : Array.isArray(inv.lines) && inv.lines.length > 0 ? inv.lines.length
+          : countByInv.get(String(inv.id).replace(/^invoice\./, '')) || 0);
       return {
         ...inv,
         grandTotal,
         paidAmount,
         balanceAmount,
         paymentStatus: derivedPaymentStatus,
-        itemCount:
-          inv.itemCount ??
-          (Array.isArray(inv.items) && inv.items.length > 0
-            ? inv.items.length
-            : Array.isArray(inv.lines) && inv.lines.length > 0
-              ? inv.lines.length
-              : 0),
+        itemCount,
+        discountAmount: Number(inv.discountAmount ?? inv.discountTotal ?? 0),
+        salespersonName: inv.salespersonId ? userName.get(String(inv.salespersonId)) ?? null : null,
+        createdByName: inv.createdBy ? userName.get(String(inv.createdBy)) ?? null : null,
       };
     });
-    if (status && status !== 'all') invoices = invoices.filter((inv: any) => inv.status === status);
-    if (paymentStatus && paymentStatus !== 'all') {
-      const target = paymentStatus.toUpperCase();
-      invoices = invoices.filter((inv: any) => {
-        const ps = String(inv.paymentStatus || '').toUpperCase();
-        if (target === 'UNPAID' || target === 'PENDING') return ps === 'UNPAID' || ps === 'PENDING';
-        return ps === target;
-      });
-    }
-    if (deliveryStatus && deliveryStatus !== 'all') {
-      invoices = invoices.filter((inv: any) => (inv.deliveryStatus || 'PENDING') === deliveryStatus);
-    }
-    // "Pending orders": money still owed, or lab/delivery work (a lab job or a
-    // promised delivery date) not yet handed over. Plain paid counter sales
-    // are not pending even though they never get a delivery status.
-    if (['1', 'true'].includes(String(searchParams.get('pending') || ''))) {
-      invoices = invoices.filter((inv: any) => {
-        if (['VOID', 'CANCELLED', 'REFUNDED', 'DRAFT'].includes(String(inv.status || '').toUpperCase())) return false;
-        if (inv.balanceAmount > 0) return true;
-        const awaitingHandover = (inv.deliveryStatus || 'PENDING') !== 'DELIVERED';
-        const hasWork = (Array.isArray(inv.labJobIds) && inv.labJobIds.length > 0) || !!inv.deliveryDate;
-        return awaitingHandover && hasWork;
-      });
-    }
-    if (search) invoices = invoices.filter((inv: any) => [inv.invoiceNumber, inv.customerName, inv.customerPhone].some((v) => String(v || '').toLowerCase().includes(search)));
 
-    const sortKey = sortBy === 'customer' ? 'customerName' : sortBy === 'amount' ? 'grandTotal' : 'createdAt';
-    invoices.sort((a: any, b: any) => {
-      const av = a[sortKey] ?? a.invoiceDate ?? '';
-      const bv = b[sortKey] ?? b.invoiceDate ?? '';
-      return (String(av) > String(bv) ? 1 : String(av) < String(bv) ? -1 : 0) * (sortDirection === 'asc' ? 1 : -1);
-    });
-
-    const totalRecords = invoices.length;
     const totalPages = Math.max(1, Math.ceil(totalRecords / limit));
-    let paged = invoices.slice((page - 1) * limit, page * limit);
-
-    if (paged.some((inv: any) => !inv.itemCount)) {
-      const allItems = await SanityStore.fetchAll('invoiceItem').catch(() => []);
-      const countByInv = new Map<string, number>();
-      for (const item of allItems) {
-        const rawInvId = String(item?.invoiceId || '');
-        if (!rawInvId) continue;
-        const normalized = rawInvId.replace(/^invoice\./, '');
-        countByInv.set(normalized, (countByInv.get(normalized) || 0) + 1);
-      }
-      paged = paged.map((inv: any) => {
-        if (inv.itemCount > 0) return inv;
-        const normalizedId = String(inv.id || inv._id || '').replace(/^invoice\./, '');
-        return { ...inv, itemCount: countByInv.get(normalizedId) || 0 };
-      });
-    }
-
-    return NextResponse.json({ success: true, data: paged, meta: { totalRecords, totalPages, currentPage: page, pageSize: limit } });
+    return NextResponse.json({ success: true, data, meta: { totalRecords, totalPages, currentPage: page, pageSize: limit } });
   } catch (error: any) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });
   }

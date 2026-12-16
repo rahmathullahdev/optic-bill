@@ -155,7 +155,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
  * SanityStore.update, so any caller could rewrite any invoice's amounts.
  * Adjustments must go through checkout / payments / void.
  */
-const EDITABLE_FIELDS = ['notes', 'dueDate', 'deliveryStatus', 'customerId'] as const;
+const EDITABLE_FIELDS = ['notes', 'dueDate', 'deliveryDate', 'deliveryStatus', 'customerId'] as const;
 
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const authGuard = await requireAuth(req);

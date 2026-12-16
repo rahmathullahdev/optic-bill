@@ -39,7 +39,13 @@ export interface ApiInvoice {
   requestId?: string;
   customerId?: string;
   customerName?: string;
+  customerPhone?: string;
   createdBy: string;
+  /** Names resolved by the list API for the salesperson / billing user columns. */
+  salespersonName?: string | null;
+  createdByName?: string | null;
+  /** Total discount on the bill in paise (line + offer + coupon + cart), as stored at checkout. */
+  discountAmount?: number;
   subtotal: number;
   taxTotal: number;
   discountTotal: number;
