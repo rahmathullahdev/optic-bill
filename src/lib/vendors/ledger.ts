@@ -1,8 +1,5 @@
 import { SanityStore } from '@/lib/sanity/db';
 
-export const VENDOR_PAYMENT_METHODS = ['CASH', 'UPI', 'BANK_TRANSFER', 'CHEQUE', 'CARD'] as const;
-export type VendorPaymentMethod = (typeof VENDOR_PAYMENT_METHODS)[number];
-export const VENDOR_PAYMENT_METHOD_LABELS: Record<VendorPaymentMethod, string> = { CASH: 'Cash', UPI: 'UPI', BANK_TRANSFER: 'Bank transfer', CHEQUE: 'Cheque', CARD: 'Card' };
 
 export interface VendorLedgerRow {
   id: string;

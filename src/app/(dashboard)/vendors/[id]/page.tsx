@@ -16,7 +16,7 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { fetchClient } from "@/lib/api-client";
 import { formatCurrency } from "@/lib/utils";
 import { INDIAN_STATES } from "@/lib/india-states";
-import { VendorLedger } from "@/lib/vendors/ledger";
+import type { VendorLedger } from "@/lib/vendors/ledger";
 import { RecordVendorPaymentDialog } from "@/components/vendors/RecordVendorPaymentDialog";
 import { ApiVendor } from "@/services/vendor.service";
 import { toast } from "sonner";

@@ -8,7 +8,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { fetchClient } from "@/lib/api-client";
 import { formatCurrency } from "@/lib/utils";
-import { VENDOR_PAYMENT_METHODS, VENDOR_PAYMENT_METHOD_LABELS, VendorLedger, VendorPaymentMethod } from "@/lib/vendors/ledger";
+import type { VendorLedger } from "@/lib/vendors/ledger";
+import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS, type PaymentMethodCode } from "@/lib/payment-methods";
 import { ApiVendor } from "@/services/vendor.service";
 import { toast } from "sonner";
 import { Plus, Loader2 } from "lucide-react";
@@ -18,7 +19,7 @@ const fmtDate = (v?: string | null) => (v ? new Date(v).toLocaleDateString("en-I
 /** Money paid to a supplier, on account or against one of their bills. */
 export function RecordVendorPaymentDialog({ open, onOpenChange, vendor, ledger, onSaved }: { open: boolean; onOpenChange: (o: boolean) => void; vendor: ApiVendor; ledger?: VendorLedger | null; onSaved: () => void }) {
   const [amount, setAmount] = useState("");
-  const [method, setMethod] = useState<VendorPaymentMethod>("CASH");
+  const [method, setMethod] = useState<PaymentMethodCode>("CASH");
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [reference, setReference] = useState("");
   const [purchaseId, setPurchaseId] = useState("");
@@ -67,9 +68,9 @@ export function RecordVendorPaymentDialog({ open, onOpenChange, vendor, ledger, 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Method</Label>
-              <Select value={method} onValueChange={(v) => v && setMethod(v as VendorPaymentMethod)}>
+              <Select value={method} onValueChange={(v) => v && setMethod(v as PaymentMethodCode)}>
                 <SelectTrigger id="vendor-pay-method" className="w-full"><SelectValue /></SelectTrigger>
-                <SelectContent>{VENDOR_PAYMENT_METHODS.map((m) => <SelectItem key={m} value={m}>{VENDOR_PAYMENT_METHOD_LABELS[m]}</SelectItem>)}</SelectContent>
+                <SelectContent>{PAYMENT_METHODS.map((m) => <SelectItem key={m} value={m}>{PAYMENT_METHOD_LABELS[m]}</SelectItem>)}</SelectContent>
               </Select>
             </div>
             <div className="space-y-1.5">

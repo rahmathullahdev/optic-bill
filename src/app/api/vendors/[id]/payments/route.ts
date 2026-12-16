@@ -3,11 +3,12 @@ import { z } from 'zod';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { nextDocumentNumber } from '@/lib/sanity/documentNumber';
-import { vendorLedger, VENDOR_PAYMENT_METHODS } from '@/lib/vendors/ledger';
+import { vendorLedger } from '@/lib/vendors/ledger';
+import { PAYMENT_METHODS } from '@/lib/payment-methods';
 
 const schema = z.object({
   amount: z.coerce.number().int().positive().max(1_000_000_000),
-  method: z.enum(VENDOR_PAYMENT_METHODS).default('CASH'),
+  method: z.enum(PAYMENT_METHODS).default('CASH'),
   paymentDate: z.string().optional(),
   referenceNumber: z.string().trim().max(80).optional(),
   purchaseId: z.string().trim().optional(),

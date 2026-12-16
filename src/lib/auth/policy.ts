@@ -43,7 +43,7 @@ const RULES: Rule[] = [
   { match: /^\/invoices\/[^/]+\/void/, roles: ADMIN },
 
   // Back office: stock, purchases, suppliers, reports
-  { match: /^\/(purchases|purchase-returns|vendors|inventory|reports|exports|barcodes)/, roles: BACK_OFFICE },
+  { match: /^\/(purchases|purchase-returns|vendors|inventory|reports|exports|barcodes|expenses)/, roles: BACK_OFFICE },
   { match: /^\/products\/[^/]+$/, methods: ['PUT', 'PATCH'], roles: BACK_OFFICE },
 
   // Billing: everything else (invoices, payments, customers, prescriptions,
