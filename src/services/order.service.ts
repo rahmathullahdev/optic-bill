@@ -1,5 +1,5 @@
 import { fetchClient, ApiResponse } from "@/lib/api-client";
-import { ApiInvoice, PaymentMethod } from "@/types/order";
+import { ApiInvoice, InvoiceEditItem, InvoiceEditTotals, PaymentMethod } from "@/types/order";
 import type { RxEye } from "@/lib/prescriptions/power";
 import type { TaxMode } from "@/lib/billing";
 
@@ -103,6 +103,12 @@ export class OrderService {
 
   static async updateOrder(id: string | number, payload: Partial<ApiInvoice>): Promise<ApiInvoice> {
     const response = await fetchClient<{ success: boolean; data: ApiInvoice; }>(`/invoices/${encodeURIComponent(String(id))}`, { method: "PUT", data: { customerId: payload.customerId, deliveryStatus: payload.deliveryStatus, notes: payload.notes, dueDate: payload.dueDate } });
+    return response.data;
+  }
+
+  /** Changes the items of a billed order; with `preview` only the new totals are worked out. */
+  static async editItems(id: string | number, items: InvoiceEditItem[], opts: { preview?: boolean; reason?: string } = {}): Promise<InvoiceEditTotals> {
+    const response = await fetchClient<{ success: boolean; data: InvoiceEditTotals }>(`/invoices/${encodeURIComponent(String(id))}`, { method: "PUT", data: { items, preview: opts.preview, editReason: opts.reason } });
     return response.data;
   }
 

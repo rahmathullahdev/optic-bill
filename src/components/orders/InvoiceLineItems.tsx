@@ -9,6 +9,8 @@ import { powerSnapshotLines, type RxEye, type RxPowerSnapshot } from "@/lib/pres
 export interface InvoiceLineItem {
   product: ApiProduct;
   quantity: number;
+  /** Given free with the order: billed at zero. */
+  nonChargeable?: boolean;
   /** Discount percentage on this line (0–100) */
   discountPercent?: number;
   /** Flat discount on this line, in paise, applied after the percentage */
@@ -30,6 +32,8 @@ interface InvoiceLineItemsProps {
   /** Opens the prescription picker for a lens line; the button only shows when provided. */
   onPickPrescription?: (productId: string) => void;
   onRemove: (productId: string) => void;
+  /** Shows a "Free" tick on each line for items given with the order at no charge. */
+  onToggleFree?: (productId: string, free: boolean) => void;
   disabled?: boolean;
 }
 
@@ -60,7 +64,7 @@ function LinePrescription({ item, onPick, disabled }: { item: InvoiceLineItem; o
   );
 }
 
-export function InvoiceLineItems({ items, onChangeQuantity, onChangeDiscount, onChangeDiscountAmount, comboDiscounts = {}, onPickPrescription, onRemove, disabled }: InvoiceLineItemsProps) {
+export function InvoiceLineItems({ items, onChangeQuantity, onChangeDiscount, onChangeDiscountAmount, comboDiscounts = {}, onPickPrescription, onRemove, onToggleFree, disabled }: InvoiceLineItemsProps) {
   if (items.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-12 px-4 text-center border border-dashed rounded-md bg-muted/20">
@@ -85,7 +89,7 @@ export function InvoiceLineItems({ items, onChangeQuantity, onChangeDiscount, on
       <div className="divide-y">
         {items.map((item) => {
           const { product, quantity, discountPercent = 0, discountAmount = 0 } = item;
-          const baseTotal = product.sellingPrice * quantity;
+          const baseTotal = item.nonChargeable ? 0 : product.sellingPrice * quantity;
           const comboAmt = comboDiscounts[product.id] || 0;
           const discountAmt = Math.min(baseTotal, Math.round(baseTotal * (discountPercent / 100)) + Math.round(discountAmount) + comboAmt);
           const lineTotal = baseTotal - discountAmt;
@@ -121,7 +125,14 @@ export function InvoiceLineItems({ items, onChangeQuantity, onChangeDiscount, on
               {/* Unit Price */}
               <div className="flex justify-between items-center sm:block sm:col-span-2 sm:text-right sm:p-3 text-sm text-muted-foreground mb-2 sm:mb-0">
                 <span className="sm:hidden text-xs">Unit Price:</span>
-                {formatCurrency(product.sellingPrice)}
+                <div>
+                  <span className={item.nonChargeable ? "line-through" : undefined}>{formatCurrency(product.sellingPrice)}</span>
+                  {onToggleFree ? (
+                    <label className="flex items-center justify-end gap-1 text-xs mt-1">
+                      <input type="checkbox" checked={!!item.nonChargeable} disabled={disabled} onChange={(e) => onToggleFree(product.id, e.target.checked)} data-testid="line-free" /> Free
+                    </label>
+                  ) : item.nonChargeable ? <div className="text-xs text-emerald-600">Free</div> : null}
+                </div>
               </div>
 
               {/* Quantity */}

@@ -20,6 +20,11 @@ interface EditableOrderFormProps {
   onAddProduct: (p: ApiProduct) => void;
   onUpdateQuantity: (productId: string, qty: number) => void;
   onRemoveProduct: (productId: string) => void;
+  onChangeLine: (productId: string, patch: Partial<InvoiceLineItem>) => void;
+  /** Why the items cannot be changed; empty when they can. */
+  itemsLockedReason?: string;
+  editReason: string;
+  onEditReasonChange: (v: string) => void;
 
   notes: string;
   onNotesChange: (notes: string) => void;
@@ -41,6 +46,10 @@ export function EditableOrderForm({
   onAddProduct,
   onUpdateQuantity,
   onRemoveProduct,
+  onChangeLine,
+  itemsLockedReason,
+  editReason,
+  onEditReasonChange,
   notes,
   onNotesChange,
   dueDate,
@@ -98,19 +107,29 @@ export function EditableOrderForm({
       <Card>
         <CardHeader className="pb-4 flex flex-row items-center justify-between">
           <div>
-            <CardTitle className="text-lg">Order Items (Locked)</CardTitle>
-            <CardDescription>Items cannot be modified after checkout.</CardDescription>
+            <CardTitle className="text-lg">Order Items{itemsLockedReason ? " (Locked)" : ""}</CardTitle>
+            <CardDescription>{itemsLockedReason || "Changes update stock, lab jobs and the balance. Billed items keep the price they were sold at."}</CardDescription>
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
+          {!itemsLockedReason && <ProductOrderSelector onAdd={onAddProduct} disabled={disabled} allowQuickAdd={false} />}
           <div className="pt-2">
             <InvoiceLineItems 
               items={lineItems} 
               onChangeQuantity={onUpdateQuantity}
               onRemove={onRemoveProduct}
-              disabled={true}
+              onChangeDiscount={(id, discountPercent) => onChangeLine(id, { discountPercent })}
+              onChangeDiscountAmount={(id, discountAmount) => onChangeLine(id, { discountAmount })}
+              onToggleFree={itemsLockedReason ? undefined : (id, nonChargeable) => onChangeLine(id, { nonChargeable })}
+              disabled={disabled || !!itemsLockedReason}
             />
           </div>
+          {!itemsLockedReason && (
+            <div className="space-y-1.5">
+              <Label htmlFor="order-edit-reason">Reason for changing items</Label>
+              <Input id="order-edit-reason" value={editReason} onChange={(e) => onEditReasonChange(e.target.value)} placeholder="Optional, kept in the edit history" disabled={disabled} />
+            </div>
+          )}
         </CardContent>
       </Card>
 

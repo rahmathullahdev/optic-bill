@@ -15,6 +15,10 @@ interface EditSummaryPanelProps {
   balanceDue: number;
   isSubmitting: boolean;
   isDirty: boolean;
+  /** Why the changed items cannot be saved (from the server's check). */
+  problem?: string;
+  /** Discounts that no longer apply to the changed items. */
+  dropped?: string[];
   onSave: () => void;
   onReset: () => void;
   onCancel: () => void;
@@ -31,6 +35,8 @@ export function EditSummaryPanel({
   balanceDue,
   isSubmitting,
   isDirty,
+  problem,
+  dropped,
   onSave,
   onReset,
   onCancel
@@ -85,10 +91,12 @@ export function EditSummaryPanel({
         </div>
       </CardContent>
       <div className="p-6 bg-card rounded-b-lg space-y-3">
+        {problem && <p className="text-sm text-destructive" data-testid="order-edit-problem">{problem}</p>}
+        {!problem && !!dropped?.length && <p className="text-sm text-amber-700">{dropped.join(", ")} no longer applies and will be taken off.</p>}
         <Button 
           className="w-full h-12 text-lg" 
           size="lg" 
-          disabled={!isDirty || isSubmitting || itemCount === 0}
+          disabled={!isDirty || isSubmitting || itemCount === 0 || !!problem}
           onClick={onSave}
         >
           {isSubmitting ? (

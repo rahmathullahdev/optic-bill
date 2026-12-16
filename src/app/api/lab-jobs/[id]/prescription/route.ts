@@ -44,14 +44,23 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const now = new Date().toISOString();
     const rxFields = { prescriptionId: String(rx.id), prescriptionNumber: rx.prescriptionNumber || null, rxEyes: eyes, rxPower };
 
+    // Who changed the power, from what to what; kept on the job and the bill.
+    const change = {
+      _key: now, changedAt: now, changedBy: authGuard.id, changedByName: authGuard.fullName || authGuard.email,
+      jobTicketNumber: job.jobTicketNumber || null, productName: job.productName || null,
+      from: job.prescriptionId ? { prescriptionId: job.prescriptionId, prescriptionNumber: job.prescriptionNumber || null, power: job.rxPower || null } : null,
+      to: { prescriptionId: rxFields.prescriptionId, prescriptionNumber: rxFields.prescriptionNumber, power: rxPower },
+    };
+    const withHistory = (p: Patch) => p.setIfMissing({ prescriptionHistory: [] }).append('prescriptionHistory', [change]);
+
     const tx = SanityStore.transaction();
-    tx.patch(String(job._id || job.id), (p: Patch) => p.set({ ...rxFields, updatedAt: now }));
+    tx.patch(String(job._id || job.id), (p: Patch) => withHistory(p).set({ ...rxFields, updatedAt: now }));
     if (invoice) {
       const items: any[] = Array.isArray(invoice.items) ? invoice.items : [];
       let idx = items.findIndex((it) => String(it.productId) === String(job.productId) && String(it.prescriptionId || '') === String(job.prescriptionId || ''));
       if (idx < 0) idx = items.findIndex((it) => String(it.productId) === String(job.productId));
       if (idx >= 0) {
-        tx.patch(String(invoice._id || invoice.id), (p: Patch) => p.set({
+        tx.patch(String(invoice._id || invoice.id), (p: Patch) => withHistory(p).set({
           [`items[${idx}].prescriptionId`]: rxFields.prescriptionId,
           [`items[${idx}].prescriptionNumber`]: rxFields.prescriptionNumber,
           [`items[${idx}].rxEyes`]: eyes,

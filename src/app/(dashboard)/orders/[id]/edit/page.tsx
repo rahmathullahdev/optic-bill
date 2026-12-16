@@ -6,7 +6,8 @@ import { PageContainer } from "@/components/layout/PageContainer";
 import { ProductHeader } from "@/components/products/ProductHeader";
 import { OrderService } from "@/services/order.service";
 import { CustomerService } from "@/services/customer.service";
-import { ApiInvoice } from "@/types/order";
+import { ApiInvoice, InvoiceEditItem, InvoiceEditTotals } from "@/types/order";
+import { useAuth } from "@/lib/auth-context";
 import { ApiCustomer } from "@/types/customer";
 import { toast } from "sonner";
 import { InvoiceLineItem } from "@/components/orders/InvoiceLineItems";
@@ -16,7 +17,12 @@ import { EditSummaryPanel } from "@/components/orders/edit/EditSummaryPanel";
 import { UnsavedChangesDialog } from "@/components/orders/edit/UnsavedChangesDialog";
 import { OpticsLoader } from "@/components/ui/optics-loader";
 
+const toEditItems = (items: InvoiceLineItem[]): InvoiceEditItem[] => items.map((i) => ({
+  productId: i.product.id, quantity: i.quantity, discountPercent: i.discountPercent || 0, discountAmount: i.discountAmount || 0, nonChargeable: !!i.nonChargeable,
+}));
+
 export default function EditOrderPage() {
+  const { user } = useAuth();
   const { id } = useParams() as { id: string };
   const router = useRouter();
   
@@ -37,6 +43,9 @@ export default function EditOrderPage() {
   const [notes, setNotes] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [deliveryStatus, setDeliveryStatus] = useState<"PENDING" | "READY" | "DELIVERED">("PENDING");
+  const [editReason, setEditReason] = useState("");
+  /** The server's totals (or objection) for the items as currently typed. */
+  const [preview, setPreview] = useState<{ key: string; totals?: InvoiceEditTotals; problem?: string } | null>(null);
 
 
 
@@ -97,7 +106,10 @@ export default function EditOrderPage() {
                     sku: line.productSku || "",
                     sellingPrice: line.unitPrice,
                   } as any, 
-                  quantity: line.quantity 
+                  quantity: line.quantity,
+                  discountPercent: line.discountPercent || 0,
+                  discountAmount: line.flatDiscount || 0,
+                  nonChargeable: !!line.nonChargeable,
                 });
               }
               if (isMounted) setLineItems(items);
@@ -118,6 +130,29 @@ export default function EditOrderPage() {
     return () => { isMounted = false; };
   }, [id]);
 
+  const itemsKey = JSON.stringify(toEditItems(lineItems));
+  const itemsChanged = !!originalInvoice && itemsKey !== JSON.stringify((originalInvoice.lines || []).map((l) => ({
+    productId: l.productId, quantity: l.quantity, discountPercent: l.discountPercent || 0, discountAmount: l.flatDiscount || 0, nonChargeable: !!l.nonChargeable,
+  })));
+  const itemsLockedReason = user?.role !== "ADMIN" ? "Only an admin can change the items after checkout."
+    : ["VOID", "CANCELLED", "REFUNDED"].includes(String(originalInvoice?.status)) ? "This bill is closed."
+    : originalInvoice?.hasReturns || Number(originalInvoice?.returnedAmount) > 0 ? "Items were already returned on this bill."
+    : "";
+
+  // Totals always come from the server, which prices the bill the same way
+  // checkout does (offers, coupon, cart discount, GST, rounding).
+  useEffect(() => {
+    if (!itemsChanged || itemsKey === "[]") return;
+    let alive = true;
+    const timer = setTimeout(() => {
+      OrderService.editItems(id, JSON.parse(itemsKey), { preview: true })
+        .then((totals) => { if (alive) setPreview({ key: itemsKey, totals }); })
+        .catch((e: any) => { if (alive) setPreview({ key: itemsKey, problem: e?.data?.message || e?.message || "These items cannot be saved" }); });
+    }, 400);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [id, itemsChanged, itemsKey]);
+  const currentPreview = itemsChanged && preview?.key === itemsKey ? preview : null;
+
   // Derive dirty state directly — no need for useState + useEffect
   const isDirty = useMemo(() => {
     if (!originalInvoice) return false;
@@ -125,10 +160,8 @@ export default function EditOrderPage() {
     const dueDateChanged = dueDate !== (originalInvoice.dueDate ? new Date(originalInvoice.dueDate).toISOString().split('T')[0] : "");
     const customerChanged = customerId !== originalInvoice.customerId;
     const deliveryStatusChanged = deliveryStatus !== (originalInvoice.deliveryStatus || "PENDING");
-    const itemsChanged = JSON.stringify(lineItems.map(i => ({ id: i.product.id, qty: i.quantity }))) 
-      !== JSON.stringify((originalInvoice.lines || []).map(l => ({ id: l.productId, qty: l.quantity })));
     return notesChanged || dueDateChanged || customerChanged || deliveryStatusChanged || itemsChanged;
-  }, [notes, dueDate, customerId, deliveryStatus, lineItems, originalInvoice]);
+  }, [notes, dueDate, customerId, deliveryStatus, itemsChanged, originalInvoice]);
 
   // Save/clear draft whenever dirty state changes
   useEffect(() => {
@@ -148,16 +181,14 @@ export default function EditOrderPage() {
   }, [isDirty, notes, dueDate, customerId, deliveryStatus, lineItems, originalInvoice, id, customer]);
 
   // Live Math
-  const subtotal = useMemo(() => {
-    return lineItems.reduce((sum, item) => sum + (item.product.sellingPrice * item.quantity), 0);
-  }, [lineItems]);
-
-  const discountTotal = originalInvoice?.discountTotal || 0; // Mocked, backend doesn't support changing it well yet
-  const taxTotal = originalInvoice?.taxTotal || 0; // Mocked
+  const shown = currentPreview?.totals;
+  const subtotal = shown?.subtotal ?? originalInvoice?.subtotal ?? 0;
+  const discountTotal = shown?.discountTotal ?? originalInvoice?.discountTotal ?? 0;
+  const taxTotal = shown?.taxTotal ?? originalInvoice?.taxTotal ?? 0;
   const amountPaid = originalInvoice?.amountPaid || 0;
-  
-  const grandTotal = subtotal + taxTotal - discountTotal;
-  const balanceDue = Math.max(0, grandTotal - amountPaid);
+  const grandTotal = shown?.grandTotal ?? originalInvoice?.grandTotal ?? 0;
+  const balanceDue = shown?.balanceAmount ?? originalInvoice?.balanceAmount ?? Math.max(0, grandTotal - amountPaid);
+  const problem = currentPreview?.problem || (itemsChanged && lineItems.length > 0 && !currentPreview ? "Checking the new total…" : undefined);
 
   const handleSave = async () => {
     if (lineItems.length === 0) {
@@ -174,12 +205,13 @@ export default function EditOrderPage() {
         deliveryStatus,
       };
 
+      if (itemsChanged) await OrderService.editItems(id, toEditItems(lineItems), { reason: editReason });
       await OrderService.updateOrder(id, payload);
       localStorage.removeItem(`order_edit_draft_${id}`);
       toast.success("Order updated successfully");
       router.push(`/orders/${id}`);
-    } catch (err) {
-      toast.error("Failed to update order");
+    } catch (err: any) {
+      toast.error(err?.data?.message || err?.message || "Failed to update order");
     } finally {
       setIsSubmitting(false);
     }
@@ -250,6 +282,12 @@ export default function EditOrderPage() {
               onRemoveProduct={(productId) => {
                 setLineItems((prev) => prev.filter(i => i.product.id !== productId));
               }}
+              onChangeLine={(productId, patch) => {
+                setLineItems((prev) => prev.map(i => i.product.id === productId ? { ...i, ...patch } : i));
+              }}
+              itemsLockedReason={itemsLockedReason}
+              editReason={editReason}
+              onEditReasonChange={setEditReason}
               notes={notes}
               onNotesChange={setNotes}
               dueDate={dueDate}
@@ -272,6 +310,8 @@ export default function EditOrderPage() {
               balanceDue={balanceDue}
               isSubmitting={isSubmitting}
               isDirty={isDirty}
+              problem={problem}
+              dropped={shown?.dropped}
               onSave={handleSave}
               onReset={handleReset}
               onCancel={handleCancel}

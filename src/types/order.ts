@@ -15,6 +15,11 @@ export interface ApiInvoiceLine {
   unitPrice: number;
   subtotal: number;
   gstPercent?: number;
+  discountPercent?: number;
+  /** Flat part of the line discount (paise), without the percentage and combo parts. */
+  flatDiscount?: number;
+  /** Given free with the order. */
+  nonChargeable?: boolean;
   /** Set on lens lines sold against a prescription (snapshot taken at checkout). */
   prescriptionId?: string;
   prescriptionNumber?: string;
@@ -85,4 +90,18 @@ export interface ApiInvoice {
   /** How GST was applied on this bill (see TaxMode in lib/billing). */
   taxMode?: TaxMode;
   labJobIds?: string[];
+  editHistory?: InvoiceEditEntry[];
+  prescriptionHistory?: PrescriptionChange[];
 }
+
+interface InvoiceEditSide { items: { productId: string; name: string; quantity: number; price: number; total: number }[]; grandTotal: number; balanceAmount: number }
+/** One change of a bill's items after checkout. */
+export interface InvoiceEditEntry { editedAt: string; editedByName: string; reason?: string | null; dropped?: string[]; before: InvoiceEditSide; after: InvoiceEditSide }
+
+interface PrescriptionSide { prescriptionId: string; prescriptionNumber?: string | null; power?: RxPowerSnapshot | null }
+/** One change of the prescription a sold lens is made to. */
+export interface PrescriptionChange { changedAt: string; changedByName: string; jobTicketNumber?: string | null; productName?: string | null; from: PrescriptionSide | null; to: PrescriptionSide }
+
+/** Totals of a bill as it would be after an item edit. */
+export interface InvoiceEditTotals { subtotal: number; discountTotal: number; taxTotal: number; grandTotal: number; amountPaid: number; balanceAmount: number; dropped: string[] }
+export interface InvoiceEditItem { productId: string; quantity: number; discountPercent: number; discountAmount: number; nonChargeable: boolean }

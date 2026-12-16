@@ -18,6 +18,7 @@ import { OrderHeader } from "@/components/orders/details/OrderHeader";
 import { CustomerInvoiceCard } from "@/components/orders/details/CustomerInvoiceCard";
 import { OrderItemsTable } from "@/components/orders/details/OrderItemsTable";
 import { InvoiceSummary } from "@/components/orders/details/InvoiceSummary";
+import { OrderChangesCard } from "@/components/orders/details/OrderChangesCard";
 import { PaymentTimeline } from "@/components/orders/details/PaymentTimeline";
 import { OrderActionsBar } from "@/components/orders/details/OrderActionsBar";
 import { PrintableInvoice } from "@/components/orders/print/PrintableInvoice";
@@ -168,6 +169,8 @@ export default function OrderDetailsPage() {
                   shopPhone={settings?.phone}
                   onChanged={() => setRefetchTick(t => t + 1)}
                 />
+
+                <OrderChangesCard invoice={invoice} />
 
                 {invoice.notes && (
                   <div className="bg-card p-6 rounded-lg border border-border shadow-sm">
