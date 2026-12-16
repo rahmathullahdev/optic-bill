@@ -7,7 +7,8 @@ import { OrderService } from "@/services/order.service";
 import { CustomerService } from "@/services/customer.service";
 import { ApiInvoice } from "@/types/order";
 import { ApiCustomer } from "@/types/customer";
-import { ArrowLeft, FlaskConical } from "lucide-react";
+import { ArrowLeft, FileText } from "lucide-react";
+import { OrderLabJobsCard } from "@/components/orders/details/OrderLabJobsCard";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 
@@ -117,9 +118,9 @@ export default function OrderDetailsPage() {
           </Button>
           {invoice && (
             <Button variant="outline" asChild>
-              <Link href={`/lab-jobs/new?invoiceId=${invoice.id}`}>
-                <FlaskConical className="mr-2 h-4 w-4" />
-                Send to Lab
+              <Link href={`/orders/${invoice.id}/order-form`} target="_blank" data-testid="order-form-link">
+                <FileText className="mr-2 h-4 w-4" />
+                Order Form
               </Link>
             </Button>
           )}
@@ -148,7 +149,14 @@ export default function OrderDetailsPage() {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <div className="lg:col-span-2 space-y-6">
                 <OrderItemsTable lines={invoice.lines || []} />
-                
+
+                <OrderLabJobsCard
+                  invoice={invoice}
+                  shopName={settings?.businessName}
+                  shopPhone={settings?.phone}
+                  onChanged={() => setRefetchTick(t => t + 1)}
+                />
+
                 {invoice.notes && (
                   <div className="bg-card p-6 rounded-lg border border-border shadow-sm">
                     <h2 className="text-lg font-semibold mb-2 text-foreground border-b border-border pb-2">Notes / Terms</h2>

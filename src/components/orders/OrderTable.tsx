@@ -5,7 +5,7 @@ import { PaymentStatusBadge } from "./PaymentStatusBadge";
 import { DeliveryStatusBadge } from "./DeliveryStatusBadge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { MoreHorizontal, Eye, Edit, Trash2, ArrowUpDown, Copy, Printer, Download, Truck } from "lucide-react";
+import { MoreHorizontal, Eye, Edit, Trash2, ArrowUpDown, Copy, Printer, Download, Truck, FileText, PackageCheck } from "lucide-react";
 import { 
   DropdownMenu, 
   DropdownMenuContent, 
@@ -48,6 +48,8 @@ interface OrderTableProps {
   orders: ApiInvoice[];
   onDelete?: (id: string) => void;
   onDeliveryStatusChange?: (id: string, status: "PENDING" | "READY" | "DELIVERED") => void;
+  /** Opens the "collect balance and hand over" dialog for an order. */
+  onDeliver?: (order: ApiInvoice) => void;
   selectedIds?: string[];
   onSelectToggle?: (id: string) => void;
   onSelectAll?: (checked: boolean) => void;
@@ -60,6 +62,7 @@ export function OrderTable({
   orders, 
   onDelete,
   onDeliveryStatusChange,
+  onDeliver,
   selectedIds,
   onSelectToggle,
   onSelectAll,
@@ -211,6 +214,22 @@ export function OrderTable({
                         }}>
                           <Download className="mr-2 h-4 w-4" /> Download PDF
                         </DropdownMenuItem>
+                        {(order.labJobIds?.length ?? 0) > 0 && (
+                          <DropdownMenuItem asChild>
+                            <Link href={`/orders/${order.id}/order-form?print=1`} target="_blank" data-testid="order-print-form">
+                              <FileText className="mr-2 h-4 w-4" /> Print Order Form
+                            </Link>
+                          </DropdownMenuItem>
+                        )}
+
+                        {onDeliver && order.deliveryStatus !== "DELIVERED" && !["VOID", "CANCELLED", "REFUNDED"].includes(String(order.status)) && (
+                          <>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem onClick={() => onDeliver(order)} className="text-emerald-700 focus:text-emerald-800" data-testid="order-deliver">
+                              <PackageCheck className="mr-2 h-4 w-4" /> Deliver & Collect Balance
+                            </DropdownMenuItem>
+                          </>
+                        )}
 
                         {onDeliveryStatusChange && (
                           <>

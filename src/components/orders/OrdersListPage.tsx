@@ -11,6 +11,7 @@ import { BulkOrderToolbar } from "@/components/orders/BulkOrderToolbar";
 import { OrderService } from "@/services/order.service";
 import { ApiInvoice } from "@/types/order";
 import { StockPagination } from "@/components/inventory/StockPagination";
+import { DeliverOrderDialog } from "@/components/orders/DeliverOrderDialog";
 
 export type OrdersView = "all" | "pending";
 
@@ -40,6 +41,9 @@ export function OrdersListPage({ view = "all" }: { view?: OrdersView }) {
 
   // Selection
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+
+  // "Deliver & collect balance" dialog
+  const [deliverFor, setDeliverFor] = useState<ApiInvoice | null>(null);
 
   // Pagination
   const [currentPage, setCurrentPage] = useState(1);
@@ -204,6 +208,7 @@ export function OrdersListPage({ view = "all" }: { view?: OrdersView }) {
               <OrderTable 
                 orders={orders} 
                 onDelete={handleDeleteSingle}
+                onDeliver={setDeliverFor}
                 onDeliveryStatusChange={async (id, status) => {
                   try {
                     await OrderService.updateDeliveryStatus(id, status);
@@ -218,6 +223,12 @@ export function OrdersListPage({ view = "all" }: { view?: OrdersView }) {
                 sortBy={sortBy}
                 sortDirection={sortDirection}
                 onSort={handleSort}
+              />
+              <DeliverOrderDialog
+                open={!!deliverFor}
+                onOpenChange={(open) => { if (!open) setDeliverFor(null); }}
+                invoice={deliverFor}
+                onDone={fetchOrders}
               />
               {totalItems > 0 && (
                 <StockPagination 
