@@ -18,8 +18,14 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     }
 
     if (includePrescriptions) {
-      const prescriptions = await SanityStore.fetchAll('prescription', `customerId == $id`, { id });
+      const [prescriptions, invoices] = await Promise.all([
+        SanityStore.fetchAll('prescription', `customerId == $id`, { id }),
+        SanityStore.fetchAll('invoice', `customerId == $id && status != "VOID" && status != "DRAFT"`, { id }),
+      ]);
       customer.prescriptions = prescriptions;
+      customer.prescriptionCount = prescriptions.length;
+      const when = (inv: any) => Date.parse(inv.invoiceDate || inv.createdAt || '') || 0;
+      customer.invoices = invoices.sort((a: any, b: any) => when(b) - when(a));
     }
 
     return NextResponse.json({ success: true, data: customer });

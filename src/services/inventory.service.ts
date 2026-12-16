@@ -38,7 +38,7 @@ export class InventoryService {
     const movements = Array.isArray(response?.data) ? response.data : (response?.data?.movements || []);
     let records = movements.map((m: any, idx: number) => ({
       id: String(m.id ?? m._id ?? idx), productId: String(m.productId ?? ''), movementType: m.movementType || m.type || 'ADJUSTMENT',
-      quantityChange: Number(m.quantity ?? m.quantityChange ?? 0), referenceId: m.referenceId ?? null, notes: m.notes ?? null,
+      quantityChange: Number(m.quantityChange ?? m.quantity ?? 0), referenceId: m.referenceId ?? null, notes: m.notes ?? null,
       createdAt: m.movementDate || m.createdAt || new Date(0).toISOString(), createdBy: String(m.createdBy ?? ''),
       product: { id: String(m.productId ?? ''), name: m.productName || m.product?.name || 'Product', sku: m.product?.sku || '' },
     }));

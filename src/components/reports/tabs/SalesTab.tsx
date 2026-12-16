@@ -7,6 +7,7 @@ import { ReportService, SalesReportData, RevenueTrendData } from "@/services/rep
 import { RevenueLineChart } from "../charts/RevenueLineChart";
 import { TopProductsPieChart } from "../charts/TopProductsPieChart";
 import { OpticsLoader } from "@/components/ui/optics-loader";
+import { formatCurrency } from "@/lib/utils";
 
 export function SalesTab() {
   const [salesData, setSalesData] = useState<SalesReportData | null>(null);
@@ -56,19 +57,19 @@ export function SalesTab() {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <ReportCard 
           title="Total Revenue" 
-          value={`₹${salesData.kpis.revenue.toLocaleString()}`} 
+          value={formatCurrency(salesData.kpis.revenue)} 
           icon={DollarSign}
           description="Current Month"
         />
         <ReportCard 
           title="Total Sales Value" 
-          value={`₹${salesData.kpis.totalSales.toLocaleString()}`} 
+          value={formatCurrency(salesData.kpis.totalSales)} 
           icon={TrendingUp}
           description="Current Month"
         />
         <ReportCard 
           title="Average Order Value" 
-          value={`₹${Math.round(salesData.kpis.averageInvoiceValue).toLocaleString()}`} 
+          value={formatCurrency(Math.round(salesData.kpis.averageInvoiceValue))} 
           icon={Receipt}
           description="Current Month"
         />

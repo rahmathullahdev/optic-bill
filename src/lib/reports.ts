@@ -182,9 +182,13 @@ export function paymentStatusCounts(invoices: any[]) {
   let unpaid = 0;
 
   for (const inv of invoices) {
-    const status = String(inv.status || '').toUpperCase();
-    if (status === 'PAID') paid += 1;
-    else if (status === 'PARTIAL') partial += 1;
+    // New invoices carry `status`, legacy ones `paymentStatus`; when neither
+    // says PAID/PARTIAL, fall back to the money actually collected.
+    const status = String(inv.paymentStatus || inv.status || '').toUpperCase();
+    const total = invoiceTotal(inv) - (Number(inv.returnedAmount) || 0);
+    const collected = (Number(inv.paidAmount ?? inv.amountPaid) || 0) - (Number(inv.refundedAmount) || 0);
+    if (status === 'PAID' || (total > 0 && collected >= total)) paid += 1;
+    else if (status === 'PARTIAL' || collected > 0) partial += 1;
     else unpaid += 1;
   }
 

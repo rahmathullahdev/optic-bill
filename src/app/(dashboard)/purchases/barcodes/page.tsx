@@ -110,9 +110,9 @@ export default function BarcodesDashboardPage() {
                 />
               </th>
               <th className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">Barcode String</th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">Product Variant ID</th>
+              <th className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">Product</th>
               <th className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">Status</th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">Date Created</th>
+              <th className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">Date</th>
             </tr>
           </thead>
           <tbody className="bg-background divide-y divide-border">
@@ -132,14 +132,14 @@ export default function BarcodesDashboardPage() {
                     />
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">{barcode.barcodeString}</td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-muted-foreground">Product #{barcode.productVariantId}</td>
+                  <td className="px-6 py-4 text-sm"><div className="font-medium text-foreground">{barcode.productName}</div><div className="text-xs text-muted-foreground">{barcode.sku}{barcode.category ? ` · ${barcode.category}` : ""}</div></td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${barcode.status === 'ACTIVE' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'}`}>
                       {barcode.status}
                     </span>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-muted-foreground">
-                    {new Date(barcode.createdAt).toLocaleDateString()}
+                    {barcode.barcodePrintedAt ? `Printed ${new Date(barcode.barcodePrintedAt).toLocaleDateString()}` : barcode.createdAt ? new Date(barcode.createdAt).toLocaleDateString() : "—"}
                   </td>
                 </tr>
               ))
@@ -179,7 +179,7 @@ export default function BarcodesDashboardPage() {
                   lineColor="#000000"
                   renderer="canvas"
                 />
-                <span className="text-xs mt-1 font-semibold text-gray-600">Product #{b.productVariantId}</span>
+                <span className="text-xs mt-1 font-semibold text-gray-600 text-center">{b.productName}</span>
               </div>
             ))}
           </div>

@@ -64,7 +64,8 @@ function getDateRangeBounds(rangeKey: TimeRangeKey): { start?: string; end?: str
       return { start: startOfMonth(now).toISOString(), end: endOfMonth(now).toISOString() };
     case "all":
     default:
-      return {};
+      // The reports API defaults to the last 30 days when no bounds are given.
+      return { start: new Date(2020, 0, 1).toISOString(), end: endOfDay(now).toISOString() };
   }
 }
 
