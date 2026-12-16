@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { buildPurchaseFields } from '@/lib/purchases/totals';
-import { receivePurchaseItems, creditVendorPurchase } from '@/lib/purchases/apply-stock';
+import { receivePurchaseItems, creditVendorPurchase, applyPurchaseEdit } from '@/lib/purchases/apply-stock';
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const authGuard = await requireAuth(req);
@@ -58,9 +58,13 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     }
 
     const itemsChanged = body.items !== undefined || body.taxRule !== undefined || body.additionalDiscount !== undefined || body.otherCost !== undefined;
+    const isCancelled = String(purchase.status || '').toUpperCase() === 'CANCELLED';
     if (itemsChanged) {
-      if (!wasDraft) {
-        return NextResponse.json({ success: false, message: 'Items of a completed purchase cannot be edited. Use a purchase return instead.' }, { status: 409 });
+      if (!wasDraft && isCancelled) {
+        return NextResponse.json({ success: false, message: 'A cancelled purchase cannot be edited.' }, { status: 409 });
+      }
+      if (!wasDraft && authGuard.role !== 'ADMIN') {
+        return NextResponse.json({ success: false, message: 'Only an admin can edit a completed purchase bill.' }, { status: 403 });
       }
       Object.assign(
         updatedFields,
@@ -83,6 +87,41 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       await receivePurchaseItems(items, { purchaseNumber: purchase.purchaseOrderNumber || purchase.id, taxRule, userId: authGuard.id });
       await creditVendorPurchase(vendorId, Number(updatedFields.netAmount ?? purchase.netAmount ?? purchase.totalAmount ?? 0));
       updatedFields.receivedAt = new Date().toISOString();
+    }
+
+    // Editing a bill that was already received: move stock by the difference,
+    // correct the supplier total, and keep the previous version in the history.
+    const editingCompleted = !wasDraft && !isCancelled && (itemsChanged || body.billNumber !== undefined || body.challanNumber !== undefined || body.purchaseDate !== undefined || body.vendorId !== undefined || body.supplierId !== undefined || body.notes !== undefined);
+    if (editingCompleted) {
+      const snapshot = (p: any) => ({
+        billNumber: p.billNumber ?? null,
+        challanNumber: p.challanNumber ?? null,
+        purchaseDate: p.purchaseDate ?? null,
+        vendorId: p.vendorId ?? p.supplierId ?? null,
+        vendorName: p.vendorName ?? null,
+        notes: p.notes ?? null,
+        taxRule: p.taxRule ?? null,
+        items: Array.isArray(p.items) ? p.items : [],
+        additionalDiscount: Number(p.additionalDiscount) || 0,
+        otherCost: Number(p.otherCost) || 0,
+        netAmount: Number(p.netAmount ?? p.totalAmount) || 0,
+      });
+      const before = snapshot(purchase);
+      const after = snapshot({ ...purchase, ...updatedFields });
+      if (JSON.stringify(before) !== JSON.stringify(after)) {
+        if (itemsChanged) {
+          await applyPurchaseEdit(before.items, after.items, { purchaseNumber: purchase.billNumber || purchase.purchaseOrderNumber || purchase.id, taxRule: after.taxRule, userId: authGuard.id });
+          const delta = after.netAmount - before.netAmount;
+          if (delta !== 0) await creditVendorPurchase(after.vendorId || undefined, delta);
+        }
+        const history = Array.isArray(purchase.editHistory) ? purchase.editHistory : [];
+        updatedFields.editHistory = [
+          ...history,
+          { editedAt: new Date().toISOString(), editedBy: authGuard.id, editedByName: authGuard.fullName || authGuard.email || authGuard.id, reason: String(body.editReason || ''), before, after },
+        ];
+        updatedFields.lastEditedAt = new Date().toISOString();
+        updatedFields.lastEditedBy = authGuard.id;
+      }
     }
 
     if (body.adjustment) {

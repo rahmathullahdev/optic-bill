@@ -48,6 +48,9 @@ function NewPurchaseForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const draftId = searchParams.get("draft");
+  const editId = searchParams.get("edit");
+  const loadId = draftId || editId;
+  const isEdit = !!editId;
 
   const [vendor, setVendor] = useState<ApiVendor | null>(null);
   const [billNumber, setBillNumber] = useState("");
@@ -61,22 +64,31 @@ function NewPurchaseForm() {
   const [isSaving, setIsSaving] = useState(false);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [createdProducts, setCreatedProducts] = useState<ApiProduct[]>([]);
-  const [loadingDraft, setLoadingDraft] = useState(!!draftId);
+  const [loadingDraft, setLoadingDraft] = useState(!!loadId);
+  const [loadedStatus, setLoadedStatus] = useState<string>("");
+  const [editReason, setEditReason] = useState("");
 
-  // Resume a saved draft
+  // Resume a saved draft, or load a completed bill for editing
   useEffect(() => {
-    if (!draftId) return;
+    if (!loadId) return;
     let active = true;
     (async () => {
       try {
-        const res = await fetchClient<{ success: boolean; data: any }>(`/purchases/${encodeURIComponent(draftId)}`);
+        const res = await fetchClient<{ success: boolean; data: any }>(`/purchases/${encodeURIComponent(loadId)}`);
         const d = res.data;
         if (!active || !d) return;
-        if (String(d.status || "").toUpperCase() !== "DRAFT") {
+        const st = String(d.status || "COMPLETED").toUpperCase();
+        if (draftId && st !== "DRAFT") {
           toast.error("That purchase is already completed.");
-          router.replace("/purchases/new");
+          router.replace(`/purchases/new?edit=${encodeURIComponent(draftId)}`);
           return;
         }
+        if (editId && st === "CANCELLED") {
+          toast.error("A cancelled purchase cannot be edited.");
+          router.replace("/purchases");
+          return;
+        }
+        setLoadedStatus(st);
         if (d.vendorId || d.supplierId) {
           VendorService.getVendorById(String(d.vendorId || d.supplierId)).then((v) => active && setVendor(v)).catch(() => null);
         }
@@ -117,7 +129,7 @@ function NewPurchaseForm() {
     return () => {
       active = false;
     };
-  }, [draftId, router]);
+  }, [loadId, draftId, editId, router]);
 
   const headerComplete = !!vendor && (billNumber.trim() !== "" || challanNumber.trim() !== "") && purchaseDate !== "";
 
@@ -168,7 +180,7 @@ function NewPurchaseForm() {
   );
 
   const handleSave = async (status: "DRAFT" | "COMPLETED") => {
-    if (status === "COMPLETED") {
+    if (status === "COMPLETED" || isEdit) {
       if (!vendor) return toast.error("Select a supplier first.");
       if (!billNumber.trim() && !challanNumber.trim()) return toast.error("Enter the supplier's bill number or challan number.");
       if (itemInputs.length === 0) return toast.error("Add at least one item.");
@@ -185,21 +197,22 @@ function NewPurchaseForm() {
       purchaseDate: purchaseDate ? new Date(`${purchaseDate}T00:00:00`).toISOString() : undefined,
       taxRule,
       notes: notes.trim() || undefined,
-      status,
+      status: isEdit ? undefined : status,
       items: itemInputs,
       additionalDiscount: toPaise(additionalDiscount),
       otherCost: toPaise(otherCost),
+      editReason: isEdit ? editReason.trim() || undefined : undefined,
     };
 
     setIsSaving(true);
     try {
-      if (draftId) {
-        await fetchClient(`/purchases/${encodeURIComponent(draftId)}`, { method: "PUT", data: payload });
+      if (loadId) {
+        await fetchClient(`/purchases/${encodeURIComponent(loadId)}`, { method: "PUT", data: payload });
       } else {
         await fetchClient("/purchases", { method: "POST", data: payload });
       }
-      toast.success(status === "DRAFT" ? "Purchase draft saved" : "Purchase recorded and stock updated");
-      router.push("/purchases");
+      toast.success(isEdit ? "Purchase bill updated; stock and supplier total adjusted" : status === "DRAFT" ? "Purchase draft saved" : "Purchase recorded and stock updated");
+      router.push(isEdit ? "/purchases/edit-history" : "/purchases");
     } catch (error: any) {
       toast.error(error?.message || "Failed to save purchase");
     } finally {
@@ -209,21 +222,29 @@ function NewPurchaseForm() {
 
   return (
     <PageContainer
-      title={draftId ? "Resume Purchase Draft" : "New Purchase"}
-      description="Enter the supplier bill first, then add the items received."
+      title={isEdit ? "Edit Purchase Bill" : draftId ? "Resume Purchase Draft" : "New Purchase"}
+      description={isEdit ? `Change the bill details or items. Stock and the supplier's total move by the difference, and the previous version is kept in Edit History${loadedStatus ? ` (status ${loadedStatus})` : ""}.` : "Enter the supplier bill first, then add the items received."}
       action={
         <>
-          <Button variant="outline" onClick={() => handleSave("DRAFT")} disabled={isSaving || loadingDraft} id="purchase-save-draft">
-            Save as Draft
-          </Button>
+          {!isEdit && (
+            <Button variant="outline" onClick={() => handleSave("DRAFT")} disabled={isSaving || loadingDraft} id="purchase-save-draft">
+              Save as Draft
+            </Button>
+          )}
           <Button onClick={() => handleSave("COMPLETED")} disabled={isSaving || loadingDraft} id="purchase-save">
             {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-            Save Purchase
+            {isEdit ? "Save Changes" : "Save Purchase"}
           </Button>
         </>
       }
     >
       <div className="grid gap-6">
+        {isEdit && (
+          <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm flex flex-col sm:flex-row sm:items-center gap-2" id="purchase-edit-banner">
+            <span className="flex-1 text-amber-900 dark:text-amber-200">You are editing a bill that has already been received into stock.</span>
+            <Input id="purchase-edit-reason" className="sm:w-72 bg-background" placeholder="Reason for the edit (optional)" value={editReason} onChange={(e) => setEditReason(e.target.value)} />
+          </div>
+        )}
         <Card>
           <CardHeader>
             <CardTitle>Bill Information</CardTitle>

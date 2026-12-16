@@ -29,6 +29,7 @@ export async function GET(req: Request) {
       filters.push('(billNumber match $search || challanNumber match $search || purchaseOrderNumber match $search || vendorName match $search || count(items[productName match $search || description match $search || hsnCode match $search]) > 0)');
       params.search = `*${search}*`;
     }
+    if (searchParams.get('edited') === '1') filters.push('defined(editHistory) && count(editHistory) > 0');
     const dateFrom = searchParams.get('dateFrom');
     const dateTo = searchParams.get('dateTo');
     if (dateFrom) {

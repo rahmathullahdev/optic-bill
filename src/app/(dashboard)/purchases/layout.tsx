@@ -8,6 +8,7 @@ const tabs = [
   { name: "Purchase Bills", href: "/purchases" },
   { name: "New Purchase", href: "/purchases/new" },
   { name: "Purchase Returns", href: "/purchases/returns" },
+  { name: "Edit History", href: "/purchases/edit-history" },
   { name: "Barcodes", href: "/purchases/barcodes" },
   { name: "Challans & Exceptions", href: "/purchases/exceptions" },
 ];

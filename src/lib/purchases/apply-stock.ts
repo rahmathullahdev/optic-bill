@@ -71,3 +71,80 @@ export async function creditVendorPurchase(vendorId: string | undefined, amount:
     lastPurchaseDate: new Date().toISOString(),
   });
 }
+
+/** One product's quantity/price delta between two versions of a bill. */
+function indexItems(items: PurchaseItemInput[]) {
+  const map = new Map<string, PurchaseItemInput>();
+  for (const it of items) {
+    if (!it.productId) continue;
+    const cur = map.get(it.productId);
+    map.set(it.productId, cur ? { ...it, quantity: cur.quantity + it.quantity } : { ...it });
+  }
+  return map;
+}
+
+/**
+ * Applies the stock and price effect of editing a completed bill: products
+ * whose quantity went up are received for the difference, products whose
+ * quantity went down (or were removed) are taken out of stock, and price
+ * changes are written to the product. Every change leaves an inventory
+ * movement of type PURCHASE_EDIT so the ledger explains the jump.
+ */
+export async function applyPurchaseEdit(
+  oldItems: PurchaseItemInput[],
+  newItems: PurchaseItemInput[],
+  ctx: { purchaseNumber: string; taxRule?: PurchaseTaxRule; userId?: string }
+) {
+  const before = indexItems(oldItems);
+  const after = indexItems(newItems);
+  const now = new Date().toISOString();
+  const ids = new Set([...before.keys(), ...after.keys()]);
+
+  for (const productId of ids) {
+    const prev = before.get(productId);
+    const next = after.get(productId);
+    const delta = (next?.quantity || 0) - (prev?.quantity || 0);
+    const product = await SanityStore.fetchOne('product', productId);
+    if (!product) continue;
+
+    if (delta > 0 && next) {
+      await receivePurchaseItems([{ ...next, quantity: delta }], { ...ctx, purchaseNumber: `${ctx.purchaseNumber} (edit)` });
+      continue;
+    }
+
+    const patch: Record<string, any> = {};
+    const tracked = next?.trackInventory !== undefined ? next.trackInventory : product.trackInventory !== false;
+    if (delta < 0 && tracked) {
+      const currentStock = Number(product.stockQuantity ?? product.stock ?? 0);
+      const newStock = Math.max(0, currentStock + delta);
+      patch.stockQuantity = newStock;
+      patch.stock = newStock;
+      await SanityStore.create('inventoryMovement', {
+        productId: product.id,
+        productName: product.name,
+        movementType: 'PURCHASE_EDIT',
+        quantityChange: newStock - currentStock,
+        quantity: Math.abs(newStock - currentStock),
+        previousQuantity: currentStock,
+        newQuantity: newStock,
+        notes: `Purchase ${ctx.purchaseNumber} edited: quantity reduced`,
+        referenceId: ctx.purchaseNumber,
+        referenceType: 'PURCHASE',
+        createdBy: ctx.userId,
+        createdAt: now,
+        movementDate: now,
+        product: { id: product.id, name: product.name, sku: product.sku || '' },
+      });
+    }
+    if (next) {
+      if (next.unitCost > 0 && next.unitCost !== prev?.unitCost) {
+        const t = itemTotals(next, ctx.taxRule);
+        patch.costPrice = next.quantity > 0 ? Math.round(t.taxable / next.quantity) : next.unitCost;
+      }
+      if (next.retailPrice !== undefined && next.retailPrice > 0 && next.retailPrice !== prev?.retailPrice) {
+        patch.sellingPrice = next.retailPrice;
+      }
+    }
+    if (Object.keys(patch).length > 0) await SanityStore.update('product', product.id, { ...patch, updatedAt: now });
+  }
+}
