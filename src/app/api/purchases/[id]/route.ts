@@ -154,11 +154,24 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
     const { id } = await params;
     const purchase: any = await SanityStore.fetchOne('purchase', id);
     if (!purchase) return NextResponse.json({ success: false, message: 'Purchase order not found' }, { status: 404 });
-    if (String(purchase.status || 'COMPLETED').toUpperCase() !== 'DRAFT') {
-      return NextResponse.json({ success: false, message: 'Only draft purchases can be deleted' }, { status: 409 });
+    const status = String(purchase.status || 'COMPLETED').toUpperCase();
+    if (status === 'DRAFT') {
+      await SanityStore.delete(purchase.id);
+      return NextResponse.json({ success: true });
     }
-    await SanityStore.delete(purchase.id);
-    return NextResponse.json({ success: true });
+    if (status === 'CANCELLED') return NextResponse.json({ success: false, message: 'This purchase is already cancelled' }, { status: 409 });
+
+    // A received challan or bill is cancelled, not erased: stock goes back out,
+    // the supplier total is reduced, and the document stays for the record.
+    const returned = Number(purchase.returnedAmount) || 0;
+    if (returned > 0) return NextResponse.json({ success: false, message: 'Items from this bill were already returned to the supplier; it cannot be cancelled' }, { status: 409 });
+    const items = Array.isArray(purchase.items) ? purchase.items : [];
+    const reason = String(new URL(req.url).searchParams.get('reason') || '');
+    await applyPurchaseEdit(items, [], { purchaseNumber: purchase.billNumber || purchase.challanNumber || purchase.purchaseOrderNumber || purchase.id, taxRule: purchase.taxRule, userId: authGuard.id });
+    await creditVendorPurchase(purchase.vendorId || purchase.supplierId, -(Number(purchase.netAmount ?? purchase.totalAmount) || 0));
+    const now = new Date().toISOString();
+    await SanityStore.update('purchase', purchase.id, { status: 'CANCELLED', cancelledAt: now, cancelledBy: authGuard.id, cancelReason: reason, updatedAt: now });
+    return NextResponse.json({ success: true, data: { id: purchase.id, status: 'CANCELLED' } });
   } catch (error: any) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });
   }
