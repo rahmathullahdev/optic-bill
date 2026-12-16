@@ -25,10 +25,29 @@ export async function GET(req: Request) {
     }
     const search = (searchParams.get('search') || '').trim();
     if (search) {
-      filters.push('(billNumber match $search || challanNumber match $search || purchaseOrderNumber match $search || vendorName match $search)');
+      // Bill header fields, or any line on the bill (product name / description / HSN).
+      filters.push('(billNumber match $search || challanNumber match $search || purchaseOrderNumber match $search || vendorName match $search || count(items[productName match $search || description match $search || hsnCode match $search]) > 0)');
       params.search = `*${search}*`;
     }
-    const purchases = await SanityStore.fetchAll('purchase', filters.join(' && '), params);
+    const dateFrom = searchParams.get('dateFrom');
+    const dateTo = searchParams.get('dateTo');
+    if (dateFrom) {
+      filters.push('coalesce(purchaseDate, createdAt) >= $dateFrom');
+      params.dateFrom = new Date(`${dateFrom.slice(0, 10)}T00:00:00`).toISOString();
+    }
+    if (dateTo) {
+      filters.push('coalesce(purchaseDate, createdAt) <= $dateTo');
+      params.dateTo = new Date(`${dateTo.slice(0, 10)}T23:59:59.999`).toISOString();
+    }
+    let purchases = await SanityStore.fetchAll('purchase', filters.join(' && '), params);
+
+    // Product type: keep bills that have at least one line of that category.
+    const productType = (searchParams.get('productType') || '').trim();
+    if (productType) {
+      const products = await SanityStore.fetchAll('product', '(categoryId == $cat || category == $cat || category->name == $cat)', { cat: productType });
+      const ids = new Set(products.map((p: any) => String(p.id || p._id)));
+      purchases = purchases.filter((p: any) => (Array.isArray(p.items) ? p.items : []).some((it: any) => ids.has(String(it.productId))));
+    }
     return NextResponse.json({ success: true, data: purchases });
   } catch (error: any) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });
