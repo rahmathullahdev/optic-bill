@@ -5,7 +5,7 @@ import { PaymentStatusBadge } from "./PaymentStatusBadge";
 import { DeliveryStatusBadge } from "./DeliveryStatusBadge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { MoreHorizontal, Eye, Edit, Trash2, ArrowUpDown, Copy, Printer, Download, Truck, FileText, PackageCheck } from "lucide-react";
+import { MoreHorizontal, Eye, Edit, Trash2, ArrowUpDown, Copy, Printer, Download, Truck, FileText, PackageCheck, Wallet } from "lucide-react";
 import { 
   DropdownMenu, 
   DropdownMenuContent, 
@@ -50,6 +50,8 @@ interface OrderTableProps {
   onDeliveryStatusChange?: (id: string, status: "PENDING" | "READY" | "DELIVERED") => void;
   /** Opens the "collect balance and hand over" dialog for an order. */
   onDeliver?: (order: ApiInvoice) => void;
+  /** Opens the payments popup for an order. */
+  onShowPayments?: (order: ApiInvoice) => void;
   selectedIds?: string[];
   onSelectToggle?: (id: string) => void;
   onSelectAll?: (checked: boolean) => void;
@@ -63,6 +65,7 @@ export function OrderTable({
   onDelete,
   onDeliveryStatusChange,
   onDeliver,
+  onShowPayments,
   selectedIds,
   onSelectToggle,
   onSelectAll,
@@ -116,6 +119,7 @@ export function OrderTable({
             <TableHead className="whitespace-nowrap">Payment</TableHead>
             <TableHead className="whitespace-nowrap">Delivery</TableHead>
             <TableHead className="whitespace-nowrap">Status</TableHead>
+            <TableHead className="whitespace-nowrap hidden xl:table-cell">Staff</TableHead>
             <TableHead className="text-right whitespace-nowrap">Actions</TableHead>
           </TableRow>
         </TableHeader>
@@ -147,11 +151,19 @@ export function OrderTable({
                         month: 'short', day: 'numeric', year: 'numeric'
                       })}
                     </span>
+                    {order.deliveryDate && (
+                      <span className="text-xs text-muted-foreground whitespace-nowrap" data-testid="order-delivery-date">
+                        Deliver: {new Date(order.deliveryDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+                      </span>
+                    )}
                   </div>
                 </TableCell>
                 <TableCell data-label="Customer">
                   <div className="flex flex-col">
                     <span className="font-medium">{order.customerName || "Walk-in Customer"}</span>
+                    {order.customerPhone && (
+                      <span className="text-xs text-muted-foreground whitespace-nowrap" data-testid="order-phone">{order.customerPhone}</span>
+                    )}
                     {order.dueDate && (
                       <span className="text-xs text-muted-foreground whitespace-nowrap">
                         Due: {new Date(order.dueDate).toLocaleDateString()}
@@ -164,6 +176,11 @@ export function OrderTable({
                 </TableCell>
                 <TableCell className="text-right font-medium whitespace-nowrap" data-label="Total">
                   {formatCurrency(order.grandTotal)}
+                  {Number(order.discountAmount ?? 0) > 0 && (
+                    <div className="text-xs font-normal text-muted-foreground" data-testid="order-discount" title={[order.offerName, order.couponCode && `Coupon ${order.couponCode}`].filter(Boolean).join(" · ") || undefined}>
+                      Disc {formatCurrency(Number(order.discountAmount))}{order.offerName ? ` · ${order.offerName}` : order.couponCode ? ` · ${order.couponCode}` : ""}
+                    </div>
+                  )}
                   {Number(order.balanceAmount ?? 0) > 0 && (
                     <div className="text-xs font-normal text-muted-foreground" data-testid="order-balance">
                       Paid {formatCurrency(Number(order.paidAmount ?? order.amountPaid ?? 0))} · Due <span className="text-destructive font-medium">{formatCurrency(Number(order.balanceAmount))}</span>
@@ -179,6 +196,12 @@ export function OrderTable({
                 <TableCell data-label="Status">
                   <OrderStatusBadge status={order.status || "COMPLETED"} />
                 </TableCell>
+                <TableCell data-label="Staff" className="hidden xl:table-cell text-sm">
+                  <span data-testid="order-staff">{order.salespersonName || order.createdByName || "—"}</span>
+                  {order.salespersonName && order.createdByName && order.salespersonName !== order.createdByName && (
+                    <div className="text-xs text-muted-foreground">billed by {order.createdByName}</div>
+                  )}
+                </TableCell>
                 <TableCell className="text-right" data-label="Actions">
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
@@ -187,7 +210,7 @@ export function OrderTable({
                         <MoreHorizontal className="h-4 w-4" />
                       </Button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-[160px]">
+                    <DropdownMenuContent align="end" className="w-[200px]">
                       <DropdownMenuGroup>
                         <DropdownMenuLabel>Actions</DropdownMenuLabel>
                         <DropdownMenuItem asChild>
@@ -214,6 +237,11 @@ export function OrderTable({
                         }}>
                           <Download className="mr-2 h-4 w-4" /> Download PDF
                         </DropdownMenuItem>
+                        {onShowPayments && (
+                          <DropdownMenuItem onClick={() => onShowPayments(order)} data-testid="order-payments">
+                            <Wallet className="mr-2 h-4 w-4" /> Payment Details
+                          </DropdownMenuItem>
+                        )}
                         {(order.labJobIds?.length ?? 0) > 0 && (
                           <DropdownMenuItem asChild>
                             <Link href={`/orders/${order.id}/order-form?print=1`} target="_blank" data-testid="order-print-form">

@@ -1,96 +1,110 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { PageContainer } from "@/components/layout/PageContainer";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { PageContainer } from "@/components/layout/PageContainer";
 import { ProductHeader } from "@/components/products/ProductHeader";
 import { OrderTable } from "@/components/orders/OrderTable";
 import { OrderSkeleton } from "@/components/orders/OrderSkeleton";
-import { OrderToolbar } from "@/components/orders/OrderToolbar";
+import { OrderToolbar, DEFAULT_ORDER_FILTERS, type OrderFilters } from "@/components/orders/OrderToolbar";
 import { BulkOrderToolbar } from "@/components/orders/BulkOrderToolbar";
-import { OrderService } from "@/services/order.service";
-import { ApiInvoice } from "@/types/order";
-import { StockPagination } from "@/components/inventory/StockPagination";
 import { DeliverOrderDialog } from "@/components/orders/DeliverOrderDialog";
+import { PaymentDetailsDialog } from "@/components/orders/PaymentDetailsDialog";
+import { StockPagination } from "@/components/inventory/StockPagination";
+import { OrderService } from "@/services/order.service";
+import { UserService } from "@/services/user.service";
+import { ApiInvoice } from "@/types/order";
 
-export type OrdersView = "all" | "pending";
+export type OrdersView = "all" | "pending" | "invoices";
+
+const VIEWS: Record<OrdersView, { title: string; heading: string; description: string }> = {
+  all: { title: "Sales History", heading: "All Orders", description: "Every bill: search, filter by date, staff or product, print and collect." },
+  pending: { title: "Pending Orders", heading: "Pending Orders", description: "Orders with a balance due or still to be delivered. Collect the balance and hand over from here." },
+  invoices: { title: "Invoices", heading: "Settled Invoices", description: "Fully paid bills." },
+};
 
 /**
- * The orders list, shared by Order History (/orders) and Pending Orders
- * (/orders/pending). "pending" shows orders still owed money or still to be
- * delivered, like the reference ERP's Pending Orders screen.
+ * The sales history, shared by Order History (/orders), Pending Orders
+ * (/orders/pending) and Invoices (/invoices). One table, one set of filters;
+ * the view only fixes which bills are included, like the reference ERP's
+ * Sales History / Pending Orders screens.
  */
 export function OrdersListPage({ view = "all" }: { view?: OrdersView }) {
   const isPending = view === "pending";
+  const isSettled = view === "invoices";
+  const copy = VIEWS[view];
+
   const [orders, setOrders] = useState<ApiInvoice[]>([]);
   const [totalItems, setTotalItems] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
-  const [isFetching, setIsFetching] = useState(false);
   const [isProcessingBulk, setIsProcessingBulk] = useState(false);
   const [error, setError] = useState(false);
+  const [refresh, setRefresh] = useState(0);
 
-  // Filters & Search
-  const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [paymentStatusFilter, setPaymentStatusFilter] = useState("all");
-  const [deliveryStatusFilter, setDeliveryStatusFilter] = useState("all");
-  
-  // Sorting
-  const [sortBy, setSortBy] = useState("date");
-  const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
+  const [filters, setFilters] = useState<OrderFilters>(DEFAULT_ORDER_FILTERS);
+  const [staff, setStaff] = useState<{ id: string; fullName: string }[]>([]);
 
   // Selection
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
-  // "Deliver & collect balance" dialog
+  // Dialogs
   const [deliverFor, setDeliverFor] = useState<ApiInvoice | null>(null);
+  const [paymentsFor, setPaymentsFor] = useState<ApiInvoice | null>(null);
 
   // Pagination
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  const fetchOrders = async () => {
-    setIsFetching(true);
-    if (orders.length === 0) setIsLoading(true);
-    setError(false);
-    try {
-      const { data, total } = await OrderService.getOrders({
-        page: currentPage,
-        limit: pageSize,
-        search: searchQuery,
-        status: statusFilter,
-        paymentStatus: paymentStatusFilter,
-        deliveryStatus: deliveryStatusFilter,
-        sortBy,
-        sortDirection,
-        pending: isPending || undefined,
-      });
-      setOrders(data);
-      setTotalItems(total);
-    } catch (err) {
-      setError(true);
-    } finally {
-      setIsLoading(false);
-      setIsFetching(false);
-    }
-  };
+  const updateFilters = (patch: Partial<OrderFilters>) => { setFilters((f) => ({ ...f, ...patch })); setCurrentPage(1); };
+  const clearFilters = () => { setFilters((f) => ({ ...DEFAULT_ORDER_FILTERS, search: f.search, sortBy: f.sortBy, sortDirection: f.sortDirection })); setCurrentPage(1); };
+  const triggerRefresh = useCallback(() => setRefresh((r) => r + 1), []);
 
   useEffect(() => {
-    const timer = setTimeout(fetchOrders, 300);
-    return () => clearTimeout(timer);
-  }, [currentPage, pageSize, searchQuery, statusFilter, paymentStatusFilter, deliveryStatusFilter, sortBy, sortDirection, isPending]);
+    let alive = true;
+    UserService.getAll({ limit: 200 })
+      .then((res) => { if (alive) setStaff((res.records || []).map((u) => ({ id: String(u.id), fullName: u.fullName || u.email }))); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
 
-  // Bulk Actions
-  const handleSelectToggle = (id: string) => {
-    setSelectedIds(prev => 
-      prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
-    );
-  };
+  useEffect(() => {
+    let alive = true;
+    const timer = setTimeout(async () => {
+      setIsLoading(true);
+      setError(false);
+      try {
+        const { data, total } = await OrderService.getOrders({
+          page: currentPage,
+          limit: pageSize,
+          search: filters.search,
+          status: filters.status,
+          paymentStatus: isSettled ? undefined : filters.paymentStatus,
+          deliveryStatus: filters.deliveryStatus,
+          dateField: filters.dateField,
+          dateFrom: filters.dateFrom,
+          dateTo: filters.dateTo,
+          salespersonId: filters.salespersonId,
+          productType: filters.productType,
+          sortBy: filters.sortBy,
+          sortDirection: filters.sortDirection,
+          pending: isPending || undefined,
+          settled: isSettled || undefined,
+        });
+        if (!alive) return;
+        setOrders(data);
+        setTotalItems(total);
+      } catch {
+        if (alive) setError(true);
+      } finally {
+        if (alive) setIsLoading(false);
+      }
+    }, 300);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [currentPage, pageSize, filters, isPending, isSettled, refresh]);
 
-  const handleSelectAll = (checked: boolean) => {
-    setSelectedIds(checked ? orders.map(o => o.id) : []);
-  };
-
+  // Bulk actions
+  const handleSelectToggle = (id: string) => setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  const handleSelectAll = (checked: boolean) => setSelectedIds(checked ? orders.map((o) => o.id) : []);
   const handleClearSelection = () => setSelectedIds([]);
 
   const handleBulkDelete = async () => {
@@ -99,7 +113,7 @@ export function OrdersListPage({ view = "all" }: { view?: OrdersView }) {
     try {
       await OrderService.bulkDeleteOrders(selectedIds);
       setSelectedIds([]);
-      await fetchOrders();
+      triggerRefresh();
     } catch (e) {
       console.error(e);
     } finally {
@@ -112,7 +126,7 @@ export function OrdersListPage({ view = "all" }: { view?: OrdersView }) {
     try {
       await OrderService.bulkUpdateOrderStatus(selectedIds, status);
       setSelectedIds([]);
-      await fetchOrders();
+      triggerRefresh();
     } catch (e) {
       console.error(e);
     } finally {
@@ -124,37 +138,26 @@ export function OrdersListPage({ view = "all" }: { view?: OrdersView }) {
     if (!confirm("Are you sure you want to cancel/delete this order?")) return;
     try {
       await OrderService.voidOrder(id);
-      await fetchOrders();
-    } catch (e) {}
+      triggerRefresh();
+    } catch {}
   };
 
   const handleSort = (column: string) => {
-    if (sortBy === column) {
-      setSortDirection(prev => prev === "asc" ? "desc" : "asc");
-    } else {
-      setSortBy(column);
-      setSortDirection("asc");
-    }
+    setFilters((f) => (f.sortBy === column ? { ...f, sortDirection: f.sortDirection === "asc" ? "desc" : "asc" } : { ...f, sortBy: column, sortDirection: "asc" }));
     setCurrentPage(1);
   };
 
   const totalPages = Math.ceil(totalItems / pageSize);
 
   return (
-    <PageContainer
-      title={isPending ? "Pending Orders" : "Orders & Invoices"}
-      description={isPending ? "Orders with a balance due or still to be delivered. Collect the balance and hand over from here." : "Manage sales orders, billing, and payment tracking."}
-    >
-      <ProductHeader 
-        title={isPending ? "Pending Orders" : "All Orders"} 
-        action={{ label: "Create Order", href: "/orders/create" }} 
-      />
+    <PageContainer title={copy.title} description={copy.description}>
+      <ProductHeader title={copy.heading} action={{ label: "Create Order", href: "/orders/create" }} />
 
       <div className="flex border-b border-border mb-6 mt-2">
         {([
-          { href: "/orders", label: "Orders", active: !isPending },
+          { href: "/orders", label: "All Orders", active: view === "all" },
           { href: "/orders/pending", label: "Pending Orders", active: isPending },
-          { href: "/invoices", label: "Invoices", active: false },
+          { href: "/invoices", label: "Invoices", active: isSettled },
         ]).map((tab) => (
           <Link
             key={tab.href}
@@ -167,25 +170,15 @@ export function OrdersListPage({ view = "all" }: { view?: OrdersView }) {
       </div>
 
       <div className="flex flex-col gap-4 mb-6 mt-6">
-        <OrderToolbar 
-          searchQuery={searchQuery}
-          onSearchChange={(v) => { setSearchQuery(v); setCurrentPage(1); }}
-          statusFilter={statusFilter}
-          onStatusChange={(v) => { setStatusFilter(v); setCurrentPage(1); }}
-          paymentStatusFilter={paymentStatusFilter}
-          onPaymentStatusChange={(v) => { setPaymentStatusFilter(v); setCurrentPage(1); }}
-          deliveryStatusFilter={deliveryStatusFilter}
-          onDeliveryStatusChange={(v) => { setDeliveryStatusFilter(v); setCurrentPage(1); }}
-          onClearFilters={() => {
-            setSearchQuery("");
-            setStatusFilter("all");
-            setPaymentStatusFilter("all");
-            setDeliveryStatusFilter("all");
-            setCurrentPage(1);
-          }}
+        <OrderToolbar
+          filters={filters}
+          onChange={updateFilters}
+          onClearFilters={clearFilters}
+          staff={staff}
+          hidePaymentStatus={isSettled}
         />
 
-        <BulkOrderToolbar 
+        <BulkOrderToolbar
           selectedCount={selectedIds.length}
           onClearSelection={handleClearSelection}
           onBulkDelete={handleBulkDelete}
@@ -197,22 +190,23 @@ export function OrdersListPage({ view = "all" }: { view?: OrdersView }) {
       {error ? (
         <div className="p-4 rounded bg-destructive/10 text-destructive border border-destructive/20 mb-4 flex flex-col items-center">
           <p>Failed to load orders. Please try again.</p>
-          <button className="mt-2 text-sm underline" onClick={fetchOrders}>Retry</button>
+          <button className="mt-2 text-sm underline" onClick={triggerRefresh}>Retry</button>
         </div>
       ) : (
         <div className="bg-card border border-border rounded-lg shadow-sm">
-          {isLoading ? (
+          {isLoading && orders.length === 0 ? (
             <OrderSkeleton />
           ) : (
-            <>
-              <OrderTable 
-                orders={orders} 
+            <div className={isLoading ? "opacity-60 transition-opacity" : ""}>
+              <OrderTable
+                orders={orders}
                 onDelete={handleDeleteSingle}
                 onDeliver={setDeliverFor}
+                onShowPayments={setPaymentsFor}
                 onDeliveryStatusChange={async (id, status) => {
                   try {
                     await OrderService.updateDeliveryStatus(id, status);
-                    await fetchOrders();
+                    triggerRefresh();
                   } catch (e) {
                     console.error(e);
                   }
@@ -220,18 +214,12 @@ export function OrdersListPage({ view = "all" }: { view?: OrdersView }) {
                 selectedIds={selectedIds}
                 onSelectToggle={handleSelectToggle}
                 onSelectAll={handleSelectAll}
-                sortBy={sortBy}
-                sortDirection={sortDirection}
+                sortBy={filters.sortBy}
+                sortDirection={filters.sortDirection}
                 onSort={handleSort}
               />
-              <DeliverOrderDialog
-                open={!!deliverFor}
-                onOpenChange={(open) => { if (!open) setDeliverFor(null); }}
-                invoice={deliverFor}
-                onDone={fetchOrders}
-              />
               {totalItems > 0 && (
-                <StockPagination 
+                <StockPagination
                   currentPage={Math.min(currentPage, Math.max(1, totalPages))}
                   totalPages={Math.max(1, totalPages)}
                   pageSize={pageSize}
@@ -240,11 +228,13 @@ export function OrdersListPage({ view = "all" }: { view?: OrdersView }) {
                   onPageSizeChange={(size) => { setPageSize(size); setCurrentPage(1); }}
                 />
               )}
-            </>
+            </div>
           )}
         </div>
       )}
+
+      <DeliverOrderDialog open={!!deliverFor} onOpenChange={(open) => { if (!open) setDeliverFor(null); }} invoice={deliverFor} onDone={triggerRefresh} />
+      <PaymentDetailsDialog open={!!paymentsFor} onOpenChange={(open) => { if (!open) setPaymentsFor(null); }} invoice={paymentsFor} />
     </PageContainer>
   );
 }
-
