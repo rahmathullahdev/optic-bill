@@ -15,6 +15,9 @@ import { InventoryTab } from "@/components/reports/tabs/InventoryTab";
 import { TaxesTab } from "@/components/reports/tabs/TaxesTab";
 import { CustomersTab } from "@/components/reports/tabs/CustomersTab";
 import { CategoriesTab } from "@/components/reports/tabs/CategoriesTab";
+import { DuesTab } from "@/components/reports/tabs/DuesTab";
+import { ClosingStockTab } from "@/components/reports/tabs/ClosingStockTab";
+import { LossDamageTab } from "@/components/reports/tabs/LossDamageTab";
 
 export default function ReportsDashboardPage() {
   const [exporting, setExporting] = useState(false);
@@ -52,6 +55,9 @@ export default function ReportsDashboardPage() {
             <TabsTrigger value="taxes" className="flex-none data-[state=active]:bg-background px-3 sm:px-6">GST & Taxes</TabsTrigger>
             <TabsTrigger value="customers" className="flex-none data-[state=active]:bg-background px-3 sm:px-6">Customers</TabsTrigger>
             <TabsTrigger value="categories" className="flex-none data-[state=active]:bg-background px-3 sm:px-6">Categories</TabsTrigger>
+            <TabsTrigger value="dues" className="flex-none data-[state=active]:bg-background px-3 sm:px-6">Dues &amp; Advances</TabsTrigger>
+            <TabsTrigger value="closing-stock" className="flex-none data-[state=active]:bg-background px-3 sm:px-6">Closing Stock</TabsTrigger>
+            <TabsTrigger value="loss-damage" className="flex-none data-[state=active]:bg-background px-3 sm:px-6">Loss &amp; Damage</TabsTrigger>
           </TabsList>
 
           <TabsContent value="sales" className="space-y-6">
@@ -72,6 +78,18 @@ export default function ReportsDashboardPage() {
 
           <TabsContent value="categories" className="space-y-6">
             <CategoriesTab />
+          </TabsContent>
+
+          <TabsContent value="dues" className="space-y-6">
+            <DuesTab />
+          </TabsContent>
+
+          <TabsContent value="closing-stock" className="space-y-6">
+            <ClosingStockTab />
+          </TabsContent>
+
+          <TabsContent value="loss-damage" className="space-y-6">
+            <LossDamageTab />
           </TabsContent>
         </Tabs>
       </PageContainer>

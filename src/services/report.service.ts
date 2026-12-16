@@ -103,6 +103,27 @@ export interface CategoryReportData {
   }[];
 }
 
+export interface GstMonthRow {
+  month: string; label: string;
+  salesTaxable: number; outputCgst: number; outputSgst: number; outputIgst: number; outputTax: number; salesTotal: number; invoices: number;
+  purchaseTaxable: number; inputCgst: number; inputSgst: number; inputIgst: number; inputTax: number; purchaseTotal: number; purchases: number;
+  netPayable: number;
+}
+export interface GstReportData { months: GstMonthRow[]; totals: Record<string, number> }
+
+export interface DueRow { id: string; invoiceNumber: string; customerId: string | null; customerName: string; customerPhone: string; date: string | null; ageDays: number; total: number; paid: number; balance: number }
+export interface AdvanceRow { id: string; invoiceNumber: string; customerId: string | null; customerName: string; customerPhone: string; date: string | null; ageDays: number; total: number; paid: number; advance: number }
+export interface DuesReportData {
+  dues: DueRow[]; advances: AdvanceRow[];
+  totals: { dueAmount: number; dueCount: number; advanceAmount: number; advanceCount: number; aging: { current: number; d31to60: number; d61to90: number; over90: number } };
+}
+
+export interface ClosingStockRow { categoryId: string; category: string; products: number; inStockProducts: number; units: number; costValue: number; retailValue: number }
+export interface ClosingStockData { asOf: string; categories: ClosingStockRow[]; totals: { products: number; inStockProducts: number; units: number; costValue: number; retailValue: number } }
+
+export interface LossRow { id: string; date: string; productId: string; productName: string; sku: string; quantity: number; unitCost: number; value: number; reason: string; notes: string }
+export interface LossDamageData { rows: LossRow[]; byReason: { reason: string; quantity: number; value: number }[]; totals: { quantity: number; value: number; entries: number } }
+
 export class ReportService {
   static async getSalesReport(startDate?: string, endDate?: string): Promise<SalesReportData> {
     const params = new URLSearchParams();
@@ -181,6 +202,33 @@ export class ReportService {
     const endpoint = queryString ? `/reports/categories?${queryString}` : `/reports/categories`;
     
     const response = await fetchClient<{ success: boolean; data: CategoryReportData }>(endpoint);
+    return response.data;
+  }
+  private static rangeQuery(startDate?: string, endDate?: string): string {
+    const params = new URLSearchParams();
+    if (startDate) params.append("startDate", startDate);
+    if (endDate) params.append("endDate", endDate);
+    const qs = params.toString();
+    return qs ? `?${qs}` : "";
+  }
+
+  static async getGstReport(startDate?: string, endDate?: string): Promise<GstReportData> {
+    const response = await fetchClient<{ success: boolean; data: GstReportData }>(`/reports/gst${this.rangeQuery(startDate, endDate)}`);
+    return response.data;
+  }
+
+  static async getDuesReport(): Promise<DuesReportData> {
+    const response = await fetchClient<{ success: boolean; data: DuesReportData }>(`/reports/dues`);
+    return response.data;
+  }
+
+  static async getClosingStock(): Promise<ClosingStockData> {
+    const response = await fetchClient<{ success: boolean; data: ClosingStockData }>(`/reports/closing-stock`);
+    return response.data;
+  }
+
+  static async getLossDamage(startDate?: string, endDate?: string): Promise<LossDamageData> {
+    const response = await fetchClient<{ success: boolean; data: LossDamageData }>(`/reports/loss-damage${this.rangeQuery(startDate, endDate)}`);
     return response.data;
   }
 }
