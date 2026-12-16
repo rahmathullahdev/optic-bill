@@ -294,11 +294,14 @@ export default function BarcodesDashboardPage() {
             {selectedBarcodes.map((b) => {
               const price = label.price === "NONE" ? 0 : label.price === "SELLING" ? b.sellingPrice : b.mrp || b.sellingPrice;
               const textLines = [label.showShop, label.showName, price > 0].filter(Boolean).length;
+              // Bars are drawn to the height left for them, so a short label does not squeeze their width.
+              const boxMm = label.heightMm - 2 - textLines * 3.2;
+              const barHeight = Math.max(10, Math.round(boxMm * 3.78) - 16);
               return (
                 <div key={b.id} data-testid="barcode-label" className="flex flex-col items-center justify-center overflow-hidden outline-dashed outline-1 outline-gray-300 print:outline-none" style={{ width: `${label.widthMm}mm`, height: `${label.heightMm}mm`, padding: "1mm", breakInside: "avoid", breakAfter: label.paper === "ROLL" ? "page" : undefined }}>
                   {label.showShop && <span className="w-full truncate text-center text-[8px] font-bold uppercase leading-[3mm]">{settingsRes?.data?.businessName}</span>}
-                  <div className="flex w-full justify-center [&>svg]:h-full [&>svg]:max-w-full" style={{ height: `${label.heightMm - 2 - textLines * 3.2}mm` }}>
-                    <Barcode value={b.barcodeString} format="CODE128" width={1.5} height={50} fontSize={14} margin={0} background="#ffffff" lineColor="#000000" />
+                  <div className="flex w-full justify-center [&>svg]:h-full [&>svg]:max-w-full" style={{ height: `${boxMm}mm` }}>
+                    <Barcode value={b.barcodeString} format="CODE128" width={1.5} height={barHeight} fontSize={11} margin={0} background="#ffffff" lineColor="#000000" />
                   </div>
                   {label.showName && <span className="w-full truncate text-center text-[8px] font-semibold leading-[3mm]">{b.productName}</span>}
                   {price > 0 && <span className="text-[8px] leading-[3mm]">{label.price === "MRP" ? "MRP " : ""}{formatCurrency(price)}</span>}
