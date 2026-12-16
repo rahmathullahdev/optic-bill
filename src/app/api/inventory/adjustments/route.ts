@@ -8,7 +8,7 @@ export async function POST(req: Request) {
 
   try {
     const body = await req.json();
-    const { productId, newQuantity, quantity, adjustmentType, reason } = body;
+    const { productId, newQuantity, quantity, adjustmentType, reason, reasonCode, source } = body;
 
     const product: any = await SanityStore.fetchOne('product', String(productId));
     if (!product) {
@@ -46,6 +46,10 @@ export async function POST(req: Request) {
       newQuantity: nextQuantity,
       referenceId: body.referenceId || null,
       notes: reason || 'Stock adjustment',
+      // Machine-readable reason (damage, loss, expired, correction...) so reports
+      // need not parse the free-text note.
+      reasonCode: reasonCode ? String(reasonCode).toLowerCase() : null,
+      source: source ? String(source).toUpperCase() : null,
       movementDate: new Date().toISOString(),
       createdBy: authGuard.id,
     });
