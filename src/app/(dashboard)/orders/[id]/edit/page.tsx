@@ -10,6 +10,7 @@ import { ApiInvoice, InvoiceEditItem, InvoiceEditTotals } from "@/types/order";
 import { useAuth } from "@/lib/auth-context";
 import { ApiCustomer } from "@/types/customer";
 import { toast } from "sonner";
+import { lineDetails } from "@/lib/invoices/line-detail";
 import { InvoiceLineItem } from "@/components/orders/InvoiceLineItems";
 
 import { EditableOrderForm } from "@/components/orders/edit/EditableOrderForm";
@@ -110,6 +111,7 @@ export default function EditOrderPage() {
                   discountPercent: line.discountPercent || 0,
                   discountAmount: line.flatDiscount || 0,
                   nonChargeable: !!line.nonChargeable,
+                  details: lineDetails(line),
                 });
               }
               if (isMounted) setLineItems(items);

@@ -21,6 +21,7 @@ import { InvoiceSummary } from "@/components/orders/details/InvoiceSummary";
 import { OrderChangesCard } from "@/components/orders/details/OrderChangesCard";
 import { PaymentTimeline } from "@/components/orders/details/PaymentTimeline";
 import { OrderActionsBar } from "@/components/orders/details/OrderActionsBar";
+import { printableLines } from "@/lib/invoices/line-detail";
 import { PrintableInvoice } from "@/components/orders/print/PrintableInvoice";
 import { InvoicePrintToolbar } from "@/components/orders/print/InvoicePrintToolbar";
 import { PrintableReceipt } from "@/components/invoices/PrintableReceipt";
@@ -102,16 +103,7 @@ export default function OrderDetailsPage() {
   }, [id, refetchTick]);
 
   const printableLineItems = useMemo(() => {
-    if (!invoice?.lines) return [];
-    return invoice.lines.map((line) => ({
-      product: {
-        id: line.productId,
-        name: line.productName || `Item ${line.productId}`,
-        sku: line.productSku,
-        sellingPrice: line.unitPrice,
-      } as any,
-      quantity: line.quantity,
-    }));
+    return printableLines(invoice?.lines);
   }, [invoice]);
 
   return (

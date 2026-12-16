@@ -4,6 +4,8 @@ import { branchTag, type Branch } from '@/lib/branches';
 import { branchShare, stockOf } from '@/lib/inventory/places';
 import { hasPowerStock, type PowerQty } from '@/lib/inventory/powers';
 
+export { powerChange } from '@/lib/inventory/powers';
+
 /**
  * Where stock lives. `stockQuantity` is the whole shop's count and stays the
  * one number every screen can trust. `branchStock` holds the share of each
@@ -19,16 +21,6 @@ export const linePieces = (line: any): number => (Number(line?.quantity) || 0) *
 export interface StockMove { delta: number; branch?: Branch | null; powers?: PowerQty }
 
 const powerDeltas = (move: StockMove): [string, number][] => Object.entries(move.powers || {}).filter(([, d]) => d !== 0);
-
-/** The change from one set of powers to another: a sale goes from the line's powers to none, a purchase the other way. */
-export function powerChange(before: PowerQty | undefined, after: PowerQty | undefined): PowerQty | undefined {
-  const out: PowerQty = {};
-  for (const k of new Set([...Object.keys(before || {}), ...Object.keys(after || {})])) {
-    const d = (after?.[k] || 0) - (before?.[k] || 0);
-    if (d) out[k] = d;
-  }
-  return Object.keys(out).length ? out : undefined;
-}
 
 /** New field values after a move, for routes that write the product whole. */
 export function stockFields(product: any, move: StockMove): Record<string, any> {

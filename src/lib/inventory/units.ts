@@ -1,24 +1,10 @@
 import { allocateDocumentNumbers, SanityStore } from '@/lib/sanity/db';
 import { branchTag, type Branch, type BranchContext, belongsTo } from '@/lib/branches';
 import { BARCODE_START } from '@/lib/products/barcode';
+import type { StockUnit, UnitEvent, UnitStatus } from '@/lib/inventory/unit-types';
 
-/**
- * One record per physical piece, for products switched to "separate barcode
- * for each piece". The product's own count stays the stock figure; pieces say
- * which one was sold, returned or moved, and when.
- */
-export const UNIT_STATUS = {
-  AVAILABLE: 'Available', SOLD: 'Sold', IN_TRANSFER: 'In transfer', PURCHASE_RETURN: 'Returned to supplier',
-  DAMAGED: 'Damaged', LOST: 'Lost', REMOVED: 'Removed',
-} as const;
-export type UnitStatus = keyof typeof UNIT_STATUS;
-
-export interface UnitEvent { at: string; status: UnitStatus; note: string; by?: string }
-export interface StockUnit {
-  id: string; _id: string; barcode: string; productId: string; productName: string; status: UnitStatus;
-  branchId?: string; branchName?: string; costPrice?: number; purchaseId?: string; purchaseNumber?: string; invoiceId?: string; invoiceNumber?: string;
-  printedAt?: string | null; createdAt: string; history: UnitEvent[]; rev?: string;
-}
+export { UNIT_STATUS } from '@/lib/inventory/unit-types';
+export type { StockUnit, UnitEvent, UnitStatus } from '@/lib/inventory/unit-types';
 
 export const usesUnits = (product: any): boolean => product?.unitBarcodes === true;
 
@@ -34,9 +20,13 @@ export async function findUnits(filter: string, params: Record<string, any>): Pr
 export async function newUnits(product: any, quantity: number, info: { branch?: Branch | null; note: string; by?: string; costPrice?: number; purchaseId?: string; purchaseNumber?: string; barcodes?: string[] }) {
   if (quantity <= 0) return [];
   const codes = info.barcodes?.length ? info.barcodes.slice(0, quantity) : [];
-  if (codes.length < quantity) {
+  // Store numbers, skipping any that were typed by hand onto something else.
+  for (let round = 0; codes.length < quantity; round++) {
+    if (round === 20) throw new Error('Could not allocate enough free barcodes');
     const [numbers] = await allocateDocumentNumbers([{ series: 'product-barcode', prefix: '', count: quantity - codes.length, start: BARCODE_START, width: 6 }]);
-    codes.push(...numbers.map((n) => n.replace(/^-/, '')));
+    const fresh = numbers.map((n) => n.replace(/^-/, ''));
+    const taken = await takenBarcodes(fresh);
+    codes.push(...fresh.filter((c) => !taken.includes(c)));
   }
   const now = new Date().toISOString();
   return codes.map((barcode) => SanityStore.newDoc('stockUnit', {

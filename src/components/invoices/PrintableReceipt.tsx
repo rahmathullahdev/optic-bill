@@ -14,6 +14,7 @@ interface ReceiptItem {
   subtotal?: number;
   product?: { name: string; sellingPrice: number };
   rxPower?: RxPowerSnapshot | null;
+  details?: string[];
 }
 
 interface ReceiptInvoice {
@@ -128,6 +129,7 @@ export const PrintableReceipt = forwardRef<HTMLDivElement, PrintableReceiptProps
                     <td style={{ padding: "4px 4px 4px 0", verticalAlign: "top" }}>
                       <div style={{ fontWeight: "500", wordBreak: "break-word" }}>{name}</div>
                       <div style={{ fontSize: smallFontSize, color: "#555" }}>@ ₹{fmt(price)}</div>
+                      {item.details?.map((d) => <div key={d} style={{ fontSize: smallFontSize, color: "#333" }}>{d}</div>)}
                       {item.rxPower && powerSnapshotLines(item.rxPower).map((t) => (
                         <div key={t} style={{ fontSize: smallFontSize, color: "#333" }}>{t}</div>
                       ))}

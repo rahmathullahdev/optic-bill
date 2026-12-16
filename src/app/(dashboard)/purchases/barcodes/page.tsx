@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import { useReactToPrint } from "react-to-print";
-import Barcode from "react-barcode";
+import Link from "next/link";
 import { toast } from "sonner";
 import { Printer, CheckCircle, Download, Pencil, Search, BadgeCheck } from "lucide-react";
 import { PageContainer } from "@/components/layout/PageContainer";
@@ -18,7 +18,7 @@ import { useAuth } from "@/lib/auth-context";
 import { fetchClient } from "@/lib/api-client";
 import { exportToCSV } from "@/lib/export";
 import { formatCurrency } from "@/lib/utils";
-import { DEFAULT_BARCODE_LABEL } from "@/lib/settings/shop";
+import { BarcodeLabels, labelOptions, labelPageStyle } from "@/components/purchases/BarcodeLabels";
 import type { ApiSettings } from "@/services/settings.service";
 
 type BarcodeStatus = "PENDING_PRINT" | "PRINTED" | "CONFIRMED";
@@ -52,7 +52,7 @@ const TABS: { key: BarcodeStatus; label: string; hint: string }[] = [
 const PRINT_BATCH_LIMIT = 100;
 
 /**
- * Barcode register. One barcode per product (not per unit): the lifecycle is
+ * Barcode register, one barcode per product; pieces with their own barcode have their own page. The lifecycle is
  * pending print -> printed -> confirmed, with the number editable at any stage.
  */
 export default function BarcodesDashboardPage() {
@@ -79,12 +79,12 @@ export default function BarcodesDashboardPage() {
   const { data: response, isLoading, refetch } = useFetch<{ success: boolean; data: BarcodeRow[]; meta?: { counts: Record<BarcodeStatus, number> } }>(query);
   const { data: catRes } = useFetch<{ success: boolean; data: { id: string; name: string }[] }>("/categories");
   const { data: settingsRes } = useFetch<{ data: ApiSettings }>("/settings");
-  const label = { ...DEFAULT_BARCODE_LABEL, ...(settingsRes?.data?.barcodeLabel || {}) };
+  const label = labelOptions(settingsRes?.data);
   const sheetRef = useRef<HTMLDivElement>(null);
   const printSheet = useReactToPrint({
     contentRef: sheetRef,
     documentTitle: "barcode-labels",
-    pageStyle: label.paper === "ROLL" ? `@page { size: ${label.widthMm}mm ${label.heightMm}mm; margin: 0; }` : "@page { size: A4; margin: 8mm; }",
+    pageStyle: labelPageStyle(label),
   });
   const categories = catRes?.data || [];
   const barcodes = useMemo(() => response?.data || [], [response]);
@@ -183,7 +183,7 @@ export default function BarcodesDashboardPage() {
   );
 
   return (
-    <PageContainer title="Barcode Dashboard" description="Print, confirm and update product barcodes. One barcode per product.">
+    <PageContainer title="Barcode Dashboard" description="Print, confirm and update product barcodes." action={<Button variant="outline" asChild><Link href="/purchases/barcodes/pieces">Piece barcodes</Link></Button>}>
       <div className="flex flex-col gap-3 lg:flex-row lg:justify-between lg:items-center mb-4">
         <div className="flex space-x-2 bg-muted p-1 rounded-md overflow-x-auto [scrollbar-width:none]">
           {TABS.map((t) => (
@@ -290,25 +290,7 @@ export default function BarcodesDashboardPage() {
               Preview of {selectedBarcodes.length} barcode(s). Labels are {label.widthMm} x {label.heightMm} mm; change this under Settings, Sales, Forms &amp; Printing. After printing, click &quot;Mark as Printed&quot; to move them to the Printed list.
             </DialogDescription>
           </DialogHeader>
-          <div ref={sheetRef} className={`bg-white text-black ${label.paper === "ROLL" ? "" : "flex flex-wrap gap-[2mm]"}`}>
-            {selectedBarcodes.map((b) => {
-              const price = label.price === "NONE" ? 0 : label.price === "SELLING" ? b.sellingPrice : b.mrp || b.sellingPrice;
-              const textLines = [label.showShop, label.showName, price > 0].filter(Boolean).length;
-              // Bars are drawn to the height left for them, so a short label does not squeeze their width.
-              const boxMm = label.heightMm - 2 - textLines * 3.2;
-              const barHeight = Math.max(10, Math.round(boxMm * 3.78) - 16);
-              return (
-                <div key={b.id} data-testid="barcode-label" className="flex flex-col items-center justify-center overflow-hidden outline-dashed outline-1 outline-gray-300 print:outline-none" style={{ width: `${label.widthMm}mm`, height: `${label.heightMm}mm`, padding: "1mm", breakInside: "avoid", breakAfter: label.paper === "ROLL" ? "page" : undefined }}>
-                  {label.showShop && <span className="w-full truncate text-center text-[8px] font-bold uppercase leading-[3mm]">{settingsRes?.data?.businessName}</span>}
-                  <div className="flex w-full justify-center [&>svg]:h-full [&>svg]:max-w-full" style={{ height: `${boxMm}mm` }}>
-                    <Barcode value={b.barcodeString} format="CODE128" width={1.5} height={barHeight} fontSize={11} margin={0} background="#ffffff" lineColor="#000000" />
-                  </div>
-                  {label.showName && <span className="w-full truncate text-center text-[8px] font-semibold leading-[3mm]">{b.productName}</span>}
-                  {price > 0 && <span className="text-[8px] leading-[3mm]">{label.price === "MRP" ? "MRP " : ""}{formatCurrency(price)}</span>}
-                </div>
-              );
-            })}
-          </div>
+          <BarcodeLabels ref={sheetRef} settings={settingsRes?.data} items={selectedBarcodes.map((b) => ({ id: b.id, code: b.barcodeString, name: b.productName, sellingPrice: b.sellingPrice, mrp: b.mrp }))} />
           <DialogFooter className="mt-4 print:hidden">
             <Button variant="outline" onClick={() => printSheet()}><Printer className="mr-2 h-4 w-4" /> Print</Button>
             {selectedBarcodes.some((b) => b.status === "PENDING_PRINT") && (

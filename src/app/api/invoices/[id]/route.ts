@@ -86,6 +86,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       prescriptionNumber: item.prescriptionNumber || undefined,
       rxEyes: item.rxEyes || undefined,
       rxPower: item.rxPower || undefined,
+      hsnCode: item.hsnCode || undefined,
+      saleUnit: item.saleUnit || undefined,
+      unitFactor: item.unitFactor || undefined,
+      powers: item.powers || undefined,
+      unitBarcodes: item.unitBarcodes || undefined,
     }));
 
     const formattedPayments = (payments || []).map((p: any, idx: number) => ({

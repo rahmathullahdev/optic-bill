@@ -17,7 +17,11 @@ import {
 } from "@/components/ui/select";
 import { WalkInCustomerFields, WalkInCustomerValue, EMPTY_WALK_IN, hasWalkInDetails, toInlineCustomerPayload, phoneKey } from "@/components/customers/WalkInCustomerFields";
 import { ProductOrderSelector, isSellable } from "@/components/orders/ProductOrderSelector";
-import { InvoiceLineItems, InvoiceLineItem } from "@/components/orders/InvoiceLineItems";
+import { InvoiceLineItems, InvoiceLineItem, linePrice, piecesOf } from "@/components/orders/InvoiceLineItems";
+import { PowerPickerDialog } from "@/components/orders/PowerPickerDialog";
+import { useBranches } from "@/hooks/useBranches";
+import { hasPowerStock, powerTotal } from "@/lib/inventory/powers";
+import { printableLines } from "@/lib/invoices/line-detail";
 import { PaymentSection } from "@/components/orders/PaymentSection";
 import { OrderService } from "@/services/order.service";
 import { OfferService } from "@/services/offer.service";
@@ -42,6 +46,13 @@ import { useReactToPrint } from "react-to-print";
 import { SettingsService, ApiSettings } from "@/services/settings.service";
 import { dayKey } from "@/lib/dates";
 import type { FreePackage } from "@/lib/settings/shop";
+
+/** The line at a new quantity. A single power follows it; a mix of powers has to be chosen again. */
+function withQuantity(line: InvoiceLineItem, quantity: number): InvoiceLineItem {
+  const next = { ...line, quantity, unitBarcodes: line.unitBarcodes?.slice(0, quantity) };
+  const keys = Object.keys(line.powers || {});
+  return { ...next, powers: keys.length === 1 ? { [keys[0]]: piecesOf(next) } : undefined };
+}
 
 /** A date this many days from today, as a date field takes it. */
 const daysAhead = (days: number) => { const d = new Date(); d.setDate(d.getDate() + days); return dayKey(d); };
@@ -81,6 +92,9 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
   const [billDate, setBillDate] = useState("");
   // Lens line whose prescription picker is open.
   const [rxPickFor, setRxPickFor] = useState<string | null>(null);
+  // Line whose power is being chosen from stock.
+  const [powerPickFor, setPowerPickFor] = useState<string | null>(null);
+  const { stockHere } = useBranches();
   
   // Load users for salesperson dropdown
   const { data: usersResponse } = useFetch<{ success: boolean; data: { id: string; fullName: string; role: string }[] }>('/users');
@@ -186,7 +200,7 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
   const pricingLines = useMemo<PricingLine[]>(() => lineItems.map(item => ({
     productId: item.product.id,
     name: item.product.name,
-    price: item.nonChargeable ? 0 : item.product.sellingPrice,
+    price: item.nonChargeable ? 0 : linePrice(item),
     quantity: item.quantity,
     discountPercent: item.nonChargeable ? 0 : item.discountPercent || 0,
     discountAmount: item.nonChargeable ? 0 : item.discountAmount || 0,
@@ -281,29 +295,19 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
   });
 
   const printableLineItems = useMemo(() => {
-    if (!successInvoice?.lines) return [];
-    return successInvoice.lines.map((line) => ({
-      product: {
-        id: line.productId,
-        name: line.productName || `Item ${line.productId}`,
-        sku: line.productSku,
-        sellingPrice: line.unitPrice,
-      } as any,
-      quantity: line.quantity,
-      prescriptionId: line.prescriptionId,
-      rxEyes: line.rxEyes,
-      rxPower: line.rxPower || null,
-    }));
+    return printableLines(successInvoice?.lines);
   }, [successInvoice]);
 
   // Handlers
   const handleAddProduct = (product: ApiProduct) => {
     setLineItems((prev) => {
       const existing = prev.find(i => i.product.id === product.id);
+      const piece = product.matchedUnit;
       if (existing) {
-        return prev.map(i => i.product.id === product.id ? { ...i, quantity: i.quantity + 1 } : i);
+        if (piece && existing.unitBarcodes?.includes(piece)) return prev;
+        return prev.map(i => i.product.id === product.id ? { ...withQuantity(i, i.quantity + 1), unitBarcodes: piece ? [...(i.unitBarcodes || []), piece] : i.unitBarcodes } : i);
       }
-      return [...prev, { product, quantity: 1 }];
+      return [...prev, { product, quantity: 1, unitBarcodes: piece ? [piece] : undefined }];
     });
   };
 
@@ -315,7 +319,7 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
       const results = await ProductService.getProducts({ search: barcode });
       // Find an exact barcode or SKU match (case-insensitive)
       const match = results.find(
-        p => p.barcode?.toLowerCase() === barcode.toLowerCase() ||
+        p => p.matchedUnit === barcode || p.barcode?.toLowerCase() === barcode.toLowerCase() ||
              p.sku?.toLowerCase() === barcode.toLowerCase()
       );
       if (!match) {
@@ -326,7 +330,7 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
         toast.error(`"${match.name}" is inactive and cannot be added.`, { duration: 2500 });
         return;
       }
-      const stock = Number((match as any).stockQuantity ?? (match as any).stock ?? 0);
+      const stock = stockHere(match);
       if ((match as any).trackInventory !== false && (match as any).allowNegativeInventory !== true && stock <= 0) {
         toast.error(`"${match.name}" is out of stock.`, { duration: 2500 });
         return;
@@ -338,13 +342,17 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
     } finally {
       setIsScanning(false);
     }
-  }, [isSubmitting]);
+  }, [isSubmitting, stockHere]);
 
   // Attach the global scanner listener
   useBarcodeScanner({ onScan: handleBarcodeScan, disabled: isSubmitting });
 
   const handleUpdateQuantity = (productId: string, qty: number) => {
-    setLineItems((prev) => prev.map(i => i.product.id === productId ? { ...i, quantity: qty } : i));
+    setLineItems((prev) => prev.map(i => i.product.id === productId ? withQuantity(i, qty) : i));
+  };
+
+  const handleChangeLine = (productId: string, patch: Partial<InvoiceLineItem>) => {
+    setLineItems(prev => prev.map(i => i.product.id === productId ? { ...i, ...patch } : i));
   };
 
   const handleRemoveProduct = (productId: string) => {
@@ -366,7 +374,7 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
   /** Adds every item of a free package at no charge. An item already on the bill as paid is left alone. */
   const handleAddFreePackage = async (pack: FreePackage) => {
     const loaded = await Promise.all(pack.items.map(i => ProductService.getProductById(i.productId).then(product => ({ product, quantity: i.quantity }), () => null)));
-    const items = loaded.filter((i): i is { product: ApiProduct; quantity: number } => !!i?.product && isSellable(i.product).ok);
+    const items = loaded.filter((i): i is { product: ApiProduct; quantity: number } => !!i?.product && isSellable(i.product, stockHere(i.product)).ok);
     const skipped = pack.items.length - items.length;
     if (skipped) toast.error(`${skipped} item(s) of "${pack.name}" are out of stock or no longer on sale, and were left out.`);
     const paid = items.filter(i => lineItems.some(l => l.product.id === i.product.id && !l.nonChargeable));
@@ -429,6 +437,12 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
       return;
     }
 
+    const noPower = lineItems.find(i => hasPowerStock(i.product) && !i.powers && !i.prescriptionId);
+    if (noPower) {
+      toast.error(`Choose the power of ${noPower.product.name}, or add a prescription to it.`);
+      return;
+    }
+
     // Either a linked customer, full walk-in details, or nothing (guest). Half-typed details are a mistake.
     const typedSomething = phoneKey(walkIn.phone).length > 0 || walkIn.fullName.trim().length > 0;
     if (!customerId && typedSomething && !hasWalkInDetails(walkIn)) {
@@ -451,6 +465,9 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
           prescriptionId: i.prescriptionId || undefined,
           eyes: i.prescriptionId ? i.rxEyes : undefined,
           nonChargeable: i.nonChargeable || undefined,
+          saleUnit: i.saleUnit,
+          powers: i.powers,
+          unitBarcodes: i.unitBarcodes?.length ? i.unitBarcodes : undefined,
         })),
         taxMode,
         notes: orderNotes.trim() || undefined,
@@ -863,11 +880,22 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
                   onPickPrescription={handlePickPrescription}
                   onRemove={handleRemoveProduct}
                   onToggleFree={handleToggleFree}
+                  onChangeLine={handleChangeLine}
+                  onPickPower={setPowerPickFor}
                   disabled={isSubmitting}
                 />
               </div>
             </CardContent>
           </Card>
+
+          {lineItems.filter((i) => i.product.id === powerPickFor).map((i) => (
+            <PowerPickerDialog key={i.product.id} product={i.product} value={i.powers} onClose={() => setPowerPickFor(null)} onPick={(powers) => {
+              const perUnit = i.saleUnit === "BOX" ? Number(i.product.piecesPerBox) || 1 : 1;
+              const pieces = powerTotal(powers);
+              if (pieces % perUnit) { toast.error(`A box has ${perUnit} pieces. Choose ${perUnit}, ${perUnit * 2} and so on, or sell by the piece.`); return; }
+              handleChangeLine(i.product.id, { powers, quantity: pieces / perUnit });
+            }} />
+          ))}
 
           <PrescriptionPickerDialog
             open={!!rxPickFor}
@@ -879,7 +907,7 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
             onPick={(pick) => {
               if (!rxPickFor) return;
               setLineItems(prev => prev.map(i => i.product.id === rxPickFor
-                ? { ...i, prescriptionId: pick?.prescriptionId, rxEyes: pick?.eyes, rxPower: pick?.power || null }
+                ? { ...i, prescriptionId: pick?.prescriptionId, rxEyes: pick?.eyes, rxPower: pick?.power || null, powers: undefined }
                 : i));
             }}
           />

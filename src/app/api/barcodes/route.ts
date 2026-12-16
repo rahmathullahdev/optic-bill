@@ -14,7 +14,7 @@ export async function GET(req: Request) {
   const status = (searchParams.get('status') || '').toUpperCase();
   const search = (searchParams.get('search') || '').trim().toLowerCase();
   const categoryId = searchParams.get('categoryId') || '';
-  const products = await SanityStore.fetchAll<any>('product', 'defined(barcode) && barcode != ""');
+  const products = await SanityStore.fetchAll<any>('product', 'defined(barcode) && barcode != "" && barcodeNotRequired != true && unitBarcodes != true');
   const rows = products.map((p: any) => ({
     id: String(p.id),
     barcode: p.barcode,

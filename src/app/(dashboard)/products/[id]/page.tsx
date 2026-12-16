@@ -15,6 +15,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Loader2, PackagePlus } from "lucide-react";
 import { toast } from "sonner";
 import { useFetch } from "@/hooks/useApi";
+import { useBranches } from "@/hooks/useBranches";
+import { useAuth } from "@/lib/auth-context";
+import { ProductStockTools } from "@/components/products/ProductStockTools";
 import { ProductService, ApiProduct } from "@/services/product.service";
 import { CategoryService, ApiCategory } from "@/services/category.service";
 import { SettingsService } from "@/services/settings.service";
@@ -34,6 +37,9 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
     isValidId ? `/products/${encodeURIComponent(productId)}` : "",
     { enabled: isValidId }
   );
+  const { branches, several, stockIn } = useBranches();
+  const { user } = useAuth();
+  const canManage = user?.role === "ADMIN" || user?.role === "OPTOMETRIST";
   const [categories, setCategories] = useState<ApiCategory[]>([]);
   const [customFields, setCustomFields] = useState<CustomField[]>([]);
 
@@ -179,6 +185,12 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
                 <span className="text-sm text-muted-foreground">Selling Price</span>
                 <span className="font-semibold text-lg">{formatCurrency(sp)}</span>
               </div>
+              {Number(product.piecesPerBox) > 1 && product.boxPrice ? (
+                <div className="flex justify-between items-center border-b pb-2">
+                  <span className="text-sm text-muted-foreground">Box of {product.piecesPerBox}</span>
+                  <span className="font-medium">{formatCurrency(product.boxPrice)}</span>
+                </div>
+              ) : null}
               <div className="flex justify-between items-center border-b pb-2">
                 <span className="text-sm text-muted-foreground">Cost Price</span>
                 <span className="font-medium">{formatCurrency(cp)}</span>
@@ -210,6 +222,10 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
                 <span className="text-sm text-muted-foreground">Status</span>
                 <StockStatusBadge status={stockStatus} />
               </div>
+              {several && branches.map((b) => (
+                <div key={b.id} className="flex justify-between items-center text-sm"><span className="text-muted-foreground">{b.name}</span><span className="font-medium">{stockIn(product, b.id)}</span></div>
+              ))}
+              {canManage && <ProductStockTools product={product} onChanged={refetch} />}
             </div>
           </ProductInfoCard>
         </div>

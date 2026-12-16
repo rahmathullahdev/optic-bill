@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { CategorySelector } from "./CategorySelector";
 import { ApiCategory } from "@/services/category.service";
-import { TAX_RULES } from "@/lib/products/product-type";
+import { TAX_RULES, productTypeForCategory } from "@/lib/products/product-type";
 import { 
   Sparkles, 
   Barcode, 
@@ -45,6 +45,8 @@ export function ProductFormFields({ categories, isEditMode = false, children }: 
 
   const selectedCategory = categories.find((c) => c.id === categoryId);
   const isLensCategory = selectedCategory?.name?.toLowerCase().includes("lens");
+
+  const isContactLens = productTypeForCategory(selectedCategory?.name) === "CONTACT_LENS";
 
   // Calculations for live commercial preview
   const totalInvestment = costPrice * initialStock;
@@ -319,6 +321,25 @@ export function ProductFormFields({ categories, isEditMode = false, children }: 
               <p className="text-[11px] text-muted-foreground">Notify when stock falls below this</p>
               {errors.minStockAlert && <p className="text-xs text-destructive">{errors.minStockAlert.message as string}</p>}
             </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="hsnCode" className="text-xs font-medium">HSN Code</Label>
+              <Input id="hsnCode" maxLength={20} placeholder="e.g. 9004" {...register("hsnCode")} className="h-9 text-xs sm:text-sm" />
+              <p className="text-[11px] text-muted-foreground">Printed on GST bills</p>
+            </div>
+            {isContactLens && (
+              <>
+                <div className="space-y-1.5">
+                  <Label htmlFor="piecesPerBox" className="text-xs font-medium">Pieces in a Box</Label>
+                  <Input id="piecesPerBox" type="number" min="0" placeholder="e.g. 30" {...register("piecesPerBox", { valueAsNumber: true })} className="h-9 text-xs sm:text-sm" />
+                  <p className="text-[11px] text-muted-foreground">Leave empty if never sold by the box. Stock counts pieces.</p>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="boxPrice" className="text-xs font-medium">Price of a Box (₹)</Label>
+                  <Input id="boxPrice" type="number" min="0" step="0.01" {...register("boxPrice", { valueAsNumber: true })} className="h-9 text-xs sm:text-sm" />
+                  <p className="text-[11px] text-muted-foreground">The selling price above is for one piece</p>
+                </div>
+              </>
+            )}
           </div>
 
           {/* Real-time Commercial Preview Summary Box */}

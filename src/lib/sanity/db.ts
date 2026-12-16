@@ -216,8 +216,8 @@ export async function allocateDocumentNumbers(requests: DocumentNumberRequest[])
       if (r.count <= 0) return [];
       const start = r.start ?? 1000;
       const width = r.width ?? 4;
-      const doc = docs.find((d) => d?._id === `counter.${r.series}`);
-      const end = Number(doc?.seq);
+      // The response may list the counter once per mutation; the highest value is the one after the increment.
+      const end = Math.max(...docs.filter((d) => d?._id === `counter.${r.series}`).map((d) => Number(d.seq)));
       const first = end - r.count + 1;
       if (!Number.isFinite(end) || first <= start) {
         const out: string[] = [];

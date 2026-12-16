@@ -10,7 +10,7 @@ export interface LensPower { sph: number; cyl: number; add?: number | null }
 
 const part = (v: number) => `${v < 0 ? 'm' : 'p'}${String(Math.round(Math.abs(v) * 100)).padStart(4, '0')}`;
 const unpart = (s: string) => (s[0] === 'm' ? -1 : 1) * (Number(s.slice(1)) / 100) || 0;
-const number = (v: unknown) => { const n = parseFloat(String(v ?? '')); return Number.isFinite(n) ? n : 0; };
+const number = (v: unknown) => { const n = parseFloat(String(v ?? '').replace('\u2212', '-')); return Number.isFinite(n) ? n : 0; };
 
 /** Writes a power in minus-cylinder form, so -1.00 / +0.50 and -0.50 / -0.50 are the same stock. */
 export function powerKey(p: { sph?: unknown; cyl?: unknown; add?: unknown }): string {
@@ -62,5 +62,15 @@ export function takePowers(powers: PowerQty | undefined, quantity: number): Powe
   const out: PowerQty = {};
   let left = quantity;
   for (const [k, q] of Object.entries(powers)) { const n = Math.min(left, q); if (n > 0) out[k] = n; left -= n; }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** The change from one set of powers to another: a sale goes from the line's powers to none, a purchase the other way. */
+export function powerChange(before: PowerQty | undefined, after: PowerQty | undefined): PowerQty | undefined {
+  const out: PowerQty = {};
+  for (const k of new Set([...Object.keys(before || {}), ...Object.keys(after || {})])) {
+    const d = (after?.[k] || 0) - (before?.[k] || 0);
+    if (d) out[k] = d;
+  }
   return Object.keys(out).length ? out : undefined;
 }

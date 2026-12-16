@@ -14,8 +14,7 @@ export async function nextBarcode(): Promise<string> {
   for (let i = 0; i < 20; i++) {
     const code = (await nextDocumentNumber('product-barcode', '', BARCODE_START, 6)).replace(/^-/, '');
     if (code.length > 6) throw new Error('Barcode series exhausted (999999 reached)');
-    const clash = await SanityStore.findWhere('product', 'barcode == $code', { code });
-    if (!clash) return code;
+    if (!(await productWithBarcode(code))) return code;
   }
   throw new Error('Could not allocate a free barcode');
 }
@@ -25,7 +24,9 @@ export async function productWithBarcode(code: string, excludeId?: string) {
   const c = String(code || '').trim();
   if (!c) return null;
   const hit = await SanityStore.findWhere('product', 'barcode == $code' + (excludeId ? ' && _id != $id' : ''), { code: c, id: excludeId || '' });
-  return hit;
+  if (hit) return hit;
+  const piece = await SanityStore.findWhere<any>('stockUnit', 'barcode == $code', { code: c });
+  return piece ? { ...piece, name: `${piece.productName} (one piece)` } : null;
 }
 
 /** Lifecycle of a product's barcode sticker: not printed, printed, or confirmed on the shelf. */

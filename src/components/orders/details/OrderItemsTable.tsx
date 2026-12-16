@@ -3,6 +3,7 @@ import { formatCurrency } from "@/lib/utils";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PackageIcon } from "lucide-react";
 import Link from "next/link";
+import { lineDetails } from "@/lib/invoices/line-detail";
 import { powerSnapshotLines } from "@/lib/prescriptions/power";
 
 interface OrderItemsTableProps {
@@ -61,6 +62,7 @@ export function OrderItemsTable({ lines, returnedByProduct = {} }: OrderItemsTab
                         )}
                       </div>
                       {sku && <div className="text-xs text-muted-foreground mt-1">SKU: {sku}</div>}
+                      {lineDetails(line).map((d) => <div key={d} className="text-xs text-muted-foreground mt-1" data-testid="line-detail">{d}</div>)}
                       {line.rxPower && (
                         <div className="text-xs text-muted-foreground mt-1 space-y-0.5" data-testid="line-rx-power">
                           <div>

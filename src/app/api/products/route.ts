@@ -3,6 +3,7 @@ import { SanityStore, nextDocumentNumber } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { requestBranch } from '@/lib/branches';
 import { stockFields } from '@/lib/inventory/stock';
+import { findUnits, type StockUnit } from '@/lib/inventory/units';
 import { categoryIdForms } from '@/lib/category-id';
 import { nextBarcode, productWithBarcode } from '@/lib/products/barcode';
 import { parsePaging, groqSlice, groqOrder, pagedMeta } from '@/lib/api/paging';
@@ -22,6 +23,7 @@ export async function GET(req: Request) {
 
     const filters: string[] = [];
     const params: Record<string, any> = {};
+    let piece: StockUnit | undefined;
 
     if (categoryId && categoryId !== 'all') {
       // products may store "1" or "category.1" — match both
@@ -33,6 +35,11 @@ export async function GET(req: Request) {
     if (search) {
       filters.push(`(name match $search || sku match $search || barcode match $search || brand match $search || attributes.brand match $search)`);
       params.search = `*${search}*`;
+      // A piece's own barcode finds its product, and says which piece it was.
+      if (/^[\w-]{4,}$/.test(search)) {
+        [piece] = await findUnits('barcode == $code && status == "AVAILABLE"', { code: search });
+        if (piece) { filters[filters.length - 1] = `(${filters[filters.length - 1]} || _id == $pieceProduct)`; params.pieceProduct = piece.productId; }
+      }
     }
     if (isActive === 'true') filters.push('isActive != false');
     if (isActive === 'false') filters.push('isActive == false');
@@ -92,7 +99,8 @@ export async function GET(req: Request) {
       '_createdAt desc'
     );
     const filterStr = filters.join(' && ');
-    const { data, total } = await SanityStore.fetchPaged('product', filterStr, params, order, groqSlice(paging));
+    const { data, total } = await SanityStore.fetchPaged<any>('product', filterStr, params, order, groqSlice(paging));
+    for (const p of data) if (piece && p.id === piece.productId) p.matchedUnit = piece.barcode;
 
     // Stock summary of the whole filtered set (not just this page), for the list header cards.
     let stockCounts: { total: number; healthy: number; lowStock: number; outOfStock: number } | undefined;

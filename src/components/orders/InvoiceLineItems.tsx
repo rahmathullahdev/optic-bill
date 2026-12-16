@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiProduct } from "@/services/product.service";
 import { needsLabJob } from "@/lib/products/product-type";
+import { hasPowerStock, powerLabel, powersFromRx, type PowerQty } from "@/lib/inventory/powers";
 import { powerSnapshotLines, type RxEye, type RxPowerSnapshot } from "@/lib/prescriptions/power";
 
 export interface InvoiceLineItem {
@@ -20,7 +21,20 @@ export interface InvoiceLineItem {
   rxEyes?: RxEye[];
   /** Power copied from that prescription, for the live preview and prints. */
   rxPower?: RxPowerSnapshot | null;
+  /** Contact lenses sold by the whole box. */
+  saleUnit?: "BOX";
+  /** Lens powers to take from stock, when there is no prescription. */
+  powers?: PowerQty;
+  /** Barcodes of the pieces scanned. */
+  unitBarcodes?: string[];
+  /** Extra lines under the name on prints and on saved bills. */
+  details?: string[];
 }
+
+/** Price of one unit sold: a box or a piece. */
+export const linePrice = (item: InvoiceLineItem) => (item.saleUnit === "BOX" ? Number(item.product.boxPrice) || 0 : item.product.sellingPrice);
+/** Pieces the line takes from stock. */
+export const piecesOf = (item: InvoiceLineItem) => item.quantity * (item.saleUnit === "BOX" ? Number(item.product.piecesPerBox) || 1 : 1);
 
 interface InvoiceLineItemsProps {
   items: InvoiceLineItem[];
@@ -34,7 +48,44 @@ interface InvoiceLineItemsProps {
   onRemove: (productId: string) => void;
   /** Shows a "Free" tick on each line for items given with the order at no charge. */
   onToggleFree?: (productId: string, free: boolean) => void;
+  /** Sale choices of one line: box or piece, powers, scanned pieces. Their controls only show when provided. */
+  onChangeLine?: (productId: string, patch: Partial<InvoiceLineItem>) => void;
+  /** Opens the list of powers in stock. */
+  onPickPower?: (productId: string) => void;
   disabled?: boolean;
+}
+
+/** Box or piece, the power taken from stock, and scanned pieces. */
+function LineStock({ item, onChangeLine, onPickPower, disabled }: { item: InvoiceLineItem; onChangeLine?: InvoiceLineItemsProps["onChangeLine"]; onPickPower?: InvoiceLineItemsProps["onPickPower"]; disabled?: boolean }) {
+  const { product } = item;
+  if (!onChangeLine) return item.details?.length ? <div className="text-xs text-muted-foreground">{item.details.map((d) => <div key={d}>{d}</div>)}</div> : null;
+  const boxed = Number(product.piecesPerBox) > 1 && Number(product.boxPrice) > 0;
+  const byPower = hasPowerStock(product);
+  const fromRx = byPower && !item.powers && item.rxPower ? powersFromRx(item.rxPower, piecesOf(item), product.powerStockAdd === true) : null;
+  const powers = item.powers || (fromRx && typeof fromRx !== "string" ? fromRx : null);
+  if (!boxed && !byPower && !item.unitBarcodes?.length) return null;
+  return (
+    <div className="mt-1 space-y-1 text-xs">
+      {boxed && (
+        <div className="inline-flex overflow-hidden rounded-md border" role="group" aria-label="Sell by">
+          {([["BOX", `Box of ${product.piecesPerBox}`], [undefined, "Piece"]] as const).map(([unit, label]) => (
+            <button key={label} type="button" disabled={disabled} aria-pressed={item.saleUnit === unit} className={item.saleUnit === unit ? "bg-primary px-2 py-1 text-primary-foreground" : "px-2 py-1 hover:bg-muted"} onClick={() => onChangeLine(product.id, { saleUnit: unit, powers: undefined })}>{label}</button>
+          ))}
+        </div>
+      )}
+      {byPower && (
+        <div data-testid="line-power">
+          {onPickPower && !item.rxPower && <Button type="button" size="sm" variant={item.powers ? "secondary" : "outline"} className="h-6 px-2 text-xs" disabled={disabled} onClick={() => onPickPower(product.id)}>{item.powers ? "Change power" : "Choose power"}</Button>}
+          {typeof fromRx === "string" && <div className="text-destructive">{fromRx}</div>}
+          {powers && Object.entries(powers).map(([k, q]) => {
+            const have = Number(product.powerStock?.[k]) || 0;
+            return <div key={k} className={have < q ? "font-mono text-destructive" : "font-mono text-muted-foreground"}>{powerLabel(k)} x {q} ({have} in stock)</div>;
+          })}
+        </div>
+      )}
+      {!!item.unitBarcodes?.length && <div className="text-muted-foreground" data-testid="line-units">Scanned {item.unitBarcodes.join(", ")}</div>}
+    </div>
+  );
 }
 
 /** The "Rx" button and the chosen power, shown under a lens line. */
@@ -64,7 +115,7 @@ function LinePrescription({ item, onPick, disabled }: { item: InvoiceLineItem; o
   );
 }
 
-export function InvoiceLineItems({ items, onChangeQuantity, onChangeDiscount, onChangeDiscountAmount, comboDiscounts = {}, onPickPrescription, onRemove, onToggleFree, disabled }: InvoiceLineItemsProps) {
+export function InvoiceLineItems({ items, onChangeQuantity, onChangeDiscount, onChangeDiscountAmount, comboDiscounts = {}, onPickPrescription, onRemove, onToggleFree, onChangeLine, onPickPower, disabled }: InvoiceLineItemsProps) {
   if (items.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-12 px-4 text-center border border-dashed rounded-md bg-muted/20">
@@ -89,7 +140,7 @@ export function InvoiceLineItems({ items, onChangeQuantity, onChangeDiscount, on
       <div className="divide-y">
         {items.map((item) => {
           const { product, quantity, discountPercent = 0, discountAmount = 0 } = item;
-          const baseTotal = item.nonChargeable ? 0 : product.sellingPrice * quantity;
+          const baseTotal = item.nonChargeable ? 0 : linePrice(item) * quantity;
           const comboAmt = comboDiscounts[product.id] || 0;
           const discountAmt = Math.min(baseTotal, Math.round(baseTotal * (discountPercent / 100)) + Math.round(discountAmount) + comboAmt);
           const lineTotal = baseTotal - discountAmt;
@@ -101,6 +152,7 @@ export function InvoiceLineItems({ items, onChangeQuantity, onChangeDiscount, on
                 <div>
                   <div className="font-medium text-sm">{product.name}</div>
                   <LinePrescription item={item} onPick={onPickPrescription} disabled={disabled} />
+                  <LineStock item={item} onChangeLine={onChangeLine} onPickPower={onPickPower} disabled={disabled} />
                 </div>
                 <Button 
                   variant="ghost" 
@@ -119,6 +171,7 @@ export function InvoiceLineItems({ items, onChangeQuantity, onChangeDiscount, on
                   <span className="font-medium text-sm truncate">{product.name}</span>
                   <span className="text-xs text-muted-foreground">SKU: {product.sku}</span>
                   <LinePrescription item={item} onPick={onPickPrescription} disabled={disabled} />
+                  <LineStock item={item} onChangeLine={onChangeLine} onPickPower={onPickPower} disabled={disabled} />
                 </div>
               </div>
 
@@ -126,7 +179,7 @@ export function InvoiceLineItems({ items, onChangeQuantity, onChangeDiscount, on
               <div className="flex justify-between items-center sm:block sm:col-span-2 sm:text-right sm:p-3 text-sm text-muted-foreground mb-2 sm:mb-0">
                 <span className="sm:hidden text-xs">Unit Price:</span>
                 <div>
-                  <span className={item.nonChargeable ? "line-through" : undefined}>{formatCurrency(product.sellingPrice)}</span>
+                  <span className={item.nonChargeable ? "line-through" : undefined}>{formatCurrency(linePrice(item))}</span>
                   {onToggleFree ? (
                     <label className="flex items-center justify-end gap-1 text-xs mt-1">
                       <input type="checkbox" checked={!!item.nonChargeable} disabled={disabled} onChange={(e) => onToggleFree(product.id, e.target.checked)} data-testid="line-free" /> Free
@@ -136,7 +189,7 @@ export function InvoiceLineItems({ items, onChangeQuantity, onChangeDiscount, on
               </div>
 
               {/* Quantity */}
-              <div className="flex justify-between items-center sm:justify-center sm:col-span-2 sm:p-3 mb-2 sm:mb-0">
+              <div className="flex justify-between items-center sm:justify-center sm:col-span-2 sm:py-3 mb-2 sm:mb-0">
                 <span className="sm:hidden text-xs text-muted-foreground">Quantity:</span>
                 <div className="flex items-center space-x-1">
                   <Button
@@ -183,7 +236,7 @@ export function InvoiceLineItems({ items, onChangeQuantity, onChangeDiscount, on
               </div>
 
               {/* Per-line discount: % and/or ₹ (like the reference ERP's Item Discount columns) */}
-              <div className="flex justify-between items-center sm:justify-center sm:col-span-2 sm:p-3 mb-2 sm:mb-0">
+              <div className="flex justify-between items-center sm:justify-center sm:col-span-2 sm:py-3 mb-2 sm:mb-0">
                 <span className="sm:hidden text-xs text-muted-foreground">Discount:</span>
                 <div className="flex items-center gap-1">
                   <Input
@@ -208,7 +261,7 @@ export function InvoiceLineItems({ items, onChangeQuantity, onChangeDiscount, on
                     aria-label="Discount amount in rupees"
                     value={discountAmount ? Math.round(discountAmount) / 100 : ""}
                     placeholder="₹"
-                    className="h-7 w-16 text-center text-sm p-1 hide-arrows"
+                    className="h-7 w-12 text-center text-sm p-1 hide-arrows"
                     min={0}
                     disabled={disabled || !onChangeDiscountAmount}
                     onChange={(e) => {

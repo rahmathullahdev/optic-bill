@@ -50,9 +50,13 @@ export function OrderActionsBar({ invoice, onRecordPayment }: { invoice: ApiInvo
         name: line.productName || line.name || `Item ${line.productId}`,
         sku: line.productSku || line.sku || "",
         sellingPrice: line.unitPrice || line.price || 0,
-        gstPercent: line.gstPercent || 0
+        gstPercent: line.gstPercent || 0,
+        ...(line.saleUnit === "BOX" ? { boxPrice: line.unitPrice, piecesPerBox: line.unitFactor } : {}),
+        ...(line.powers ? { powerStock: line.powers } : {})
       },
-      quantity: line.quantity
+      quantity: line.quantity,
+      saleUnit: line.saleUnit,
+      powers: line.powers
     }));
 
     localStorage.setItem("order_cart_draft", JSON.stringify({

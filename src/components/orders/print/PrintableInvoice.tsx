@@ -72,6 +72,7 @@ export const PrintableInvoice = forwardRef<HTMLDivElement, PrintableInvoiceProps
                   <td className="py-2">
                     <div className="font-medium">{item.product?.name || (item as any).name}</div>
                     {item.product?.sku && <div className="text-[10px] text-gray-600">{item.product.sku}</div>}
+                    {item.details?.map((d) => <div key={d} className="text-[10px] text-gray-700">{d}</div>)}
                     {item.rxPower && (
                       <div className="text-[10px] text-gray-700 mt-0.5">
                         {item.rxPower.prescriptionNumber && <div>Rx {item.rxPower.prescriptionNumber}{item.rxPower.patientName ? ` · ${item.rxPower.patientName}` : ""}</div>}

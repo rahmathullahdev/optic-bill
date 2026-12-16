@@ -11,16 +11,19 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Save, Trash2, Loader2, Lock, Package, PackagePlus } from "lucide-react";
 import { fetchClient } from "@/lib/api-client";
+import { dayKey } from "@/lib/dates";
 import { formatCurrency } from "@/lib/utils";
 import { toast } from "sonner";
 import { SupplierPicker } from "@/components/purchases/SupplierPicker";
+import { PurchaseLineOptions, lineExtras, type PurchaseLineExtras } from "@/components/purchases/PurchaseLineOptions";
+import { useBranches } from "@/hooks/useBranches";
 import { SearchPicker } from "@/components/shared/SearchPicker";
 import { QuickAddProductDialog } from "@/components/products/QuickAddProductDialog";
 import { ApiVendor, VendorService } from "@/services/vendor.service";
 import { ApiProduct, ProductService } from "@/services/product.service";
 import { PURCHASE_TAX_RULES, PurchaseTaxRule, itemTotals, purchaseTotals } from "@/lib/purchases/totals";
 
-interface PurchaseRow {
+interface PurchaseRow extends PurchaseLineExtras {
   rowId: string;
   product: ApiProduct;
   quantity: number;
@@ -55,8 +58,12 @@ function NewPurchaseForm() {
   const [vendor, setVendor] = useState<ApiVendor | null>(null);
   const [billNumber, setBillNumber] = useState("");
   const [challanNumber, setChallanNumber] = useState("");
-  const [purchaseDate, setPurchaseDate] = useState(() => new Date().toISOString().split("T")[0]);
+  const [purchaseDate, setPurchaseDate] = useState(() => dayKey(new Date()));
   const [taxRule, setTaxRule] = useState<PurchaseTaxRule>("GST");
+  // Where the goods arrive; the branch picked in the header bar until changed here.
+  const { branches, several, current } = useBranches();
+  const [branchId, setBranchId] = useState("");
+  const receiving = branches.find((b) => String(b.id) === branchId) || current;
   const [notes, setNotes] = useState("");
   const [rows, setRows] = useState<PurchaseRow[]>([]);
   const [additionalDiscount, setAdditionalDiscount] = useState("");
@@ -96,6 +103,7 @@ function NewPurchaseForm() {
         setChallanNumber(d.challanNumber || "");
         if (d.purchaseDate) setPurchaseDate(String(d.purchaseDate).slice(0, 10));
         if (d.taxRule) setTaxRule(d.taxRule);
+        if (d.branchId) setBranchId(String(d.branchId));
         setNotes(d.notes || "");
         setAdditionalDiscount(d.additionalDiscount ? String(toRupees(d.additionalDiscount)) : "");
         setOtherCost(d.otherCost ? String(toRupees(d.otherCost)) : "");
@@ -117,6 +125,7 @@ function NewPurchaseForm() {
             gstPercent: Number(it.gstPercent ?? product?.gstPercent ?? 0),
             retailPriceRupees: it.retailPrice ? String(toRupees(it.retailPrice)) : product ? String(toRupees(product.sellingPrice)) : "",
             trackInventory: it.trackInventory !== false,
+            ...lineExtras(product!, it),
           });
         }
         if (active) setRows(loaded);
@@ -137,7 +146,7 @@ function NewPurchaseForm() {
     setRows((prev) => {
       const existing = prev.find((r) => r.product.id === product.id);
       if (existing) {
-        return prev.map((r) => (r.product.id === product.id ? { ...r, quantity: r.quantity + 1 } : r));
+        return prev.map((r) => (r.product.id === product.id && !r.powers ? { ...r, quantity: r.quantity + 1 } : r));
       }
       return [
         ...prev,
@@ -150,6 +159,7 @@ function NewPurchaseForm() {
           gstPercent: Number(product.gstPercent ?? 0),
           retailPriceRupees: product.sellingPrice ? String(toRupees(product.sellingPrice)) : "",
           trackInventory: (product as any).trackInventory !== false,
+          ...lineExtras(product),
         },
       ];
     });
@@ -170,6 +180,10 @@ function NewPurchaseForm() {
         gstPercent: Number(r.gstPercent) || 0,
         retailPrice: r.retailPriceRupees.trim() ? toPaise(r.retailPriceRupees) : undefined,
         trackInventory: r.trackInventory,
+        hsnCode: r.hsnCode.trim() || undefined,
+        barcodeOption: r.barcodeOption,
+        unitFactor: r.unitFactor,
+        powers: r.powers,
       })),
     [rows]
   );
@@ -196,6 +210,7 @@ function NewPurchaseForm() {
       challanNumber: challanNumber.trim() || undefined,
       purchaseDate: purchaseDate ? new Date(`${purchaseDate}T00:00:00`).toISOString() : undefined,
       taxRule,
+      branchId: several && receiving ? String(receiving.id) : undefined,
       notes: notes.trim() || undefined,
       status: isEdit ? undefined : status,
       items: itemInputs,
@@ -294,6 +309,15 @@ function NewPurchaseForm() {
                 </SelectContent>
               </Select>
             </div>
+            {several && (
+              <div className="space-y-2">
+                <Label>Received at</Label>
+                <Select value={receiving ? String(receiving.id) : ""} onValueChange={(v) => v && setBranchId(v)} disabled={isEdit && loadedStatus !== "DRAFT"}>
+                  <SelectTrigger id="purchase-branch" className="w-full"><SelectValue>{receiving?.name}</SelectValue></SelectTrigger>
+                  <SelectContent>{branches.map((b) => <SelectItem key={b.id} value={String(b.id)}>{b.name}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+            )}
             <div className="space-y-2 md:col-span-2">
               <Label htmlFor="notes">Notes (Optional)</Label>
               <Input id="notes" placeholder="Any remarks about this purchase bill..." value={notes} onChange={(e) => setNotes(e.target.value)} />
@@ -400,6 +424,8 @@ function NewPurchaseForm() {
                             min={1}
                             aria-label="Quantity"
                             value={row.quantity}
+                            disabled={!!row.powers}
+                            title={row.powers ? "Set by the powers below" : undefined}
                             onChange={(e) => updateRow(row.rowId, { quantity: Math.max(1, parseInt(e.target.value, 10) || 1) })}
                           />
                         </div>
@@ -462,6 +488,7 @@ function NewPurchaseForm() {
                             <Trash2 className="h-4 w-4" />
                           </Button>
                         </div>
+                        <PurchaseLineOptions product={row.product} quantity={row.quantity} extras={row} onChange={(patch) => updateRow(row.rowId, { ...patch, ...(patch.unitFactor ? { retailPriceRupees: String(toRupees(patch.unitFactor > 1 ? row.product.boxPrice : row.product.sellingPrice) || "") } : {}) })} />
                       </div>
                     );
                   })}

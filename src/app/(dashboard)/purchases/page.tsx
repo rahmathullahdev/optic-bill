@@ -12,7 +12,6 @@ import { Plus, Download, Grid3X3, Pencil, Search, X } from "lucide-react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { useFetch } from "@/hooks/useApi";
 import { useDebounce } from "@/hooks/useDebounce";
-import { LensGridModal } from "@/components/purchases/LensGridModal";
 import { StockPagination } from "@/components/inventory/StockPagination";
 import { exportToCSV } from "@/lib/export";
 import { formatCurrency } from "@/lib/utils";
@@ -85,7 +84,6 @@ function PurchasesHistoryPageContent() {
   );
   const hasFilter = !!(search || dateFrom || dateTo || productType || status);
 
-  const [lensGridPurchaseId, setLensGridPurchaseId] = useState<string | number | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
 
@@ -376,9 +374,11 @@ function PurchasesHistoryPageContent() {
                             </Link>
                           </Button>
                         )}
-                        <Button variant="outline" size="sm" className="text-xs gap-1.5" onClick={() => setLensGridPurchaseId(purchase.id)} title="Open Lens Power Grid to bulk-add Rx lenses">
-                          <Grid3X3 className="h-3.5 w-3.5" />
-                          Lens Grid
+                        <Button variant="outline" size="sm" className="text-xs gap-1.5" asChild>
+                          <Link href={`/purchases/new?${isDraft ? "draft" : "edit"}=${encodeURIComponent(String(purchase.id))}`} title="Open the bill and enter lens quantities by power">
+                            <Grid3X3 className="h-3.5 w-3.5" />
+                            Lens Grid
+                          </Link>
                         </Button>
                       </td>
                     </tr>
@@ -468,9 +468,6 @@ function PurchasesHistoryPageContent() {
         </div>
       )}
 
-      {lensGridPurchaseId !== null && (
-        <LensGridModal purchaseId={lensGridPurchaseId} isOpen={true} onClose={() => setLensGridPurchaseId(null)} onSuccess={() => refetch()} />
-      )}
     </PageContainer>
   );
 }

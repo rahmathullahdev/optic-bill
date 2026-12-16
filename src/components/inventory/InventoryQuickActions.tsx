@@ -1,6 +1,6 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { PackageSearch, AlertTriangle, Download, PackagePlus, ClipboardCheck, ArrowLeftRight } from "lucide-react";
+import { PackageSearch, AlertTriangle, Download, PackagePlus, ClipboardCheck, ArrowLeftRight, Grid3X3, Barcode } from "lucide-react";
 import Link from "next/link";
 
 export function InventoryQuickActions() {
@@ -9,7 +9,7 @@ export function InventoryQuickActions() {
       <CardHeader>
         <CardTitle className="text-lg font-semibold">Quick Actions</CardTitle>
       </CardHeader>
-      <CardContent className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
+      <CardContent className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
         <Button variant="outline" className="h-24 flex flex-col items-center justify-center gap-2 hover:border-primary hover:text-primary transition-colors" asChild>
           <Link href="/inventory/stock">
             <PackageSearch className="h-6 w-6" />
@@ -32,6 +32,18 @@ export function InventoryQuickActions() {
           <Link href="/inventory/transfers">
             <ArrowLeftRight className="h-6 w-6" />
             <span className="text-sm">Stock Transfers</span>
+          </Link>
+        </Button>
+        <Button variant="outline" className="h-24 flex flex-col items-center justify-center gap-2 hover:border-primary hover:text-primary transition-colors" asChild>
+          <Link href="/inventory/lens-grid">
+            <Grid3X3 className="h-6 w-6" />
+            <span className="text-sm">Lens Power Stock</span>
+          </Link>
+        </Button>
+        <Button variant="outline" className="h-24 flex flex-col items-center justify-center gap-2 hover:border-primary hover:text-primary transition-colors" asChild>
+          <Link href="/purchases/barcodes/pieces">
+            <Barcode className="h-6 w-6" />
+            <span className="text-sm">Piece Barcodes</span>
           </Link>
         </Button>
         <Button variant="outline" className="h-24 flex flex-col items-center justify-center gap-2 hover:border-primary hover:text-primary transition-colors" asChild>

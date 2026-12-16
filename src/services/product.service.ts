@@ -22,6 +22,19 @@ export interface ApiProduct {
   /** PRODUCT_FORM | QUICK_ADD | PURCHASE | IMPORT | API */
   createdFrom?: string;
   productType?: string;
+  hsnCode?: string;
+  brand?: string;
+  /** Contact lenses: pieces in a box, and the price of a whole box in paise. Stock counts pieces. */
+  piecesPerBox?: number | null;
+  boxPrice?: number | null;
+  /** Lenses counted by power, and whether the addition is part of the power. */
+  powerStock?: Record<string, number> | null;
+  powerStockAdd?: boolean | null;
+  /** Every piece carries its own barcode. */
+  unitBarcodes?: boolean;
+  barcodeNotRequired?: boolean;
+  /** Set by a search that matched the barcode of one piece. */
+  matchedUnit?: string;
   attributes: Record<string, any>;
   createdAt: string;
   updatedAt: string;

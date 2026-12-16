@@ -25,6 +25,13 @@ export interface ApiInvoiceLine {
   prescriptionNumber?: string;
   rxEyes?: RxEye[];
   rxPower?: RxPowerSnapshot;
+  hsnCode?: string;
+  /** Sold by the box: pieces in it. */
+  saleUnit?: "BOX";
+  unitFactor?: number;
+  /** Lens powers taken from stock, and the barcodes of the pieces sold. */
+  powers?: Record<string, number>;
+  unitBarcodes?: string[];
 }
 
 export interface ApiPayment {

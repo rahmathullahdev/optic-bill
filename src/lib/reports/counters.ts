@@ -27,7 +27,7 @@ async function periodCounters(range: DateRange, withProfit: boolean, only: Branc
 /** The counters on the home page: today, the chosen period, and what is waiting right now. */
 export async function dashboardCounters(range: DateRange, withProfit: boolean, only: BranchOnly = everyBranch) {
   const today = dayKey(new Date());
-  const [prescriptions, visitors, appointments, pending, products, allPurchases, customers] = await Promise.all([
+  const [prescriptions, visitors, appointments, pending, products, allPurchases, customers, unprinted] = await Promise.all([
     SanityStore.fetchAll<any>('prescription', 'countInRecords != false'),
     SanityStore.fetchAll<any>('visitorLog'),
     SanityStore.fetchAll<any>('appointment'),
@@ -35,6 +35,7 @@ export async function dashboardCounters(range: DateRange, withProfit: boolean, o
     SanityStore.fetchAll<any>('product', 'isActive != false'),
     SanityStore.fetchAll<any>('purchase'),
     SanityStore.fetchAll<any>('customer'),
+    SanityStore.fetchAll<any>('stockUnit', 'status == "AVAILABLE" && !defined(printedAt)'),
   ]);
   const purchases = allPurchases.filter(only);
   const shared = { prescriptions: prescriptions.filter(only), visitors: visitors.filter(only), appointments: appointments.filter(only) };
@@ -50,7 +51,7 @@ export async function dashboardCounters(range: DateRange, withProfit: boolean, o
       pendingOrders: pending.length,
       pendingOrderValue: pending.reduce((s, i) => s + invoiceTotal(i), 0),
       pendingBalance: pending.reduce((s, i) => s + i.balance, 0),
-      barcodesToPrint: products.filter((p) => p.barcode && barcodeStatus(p) === 'PENDING_PRINT').length,
+      barcodesToPrint: products.filter((p) => p.barcode && !p.barcodeNotRequired && !p.unitBarcodes && barcodeStatus(p) === 'PENDING_PRINT').length + unprinted.filter(only).length,
       pendingPurchases: purchases.filter((p) => String(p.status || '').toUpperCase() === 'DRAFT').length,
       pendingChallans: purchases.filter(isPendingChallan).length,
       missingPrice: products.filter((p) => !(Number(p.costPrice) > 0) || !(Number(p.sellingPrice) > 0)).length,

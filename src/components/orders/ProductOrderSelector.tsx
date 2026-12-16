@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { SearchPicker } from "@/components/shared/SearchPicker";
 import { QuickAddProductDialog } from "@/components/products/QuickAddProductDialog";
 import { ProductService, ApiProduct } from "@/services/product.service";
+import { useBranches } from "@/hooks/useBranches";
 import { ShortcutService, Shortcut } from "@/services/shortcut.service";
 import { tracksInventory, allowsNegativeStock } from "@/lib/products/product-type";
 
@@ -22,9 +23,9 @@ function productStock(product: ApiProduct): number {
 }
 
 /** Can this product be put on an invoice right now? */
-export function isSellable(product: ApiProduct): { ok: boolean; reason?: string } {
+export function isSellable(product: ApiProduct, stock = productStock(product)): { ok: boolean; reason?: string } {
   if (!product.isActive) return { ok: false, reason: `"${product.name}" is inactive and cannot be added.` };
-  if (tracksInventory(product as any) && !allowsNegativeStock(product as any) && productStock(product) <= 0) return { ok: false, reason: `"${product.name}" is out of stock.` };
+  if (tracksInventory(product as any) && !allowsNegativeStock(product as any) && stock <= 0) return { ok: false, reason: `"${product.name}" is out of stock.` };
   return { ok: true };
 }
 
@@ -32,6 +33,7 @@ export function ProductOrderSelector({ onAdd, disabled, allowQuickAdd = true }: 
   const [shortcuts, setShortcuts] = useState<Shortcut[]>([]);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [created, setCreated] = useState<ApiProduct[]>([]);
+  const { stockHere } = useBranches();
 
   useEffect(() => {
     ShortcutService.getAllShortcuts().then(setShortcuts).catch(console.error);
@@ -56,7 +58,7 @@ export function ProductOrderSelector({ onAdd, disabled, allowQuickAdd = true }: 
       e.preventDefault();
       try {
         const product = await ProductService.getProductById(shortcutMatch.productId);
-        const check = isSellable(product);
+        const check = isSellable(product, stockHere(product));
         if (check.ok) {
           ctx.select(product);
           toast.success(`Added ${product.name} via shortcut '${termUpper}'`);
@@ -71,11 +73,11 @@ export function ProductOrderSelector({ onAdd, disabled, allowQuickAdd = true }: 
 
     // Exact barcode or SKU match in the loaded list (unified command line)
     const exact = ctx.items.find(
-      (p) => p.barcode?.toLowerCase() === term.toLowerCase() || p.sku?.toLowerCase() === term.toLowerCase()
+      (p) => p.matchedUnit === term || p.barcode?.toLowerCase() === term.toLowerCase() || p.sku?.toLowerCase() === term.toLowerCase()
     );
     if (exact) {
       e.preventDefault();
-      const check = isSellable(exact);
+      const check = isSellable(exact, stockHere(exact));
       if (!check.ok) toast.error(check.reason);
       else {
         ctx.select(exact);
@@ -96,12 +98,12 @@ export function ProductOrderSelector({ onAdd, disabled, allowQuickAdd = true }: 
         load={load}
         extraItems={created}
         getKey={(p) => p.id}
-        isItemDisabled={(p) => !isSellable(p).ok}
+        isItemDisabled={(p) => !isSellable(p, stockHere(p)).ok}
         onSelect={onAdd}
         onInputKeyDown={handleKeyDown}
         contentClassName="w-[300px] sm:w-[520px]"
         renderItem={(product) => {
-          const stock = productStock(product);
+          const stock = stockHere(product);
           const tracked = tracksInventory(product as any);
           const isOutOfStock = tracked && stock <= 0;
           const isLowStock = tracked && stock > 0 && stock <= (product.minStockAlert || 5);

@@ -44,6 +44,9 @@ const productSchema = z.object({
   initialStock: z.number().min(0).default(0),
   isActive: z.boolean(),
   allowNegativeInventory: z.boolean().default(false),
+  hsnCode: z.string().max(20).optional(),
+  piecesPerBox: z.preprocess((v) => (Number.isNaN(v) ? undefined : v), z.number().int().min(0).max(1000).optional()),
+  boxPrice: z.preprocess((v) => (Number.isNaN(v) ? undefined : v), z.number().min(0).optional()),
   productType: z.string().optional().default("OTHER"),
   customFields: z.record(z.any()).optional(),
 });
@@ -81,6 +84,9 @@ function ProductFormInner({ initialData, categories }: ProductFormInnerProps) {
       initialStock: 0,
       isActive: initialData?.isActive ?? true,
       allowNegativeInventory: initialData?.allowNegativeInventory === true,
+      hsnCode: initialData?.hsnCode || "",
+      piecesPerBox: initialData?.piecesPerBox || undefined,
+      boxPrice: initialData?.boxPrice ? initialData.boxPrice / 100 : undefined,
       productType: (initialData as any)?.productType || "OTHER",
       // Dynamic fields loaded directly from the JSONB blob
       customFields: initialData?.attributes || {},
@@ -146,6 +152,9 @@ function ProductFormInner({ initialData, categories }: ProductFormInnerProps) {
         costPrice: Math.round((rest.costPrice || 0) * 100),
         mrp: rest.mrp != null ? Math.round(rest.mrp * 100) : undefined,
         sellingPrice: Math.round((rest.sellingPrice || 0) * 100),
+        piecesPerBox: rest.piecesPerBox > 1 ? rest.piecesPerBox : null,
+        boxPrice: rest.piecesPerBox > 1 && rest.boxPrice ? Math.round(rest.boxPrice * 100) : null,
+        hsnCode: (rest.hsnCode || "").trim() || null,
         attributes: cf || {},
         initialStock: initialStock || 0,
       };
