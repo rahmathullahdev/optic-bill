@@ -24,7 +24,7 @@ import {
   PlusCircle,
   ListOrdered,
   Layers,
-  Glasses, Undo2 } from "lucide-react";
+  Glasses, Undo2, Clock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useState } from "react";
 
@@ -56,6 +56,7 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ["ADMIN", "OPTOMETRIST", "CASHIER"],
     children: [
       { name: "New Invoice",    href: "/orders/create",      icon: PlusCircle,   roles: ["ADMIN", "OPTOMETRIST", "CASHIER"] },
+      { name: "Pending Orders", href: "/orders/pending",     icon: Clock,        roles: ["ADMIN", "OPTOMETRIST", "CASHIER"] },
       { name: "Order History",  href: "/orders",             icon: ListOrdered,  roles: ["ADMIN", "OPTOMETRIST", "CASHIER"] },
       { name: "Invoices",       href: "/invoices",           icon: FileText,     roles: ["ADMIN", "OPTOMETRIST", "CASHIER"] },
       { name: "Sales Returns",  href: "/sales/returns",      icon: Undo2,        roles: ["ADMIN", "CASHIER"] },

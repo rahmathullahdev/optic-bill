@@ -161,6 +161,11 @@ export function OrderTable({
                 </TableCell>
                 <TableCell className="text-right font-medium whitespace-nowrap" data-label="Total">
                   {formatCurrency(order.grandTotal)}
+                  {Number(order.balanceAmount ?? 0) > 0 && (
+                    <div className="text-xs font-normal text-muted-foreground" data-testid="order-balance">
+                      Paid {formatCurrency(Number(order.paidAmount ?? order.amountPaid ?? 0))} · Due <span className="text-destructive font-medium">{formatCurrency(Number(order.balanceAmount))}</span>
+                    </div>
+                  )}
                 </TableCell>
                 <TableCell data-label="Payment">
                   <PaymentStatusBadge status={order.paymentStatus} />

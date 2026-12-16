@@ -20,7 +20,8 @@ export async function GET(req: Request) {
 
     let invoices = (await SanityStore.fetchAll('invoice')).map((inv: any) => {
       const grandTotal = Number(inv.grandTotal ?? inv.finalAmount ?? inv.totalAmount ?? 0);
-      const paidAmount = Number(inv.paidAmount ?? 0);
+      // Older invoices store the paid amount as `amountPaid`.
+      const paidAmount = Number(inv.paidAmount ?? inv.amountPaid ?? 0);
       const balanceAmount = inv.balanceAmount !== undefined ? Number(inv.balanceAmount) : Math.max(0, grandTotal - paidAmount);
       const derivedPaymentStatus =
         inv.paymentStatus ||
@@ -57,6 +58,18 @@ export async function GET(req: Request) {
     }
     if (deliveryStatus && deliveryStatus !== 'all') {
       invoices = invoices.filter((inv: any) => (inv.deliveryStatus || 'PENDING') === deliveryStatus);
+    }
+    // "Pending orders": money still owed, or lab/delivery work (a lab job or a
+    // promised delivery date) not yet handed over. Plain paid counter sales
+    // are not pending even though they never get a delivery status.
+    if (['1', 'true'].includes(String(searchParams.get('pending') || ''))) {
+      invoices = invoices.filter((inv: any) => {
+        if (['VOID', 'CANCELLED', 'REFUNDED', 'DRAFT'].includes(String(inv.status || '').toUpperCase())) return false;
+        if (inv.balanceAmount > 0) return true;
+        const awaitingHandover = (inv.deliveryStatus || 'PENDING') !== 'DELIVERED';
+        const hasWork = (Array.isArray(inv.labJobIds) && inv.labJobIds.length > 0) || !!inv.deliveryDate;
+        return awaitingHandover && hasWork;
+      });
     }
     if (search) invoices = invoices.filter((inv: any) => [inv.invoiceNumber, inv.customerName, inv.customerPhone].some((v) => String(v || '').toLowerCase().includes(search)));
 
