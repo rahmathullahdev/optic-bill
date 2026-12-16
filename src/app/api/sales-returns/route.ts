@@ -2,8 +2,8 @@ import { NextResponse } from 'next/server';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { nextDocumentNumber } from '@/lib/sanity/documentNumber';
-import { buildReturnableLines, returnTotal, validateReturnLines, invoiceItemsToLines, ReturnLineInput } from '@/lib/returns/lines';
-import { loadInvoiceItems } from '@/lib/invoices/items';
+import { returnTotal, validateReturnLines, ReturnLineInput } from '@/lib/returns/lines';
+import { loadSalesReturnable, returnsEverything } from '@/lib/returns/sales';
 
 export async function GET(req: Request) {
   const authGuard = await requireAuth(req);
@@ -24,6 +24,11 @@ export async function GET(req: Request) {
  * Records a sales return against an invoice: validates quantities against
  * what was sold (less earlier returns), restores stock for tracked items,
  * and stamps the invoice with the returned amount.
+ *
+ * Lines are valued at what the customer paid for them (after line discount,
+ * GST included). When the return takes back the last of the bill's items the
+ * value is whatever is left of the grand total, so invoice-level discounts,
+ * coupons and round-off net out exactly; a partial return never adjusts them.
  */
 export async function POST(req: Request) {
   const authGuard = await requireAuth(req, ['ADMIN', 'CASHIER']);
@@ -38,10 +43,8 @@ export async function POST(req: Request) {
     if (!invoice) return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
     if (invoice.status === 'VOID') return NextResponse.json({ success: false, message: 'This invoice is void' }, { status: 409 });
 
-    const prior = await SanityStore.fetchAll('salesReturn', 'invoiceId == $invoiceId', { invoiceId: invoice.id });
-    const lines = invoiceItemsToLines(await loadInvoiceItems(invoice));
-    const returnable = buildReturnableLines(lines, prior);
-    const byProduct = new Map(lines.map((l) => [l.productId, l]));
+    const { lines: returnable, priorValue, grandTotal } = await loadSalesReturnable(invoice);
+    const byProduct = new Map(returnable.map((l) => [l.productId, l]));
 
     const requested: ReturnLineInput[] = (Array.isArray(body.items) ? body.items : []).map((it: any) => {
       const src = byProduct.get(String(it.productId));
@@ -55,7 +58,9 @@ export async function POST(req: Request) {
     const problem = validateReturnLines(requested, returnable);
     if (problem) return NextResponse.json({ success: false, message: problem }, { status: 400 });
 
-    const refundAmount = returnTotal(requested);
+    const remainingValue = Math.max(0, grandTotal - priorValue);
+    const returnValue = returnsEverything(returnable, requested) ? remainingValue : Math.min(returnTotal(requested), remainingValue);
+    const refundAmount = returnValue;
     const returnNumber = await nextDocumentNumber('return', 'RET', 1000);
     const now = new Date().toISOString();
 
@@ -69,6 +74,7 @@ export async function POST(req: Request) {
       items: requested.map((r) => ({ ...r, amount: r.unitValue * r.quantity })),
       reason: String(body.reason || 'OTHER'),
       refundMethod: String(body.refundMethod || 'CASH'),
+      returnValue,
       refundAmount,
       notes: String(body.notes || ''),
       createdBy: authGuard.id,
@@ -102,7 +108,7 @@ export async function POST(req: Request) {
     }
 
     await SanityStore.update('invoice', invoice.id, {
-      returnedAmount: (Number(invoice.returnedAmount) || 0) + refundAmount,
+      returnedAmount: priorValue + returnValue,
       lastReturnAt: now,
       hasReturns: true,
     });

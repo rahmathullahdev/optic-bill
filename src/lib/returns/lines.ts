@@ -111,21 +111,35 @@ export interface SourceLine {
   trackInventory?: boolean;
 }
 
-/** Invoice items (as stored, or as /api/invoices/[id] formats them) → returnable source lines. */
-export function invoiceItemsToLines(items: any[]): SourceLine[] {
+/**
+ * Invoice items AS STORED (embedded `items` or legacy `invoiceItem` docs) →
+ * returnable source lines valued at what the customer paid for the line:
+ * after the line discount and INCLUDING GST. Newer items carry `total`
+ * (tax inclusive); legacy items carry a pre-tax `lineTotal` plus the tax
+ * percentage, so the tax is added back unless the bill was tax inclusive.
+ * Do not feed it the formatted lines of /api/invoices/[id] (their lineTotal
+ * already includes tax for newer bills).
+ */
+export function invoiceItemsToLines(items: any[], taxMode?: string): SourceLine[] {
   return (items || []).map((it: any) => {
-    const qty = Number(it.quantity) || 1;
-    const lineTotal = Number(it.lineTotal ?? it.total ?? it.subtotal ?? 0);
-    const unit = Number(it.snapshotPrice ?? it.price ?? it.unitPrice ?? 0);
-    const discountPct = Number(it.discountPercent ?? 0);
-    // Prefer the stored line total (it carries the line discount); fall back to price less discount %.
-    const unitValue = lineTotal > 0 ? Math.round(lineTotal / qty) : Math.round(unit * (1 - discountPct / 100));
+    const qty = Math.max(1, Math.floor(Number(it.quantity) || 1));
+    let lineValue: number;
+    if (it.total !== undefined && it.total !== null && (it.taxAmount !== undefined || it.taxableAmount !== undefined)) {
+      lineValue = Number(it.total) || 0;
+    } else {
+      const unit = Number(it.snapshotPrice ?? it.price ?? it.unitPrice ?? 0);
+      const discountPct = Number(it.discountPercent ?? 0);
+      const stored = Number(it.lineTotal ?? it.subtotal);
+      const taxable = Number.isFinite(stored) && stored > 0 ? stored : Math.max(0, unit * qty * (1 - discountPct / 100) - (Number(it.discountAmount) || 0));
+      const gst = Number(it.snapshotTaxPercent ?? it.gstPercent ?? 0);
+      lineValue = taxMode === "INCLUSIVE" || taxMode === "NONE" ? taxable : taxable * (1 + gst / 100);
+    }
     return {
       productId: String(it.productId || ""),
       productName: it.snapshotName || it.name || it.productName,
       sku: it.snapshotSku || it.sku || it.productSku,
       quantity: qty,
-      unitValue,
+      unitValue: Math.max(0, Math.round(lineValue / qty)),
     };
   });
 }

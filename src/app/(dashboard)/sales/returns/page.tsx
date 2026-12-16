@@ -11,7 +11,7 @@ import { useFetch } from "@/hooks/useApi";
 import { fetchClient } from "@/lib/api-client";
 import { NewReturnDialog, ReturnBill } from "@/components/returns/NewReturnDialog";
 import { ReturnsTable, ReturnRow } from "@/components/returns/ReturnsTable";
-import { buildReturnableLines, invoiceItemsToLines, REFUND_METHODS } from "@/lib/returns/lines";
+import { REFUND_METHODS, ReturnableLine } from "@/lib/returns/lines";
 
 interface InvoiceBill extends ReturnBill {
   invoiceNumber: string;
@@ -47,12 +47,10 @@ export default function SalesReturnsPage() {
       }));
   };
 
+  // The server values the lines exactly as it will refund them (tax inclusive, less earlier returns).
   const loadLines = async (bill: InvoiceBill) => {
-    const [inv, prior] = await Promise.all([
-      fetchClient<{ success: boolean; data: any }>(`/invoices/${encodeURIComponent(bill.id)}`),
-      fetchClient<{ success: boolean; data: any[] }>(`/sales-returns?invoiceId=${encodeURIComponent(bill.id)}`),
-    ]);
-    return buildReturnableLines(invoiceItemsToLines(inv.data?.items || inv.data?.lines || []), prior.data || []);
+    const res = await fetchClient<{ success: boolean; data: { lines: ReturnableLine[] } }>(`/sales-returns/lines?invoiceId=${encodeURIComponent(bill.id)}`);
+    return res.data?.lines || [];
   };
 
   return (
