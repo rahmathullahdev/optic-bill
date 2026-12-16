@@ -12,6 +12,11 @@ export function OrderHeader({ invoice }: { invoice: ApiInvoice }) {
           <h1 className="text-2xl font-bold text-foreground">{invoice.invoiceNumber}</h1>
           <OrderStatusBadge status={invoice.status || "COMPLETED"} />
           <PaymentStatusBadge status={invoice.paymentStatus} />
+          {Number(invoice.returnedAmount) > 0 && (
+            <span className="text-xs font-semibold uppercase tracking-wide rounded-full px-2 py-0.5 bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300" data-testid="order-returned-badge">
+              {Number(invoice.returnedAmount) >= invoice.grandTotal ? "Returned" : "Partly returned"}
+            </span>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
           <div className="flex items-center gap-1.5">

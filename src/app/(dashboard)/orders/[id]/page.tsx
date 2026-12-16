@@ -9,6 +9,8 @@ import { ApiInvoice } from "@/types/order";
 import { ApiCustomer } from "@/types/customer";
 import { ArrowLeft, FileText } from "lucide-react";
 import { OrderLabJobsCard } from "@/components/orders/details/OrderLabJobsCard";
+import { OrderReturnsCard, OrderReturn, returnedByProduct } from "@/components/orders/details/OrderReturnsCard";
+import { fetchClient } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 
@@ -32,6 +34,7 @@ export default function OrderDetailsPage() {
   const [invoice, setInvoice] = useState<ApiInvoice | null>(null);
   const [customer, setCustomer] = useState<ApiCustomer | null>(null);
   const [settings, setSettings] = useState<ApiSettings | null>(null);
+  const [returns, setReturns] = useState<OrderReturn[]>([]);
   const printRef = useRef<HTMLDivElement>(null);
   const receiptRef = useRef<HTMLDivElement>(null);
   
@@ -68,8 +71,13 @@ export default function OrderDetailsPage() {
           }
         }
         
-        // 3. (Removed) We no longer fetch live products for historical invoices
-        // to ensure they remain immutable and do not crash on deleted products.
+        // 3. Sales returns recorded against this order
+        try {
+          const res = await fetchClient<{ success: boolean; data: OrderReturn[] }>(`/sales-returns?invoiceId=${encodeURIComponent(invoiceData.id)}`);
+          if (isMounted) setReturns(res.data || []);
+        } catch (err) {
+          console.error("Failed to fetch returns", err);
+        }
         
         // 4. Fetch store settings for printing headers
         try {
@@ -148,7 +156,11 @@ export default function OrderDetailsPage() {
             
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <div className="lg:col-span-2 space-y-6">
-                <OrderItemsTable lines={invoice.lines || []} />
+                <OrderItemsTable lines={invoice.lines || []} returnedByProduct={returnedByProduct(returns)} />
+
+                {(returns.length > 0 || !["VOID", "DRAFT"].includes(String(invoice.status))) && (
+                  <OrderReturnsCard invoice={invoice} returns={returns} />
+                )}
 
                 <OrderLabJobsCard
                   invoice={invoice}

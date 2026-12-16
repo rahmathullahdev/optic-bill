@@ -181,6 +181,11 @@ export function OrderTable({
                       Disc {formatCurrency(Number(order.discountAmount))}{order.offerName ? ` · ${order.offerName}` : order.couponCode ? ` · ${order.couponCode}` : ""}
                     </div>
                   )}
+                  {Number(order.returnedAmount ?? 0) > 0 && (
+                    <div className="text-xs font-normal text-amber-700 dark:text-amber-400" data-testid="order-returned">
+                      Returned {formatCurrency(Number(order.returnedAmount))}{Number(order.refundedAmount ?? 0) > 0 ? ` · Refunded ${formatCurrency(Number(order.refundedAmount))}` : ""}
+                    </div>
+                  )}
                   {Number(order.balanceAmount ?? 0) > 0 && (
                     <div className="text-xs font-normal text-muted-foreground" data-testid="order-balance">
                       Paid {formatCurrency(Number(order.paidAmount ?? order.amountPaid ?? 0))} · Due <span className="text-destructive font-medium">{formatCurrency(Number(order.balanceAmount))}</span>
