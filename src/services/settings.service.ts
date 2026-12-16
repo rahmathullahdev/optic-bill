@@ -1,6 +1,7 @@
 import { fetchClient } from "@/lib/api-client";
 import { CustomField } from "@/types/custom-field";
 import type { BirthdayOfferSettings } from "@/lib/offers/birthday-settings";
+import type { TaxMode } from "@/lib/billing";
 
 export interface CustomFieldDefinitions {
   products: CustomField[];
@@ -14,6 +15,8 @@ export interface ApiSettings {
   email: string | null;
   address: string | null;
   gstNumber: string | null;
+  /** Default GST handling on New Invoice: added on top, inside the price, or none. */
+  taxMode?: TaxMode | null;
   currency: string;
   timezone: string;
   printerSize: string;

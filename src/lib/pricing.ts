@@ -9,7 +9,7 @@
  *   4. GST on what is left, then optional round-off to the rupee
  * All money is in paise.
  */
-import { computeInvoiceTotals, type BillingLineInput, type InvoiceTotals } from './billing';
+import { computeInvoiceTotals, type BillingLineInput, type InvoiceTotals, type TaxMode } from './billing';
 
 /** Amounts here are paise, so every intermediate value is rounded to a whole paisa. */
 const roundMoney = (v: number) => Math.round(Number(v) + Number.EPSILON);
@@ -50,6 +50,8 @@ export interface PricingInput {
   comboOffers?: Offer[];
   cartDiscount?: CartDiscountInput | null;
   roundToRupee?: boolean;
+  /** GST on top of prices (default), inside them, or none at all. */
+  taxMode?: TaxMode | null;
   rules?: DiscountRules | null;
   /** Phone of the customer on the bill, for coupons tied to one customer. */
   customerPhone?: string | null;
@@ -260,7 +262,11 @@ export function computePricing(input: PricingInput): PricingResult {
   }
 
   const invoiceDiscountAmount = roundMoney(offerDiscount + couponDiscount + cartDiscount);
-  const totals = computeInvoiceTotals(lines, { invoiceDiscountAmount, roundToRupee: !!input.roundToRupee });
+  const totals = computeInvoiceTotals(lines, {
+    invoiceDiscountAmount,
+    roundToRupee: !!input.roundToRupee,
+    taxMode: input.taxMode || 'EXCLUSIVE',
+  });
 
   return {
     totals,

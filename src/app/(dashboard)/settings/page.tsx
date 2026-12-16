@@ -20,6 +20,7 @@ import { fetchClient } from "@/lib/api-client";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { OpticsLoader } from "@/components/ui/optics-loader";
+import { TAX_MODES, normalizeTaxMode } from "@/lib/billing";
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -69,6 +70,7 @@ export default function SettingsPage() {
         email: settings.email,
         address: settings.address,
         gstNumber: settings.gstNumber,
+        taxMode: settings.taxMode ?? "EXCLUSIVE",
         currency: settings.currency,
         timezone: settings.timezone,
         printerSize: settings.printerSize,
@@ -233,6 +235,25 @@ export default function SettingsPage() {
                       value={settings.gstNumber || ""} 
                       onChange={(e) => setSettings(prev => prev ? {...prev, gstNumber: e.target.value} : null)}
                     />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="taxMode">Default tax rule on New Invoice</Label>
+                    <Select
+                      value={settings.taxMode || "EXCLUSIVE"}
+                      onValueChange={(v) => setSettings(prev => prev ? { ...prev, taxMode: normalizeTaxMode(v) } : null)}
+                    >
+                      <SelectTrigger id="taxMode" className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {TAX_MODES.map((m) => (
+                          <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <p className="text-xs text-muted-foreground">
+                      {TAX_MODES.find((m) => m.value === (settings.taxMode || "EXCLUSIVE"))?.hint} Staff can change it per bill.
+                    </p>
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="currency">Default Currency</Label>

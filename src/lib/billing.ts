@@ -55,8 +55,26 @@ export interface BillingLine extends BillingLineInput {
   total: number;
 }
 
+/**
+ * How GST relates to the product's selling price:
+ *   EXCLUSIVE — GST is added on top of the price (default).
+ *   INCLUSIVE — the price already contains GST; tax is backed out of it.
+ *   NONE      — no GST on this bill (unregistered dealer / exempt sale).
+ */
+export type TaxMode = 'EXCLUSIVE' | 'INCLUSIVE' | 'NONE';
+export const TAX_MODES: { value: TaxMode; label: string; hint: string }[] = [
+  { value: 'EXCLUSIVE', label: 'Exclude (GST added on top)', hint: 'Tax is added to the item price.' },
+  { value: 'INCLUSIVE', label: 'Include (price includes GST)', hint: 'Tax is already inside the item price.' },
+  { value: 'NONE', label: 'Not applicable', hint: 'No GST is charged on this bill.' },
+];
+export function normalizeTaxMode(value: unknown): TaxMode {
+  const v = String(value ?? '').toUpperCase();
+  return v === 'INCLUSIVE' || v === 'NONE' ? v : 'EXCLUSIVE';
+}
+
 export interface InvoiceTotals {
   items: BillingLine[];
+  taxMode: TaxMode;
   grossAmount: number;
   discountAmount: number;
   taxableAmount: number;
@@ -88,6 +106,8 @@ export function computeInvoiceTotals(
     intraState?: boolean;
     /** Round the grand total to the nearest rupee. */
     roundToRupee?: boolean;
+    /** Whether prices carry GST on top, inside, or not at all (see TaxMode). */
+    taxMode?: TaxMode;
   } = {}
 ): InvoiceTotals {
   const {
@@ -96,12 +116,13 @@ export function computeInvoiceTotals(
     intraState = true,
     roundToRupee = false,
   } = options;
+  const taxMode = normalizeTaxMode(options.taxMode);
 
   const items: BillingLine[] = lines.map((line) => {
     const quantity = Math.max(0, Math.floor(Number(line.quantity) || 0));
     const price = Math.max(0, roundMoney(Number(line.price) || 0));
     const discountPercent = Math.min(100, Math.max(0, Number(line.discountPercent) || 0));
-    const gstPercent = Math.max(0, Number(line.gstPercent) || 0);
+    const gstPercent = taxMode === 'NONE' ? 0 : Math.max(0, Number(line.gstPercent) || 0);
 
     const grossAmount = roundMoney(price * quantity);
     const flatLineDiscount = Math.max(0, roundMoney(Number(line.discountAmount) || 0));
@@ -148,9 +169,18 @@ export function computeInvoiceTotals(
       ? roundMoney(effectiveInvoiceDiscount - allocated)
       : Math.min(item.taxableAmount, share);
     allocated = roundMoney(allocated + allocation);
-    item.taxableAmount = Math.max(0, roundMoney(item.taxableAmount - allocation));
-    item.taxAmount = roundMoney((item.taxableAmount * (Number(item.gstPercent) || 0)) / 100);
-    item.total = roundMoney(item.taxableAmount + item.taxAmount);
+    const net = Math.max(0, roundMoney(item.taxableAmount - allocation));
+    const rate = Number(item.gstPercent) || 0;
+    if (taxMode === 'INCLUSIVE') {
+      // The discounted price already contains GST: back the tax out of it.
+      item.taxableAmount = roundMoney(net / (1 + rate / 100));
+      item.taxAmount = roundMoney(net - item.taxableAmount);
+      item.total = net;
+    } else {
+      item.taxableAmount = net;
+      item.taxAmount = roundMoney((net * rate) / 100);
+      item.total = roundMoney(net + item.taxAmount);
+    }
   });
 
   const taxableAmount = sum((l) => l.taxableAmount);
@@ -171,6 +201,7 @@ export function computeInvoiceTotals(
 
   return {
     items,
+    taxMode,
     grossAmount,
     discountAmount: totalDiscount,
     taxableAmount,
