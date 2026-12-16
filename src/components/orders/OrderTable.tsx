@@ -5,7 +5,7 @@ import { PaymentStatusBadge } from "./PaymentStatusBadge";
 import { DeliveryStatusBadge } from "./DeliveryStatusBadge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { MoreHorizontal, Eye, Edit, Trash2, ArrowUpDown, Copy, Printer, Download, Truck, FileText, PackageCheck, Wallet } from "lucide-react";
+import { MoreHorizontal, Eye, Edit, Trash2, ArrowUpDown, Copy, Printer, Download, Truck, FileText, PackageCheck, Wallet, Undo2 } from "lucide-react";
 import { 
   DropdownMenu, 
   DropdownMenuContent, 
@@ -251,6 +251,13 @@ export function OrderTable({
                           <DropdownMenuItem asChild>
                             <Link href={`/orders/${order.id}/order-form?print=1`} target="_blank" data-testid="order-print-form">
                               <FileText className="mr-2 h-4 w-4" /> Print Order Form
+                            </Link>
+                          </DropdownMenuItem>
+                        )}
+                        {!["VOID", "DRAFT", "CANCELLED"].includes(String(order.status)) && (
+                          <DropdownMenuItem asChild>
+                            <Link href={`/sales/returns?invoice=${encodeURIComponent(order.id)}`} data-testid="order-return">
+                              <Undo2 className="mr-2 h-4 w-4" /> Return Items
                             </Link>
                           </DropdownMenuItem>
                         )}
