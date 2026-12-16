@@ -75,7 +75,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
   
   // Stock calculation
   // currentStock doesn't exist on backend payload yet, falling back to minStockAlert trick for demonstration
-  const currentStock = (product as any).stock ?? 0;
+  const currentStock = (product as any).stockQuantity ?? (product as any).stock ?? 0;
   const stockStatus = currentStock <= 0 ? "OUT_OF_STOCK" : currentStock <= (product.minStockAlert || 5) ? "LOW_STOCK" : "IN_STOCK";
 
   // Profit Margin calculation

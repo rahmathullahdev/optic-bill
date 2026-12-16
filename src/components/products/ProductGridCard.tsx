@@ -20,7 +20,7 @@ interface ProductGridCardProps {
 
 export function ProductGridCard({ product, category, onDelete, onQuickStockUpdate, isSelected, onToggleSelection }: ProductGridCardProps) {
   const { currentStock, status: stockStatus } = calculateStockStatus(
-    product.stock ?? (product as any).currentStock, 
+    product.stockQuantity ?? product.stock ?? (product as any).currentStock, 
     product.minStockAlert
   );
 

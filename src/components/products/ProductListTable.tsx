@@ -165,7 +165,7 @@ export function ProductListTable({
       header: "Stock",
       cell: ({ row }) => {
         const { currentStock, status } = calculateStockStatus(
-          row.original.stock ?? (row.original as any).currentStock, 
+          row.original.stockQuantity ?? row.original.stock ?? (row.original as any).currentStock, 
           row.original.minStockAlert
         );
         return (
@@ -178,7 +178,7 @@ export function ProductListTable({
       filterFn: (row, id, value) => {
         if (value === "all") return true;
         const { status } = calculateStockStatus(
-          row.original.stock ?? (row.original as any).currentStock, 
+          row.original.stockQuantity ?? row.original.stock ?? (row.original as any).currentStock, 
           row.original.minStockAlert
         );
         return status === value;
@@ -368,7 +368,7 @@ export function ProductListTable({
                   {table.getRowModel().rows?.length ? (
                     table.getRowModel().rows.map((row) => {
                       const { status } = calculateStockStatus(
-                        row.original.stock ?? (row.original as any).currentStock, 
+                        row.original.stockQuantity ?? row.original.stock ?? (row.original as any).currentStock, 
                         row.original.minStockAlert
                       );
                       const isOutOfStock = status === "OUT_OF_STOCK";

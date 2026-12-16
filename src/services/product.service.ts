@@ -50,7 +50,7 @@ export const ProductService = {
       ...p,
       id: String(p.id ?? p._id ?? ""),
       categoryId: String(p.categoryId ?? ""),
-      stock: Number(p.stock ?? p.stockQuantity ?? 0),
+      stock: Number(p.stockQuantity ?? p.stock ?? 0),
       stockQuantity: Number(p.stockQuantity ?? p.stock ?? 0),
       sellingPrice: Number(p.sellingPrice ?? 0),
       costPrice: Number(p.costPrice ?? 0),
@@ -60,7 +60,7 @@ export const ProductService = {
   getProductById: async (id: string | number): Promise<ApiProduct> => {
     const response = await fetchClient<{ success: boolean, data: any }>(`/products/${encodeURIComponent(String(id))}`);
     const p: any = (response as any).data ?? response;
-    return { ...p, id: String(p.id ?? p._id ?? id), categoryId: String(p.categoryId ?? ""), stock: Number(p.stock ?? p.stockQuantity ?? 0), stockQuantity: Number(p.stockQuantity ?? p.stock ?? 0) };
+    return { ...p, id: String(p.id ?? p._id ?? id), categoryId: String(p.categoryId ?? ""), stock: Number(p.stockQuantity ?? p.stock ?? 0), stockQuantity: Number(p.stockQuantity ?? p.stock ?? 0) };
   },
 
   createProduct: async (data: Partial<ApiProduct>): Promise<ApiProduct> => {

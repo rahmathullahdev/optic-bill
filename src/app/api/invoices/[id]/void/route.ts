@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { roundMoney } from '@/lib/billing';
+import { tracksInventory } from '@/lib/products/product-type';
 
 const voidSchema = z.object({
   reason: z.string().min(3).max(500).optional(),
@@ -40,12 +41,19 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       });
     }
 
+    // A return already put its items back and refunded them; voiding the whole
+    // bill on top would do both a second time.
+    if ((Number(invoice.returnedAmount) || 0) > 0 || (await SanityStore.findWhere('salesReturn', 'invoiceId == $id', { id: String(invoice.id) }))) {
+      return NextResponse.json({ success: false, message: 'This bill already has a sales return. Return the remaining items instead of voiding it.' }, { status: 409 });
+    }
+
     for (const item of invoice.items || []) {
       if (!item.productId) continue;
       const product: any = await SanityStore.fetchOne('product', String(item.productId));
-      if (!product) continue;
-      const restoredStock = (Number(product.stockQuantity) || 0) + (Number(item.quantity) || 0);
-      await SanityStore.update('product', product.id, { stockQuantity: restoredStock });
+      if (!product || !tracksInventory(product)) continue;
+      const currentStock = Number(product.stockQuantity ?? product.stock ?? 0) || 0;
+      const restoredStock = currentStock + (Number(item.quantity) || 0);
+      await SanityStore.update('product', product.id, { stockQuantity: restoredStock, stock: restoredStock });
 
       await SanityStore.create('inventoryMovement', {
         productId: product.id,
@@ -53,7 +61,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         movementType: 'RETURN',
         quantityChange: Number(item.quantity) || 0,
         quantity: Number(item.quantity) || 0,
-        previousQuantity: Number(product.stockQuantity) || 0,
+        previousQuantity: currentStock,
         newQuantity: restoredStock,
         notes: `Restored from voided invoice ${invoice.invoiceNumber || id}`,
         referenceId: invoice.invoiceNumber || id,

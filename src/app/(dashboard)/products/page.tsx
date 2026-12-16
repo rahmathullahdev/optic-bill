@@ -94,7 +94,7 @@ export default function ProductsPage() {
   const totalProducts = response?.meta?.total ?? products.length;
 
   const stockCounts = response?.meta?.stockCounts ?? products.reduce((acc, product) => {
-    const { status } = calculateStockStatus(product.stock ?? (product as any).currentStock, product.minStockAlert);
+    const { status } = calculateStockStatus(product.stockQuantity ?? product.stock ?? (product as any).currentStock, product.minStockAlert);
     acc.total += 1;
     if (status === "IN_STOCK") acc.healthy += 1;
     if (status === "LOW_STOCK") acc.lowStock += 1;
@@ -221,7 +221,7 @@ export default function ProductsPage() {
 
   const handleQuickStockUpdate = (product: ApiProduct) => {
     setStockUpdateProduct(product);
-    const current = product.stock ?? 0;
+    const current = product.stockQuantity ?? product.stock ?? 0;
     setNewStockValue(current.toString());
   };
 
@@ -233,7 +233,7 @@ export default function ProductsPage() {
       return;
     }
 
-    const currentStock = stockUpdateProduct.stock ?? 0;
+    const currentStock = stockUpdateProduct.stockQuantity ?? stockUpdateProduct.stock ?? 0;
     const quantityDiff = stockNum - currentStock;
 
     if (quantityDiff === 0) {
