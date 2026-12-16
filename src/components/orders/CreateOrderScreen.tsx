@@ -41,7 +41,17 @@ import { PrintableReceipt } from "@/components/invoices/PrintableReceipt";
 import { useReactToPrint } from "react-to-print";
 import { SettingsService, ApiSettings } from "@/services/settings.service";
 
-export default function CreateOrderPage() {
+interface CreateOrderScreenProps {
+  /**
+   * Direct bill (the reference ERP's "Create Bulk Invoice"): same checkout,
+   * plus a bill number and sale date typed by staff, meant for items not in
+   * stock (added with "Add new item") and for back-dated or external bills.
+   */
+  direct?: boolean;
+}
+
+/** The New Invoice screen, shared by /orders/create and /sales/bulk-invoice. */
+export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successInvoice, setSuccessInvoice] = useState<ApiInvoice | null>(null);
@@ -61,6 +71,9 @@ export default function CreateOrderPage() {
   const [orderNotes, setOrderNotes] = useState<string>("");
   // Tax rule for this bill: the shop default until the cashier picks another.
   const [taxModeOverride, setTaxModeOverride] = useState<TaxMode | null>(null);
+  // Direct bills: bill number (blank = next INV number) and sale date/time (blank = now).
+  const [billNumber, setBillNumber] = useState("");
+  const [billDate, setBillDate] = useState("");
   // Lens line whose prescription picker is open.
   const [rxPickFor, setRxPickFor] = useState<string | null>(null);
   
@@ -419,6 +432,8 @@ export default function CreateOrderPage() {
         roundToRupee,
         deliveryDate: deliveryDate || undefined,
         salespersonId: salespersonId || undefined,
+        invoiceNumber: direct && billNumber.trim() ? billNumber.trim() : undefined,
+        invoiceDate: direct && billDate ? new Date(billDate).toISOString() : undefined,
         payments: amountPaidCents > 0 ? [{
           method: paymentMethod,
           amount: amountPaidCents,
@@ -441,6 +456,8 @@ export default function CreateOrderPage() {
       setReferenceNumber("");
       setPaymentMethod("CASH");
       setOrderNotes("");
+      setBillNumber("");
+      setBillDate("");
       setTaxModeOverride(null);
       resetDiscounts();
       
@@ -627,8 +644,11 @@ export default function CreateOrderPage() {
   }
 
   return (
-    <PageContainer title="Create Order" description="Start a new billing session and checkout items.">
-      <ProductHeader title="New Order Checkout">
+    <PageContainer
+      title={direct ? "Create Bulk Invoice" : "Create Order"}
+      description={direct ? "Direct bill: type the customer, add items (from stock or by details), set the bill number and date if needed." : "Start a new billing session and checkout items."}
+    >
+      <ProductHeader title={direct ? "Direct Invoice" : "New Order Checkout"}>
         <Button variant="outline" asChild disabled={isSubmitting}>
           <Link href="/orders">Cancel</Link>
         </Button>
@@ -665,6 +685,38 @@ export default function CreateOrderPage() {
             </CardHeader>
             <CardContent>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {direct && (
+                  <>
+                    <div className="space-y-2">
+                      <Label htmlFor="pos-bill-number" className="flex items-center gap-1.5">
+                        <FileText className="h-4 w-4 text-muted-foreground" />
+                        Bill No.
+                      </Label>
+                      <Input
+                        id="pos-bill-number"
+                        value={billNumber}
+                        onChange={e => setBillNumber(e.target.value)}
+                        placeholder="Leave blank for the next INV number"
+                        maxLength={40}
+                        disabled={isSubmitting}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="pos-bill-date" className="flex items-center gap-1.5">
+                        <Calendar className="h-4 w-4 text-muted-foreground" />
+                        Bill Date &amp; Time
+                      </Label>
+                      <Input
+                        id="pos-bill-date"
+                        type="datetime-local"
+                        value={billDate}
+                        onChange={e => setBillDate(e.target.value)}
+                        disabled={isSubmitting}
+                      />
+                      <p className="text-xs text-muted-foreground">Blank = now. Use it for back-dated or external bills.</p>
+                    </div>
+                  </>
+                )}
                 <div className="space-y-2">
                   <Label htmlFor="delivery-date" className="flex items-center gap-1.5">
                     <Calendar className="h-4 w-4 text-muted-foreground" />
@@ -743,7 +795,7 @@ export default function CreateOrderPage() {
             <CardHeader className="pb-4 flex flex-row items-center justify-between">
               <div>
                 <CardTitle className="text-lg">Order Items</CardTitle>
-                <CardDescription>Search manually or scan a barcode to add products.</CardDescription>
+                <CardDescription>{direct ? "Search stock, or use \"Add new item (not in product list)\" in the search box for items that are not in stock." : "Search manually or scan a barcode to add products."}</CardDescription>
               </div>
               {/* Scanner status indicator */}
               <div className={`flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full transition-colors ${
