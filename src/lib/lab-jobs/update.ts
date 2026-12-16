@@ -1,0 +1,49 @@
+import type { Patch } from '@sanity/client';
+import { SanityStore } from '@/lib/sanity/db';
+import { isLabJobStatus } from './status';
+import { invoiceDeliveryPatch, jobStatusStamps } from './sync';
+
+/** Fields staff may change on a job; identity, money and Rx snapshots are set elsewhere. */
+const EDITABLE_FIELDS = ['status', 'vendorId', 'expectedDate', 'notes', 'jobTitle', 'readyDate', 'deliveredDate', 'sentToLabDate'] as const;
+
+/**
+ * Applies an edit body to a lab job. A status change also recomputes the
+ * invoice's delivery status, in the same transaction, so a click on the
+ * status badge costs one read burst and one commit.
+ */
+export async function updateLabJob(id: string, body: Record<string, any>): Promise<{ updated: any } | { error: string; status: number }> {
+  const patch: Record<string, any> = {};
+  for (const field of EDITABLE_FIELDS) if (field in body) patch[field] = body[field];
+  if ('status' in body) {
+    const status = String(body.status || '').toUpperCase();
+    if (!isLabJobStatus(status)) return { error: 'Invalid lab job status', status: 400 };
+    Object.assign(patch, { status }, jobStatusStamps(status, body));
+  }
+  if (body.vendorId !== undefined) patch.vendorId = body.vendorId ? String(body.vendorId) : undefined;
+  if (!Object.keys(patch).length) return { error: 'No editable fields supplied', status: 400 };
+
+  const job: any = await SanityStore.fetchOne('labJob', id);
+  if (!job) return { error: 'Lab job not found', status: 404 };
+
+  const now = new Date().toISOString();
+  const jobId = String(job._id || job.id);
+  const statusChanged = 'status' in patch && patch.status !== job.status;
+
+  const [invoice, siblings] = statusChanged && job.invoiceId
+    ? await Promise.all([
+        SanityStore.fetchOne<any>('invoice', String(job.invoiceId)),
+        SanityStore.fetchAll<any>('labJob', 'invoiceId == $invoiceId', { invoiceId: String(job.invoiceId) }),
+      ])
+    : [null, []];
+
+  const tx = SanityStore.transaction();
+  tx.patch(jobId, (p: Patch) => p.set({ ...patch, updatedAt: now }));
+  if (invoice) {
+    const jobsAfter = siblings.map((s: any) => (String(s._id || s.id) === jobId ? { ...s, status: patch.status } : s));
+    if (!jobsAfter.some((s: any) => String(s._id || s.id) === jobId)) jobsAfter.push({ ...job, status: patch.status });
+    tx.patch(String(invoice._id || invoice.id), (p: Patch) => p.set(invoiceDeliveryPatch(invoice, jobsAfter, now)));
+  }
+  await tx.commit();
+
+  return { updated: { ...job, ...patch, updatedAt: now } };
+}

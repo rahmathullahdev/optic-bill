@@ -1,0 +1,47 @@
+import type { Patch } from '@sanity/client';
+import { SanityStore } from '@/lib/sanity/db';
+import { deliveryStatusFromJobs, jobStatusForDelivery } from './status';
+
+type DeliveryStatus = 'PENDING' | 'READY' | 'DELIVERED';
+
+/** Dates stamped on a job when it reaches a milestone status. */
+export function jobStatusStamps(status: string, body: Record<string, any> = {}): Record<string, string> {
+  const now = new Date().toISOString();
+  if (status === 'DELIVERED') return { deliveredDate: body.deliveredDate || now };
+  if (status === 'READY') return { readyDate: body.readyDate || now };
+  if (status === 'SENT_TO_LAB') return { sentToLabDate: body.sentToLabDate || now };
+  return {};
+}
+
+/**
+ * The invoice patch that keeps its delivery status in step with its jobs:
+ * all delivered → DELIVERED, all at least ready → READY, else PENDING.
+ */
+export function invoiceDeliveryPatch(invoice: any, jobs: any[], now = new Date().toISOString()): Record<string, any> {
+  const deliveryStatus = deliveryStatusFromJobs(jobs.map((j) => String(j.status)));
+  const patch: Record<string, any> = { deliveryStatus, labJobIds: jobs.map((j) => String(j._id || j.id)), updatedAt: now };
+  if (deliveryStatus === 'DELIVERED' && !invoice?.deliveredAt) patch.deliveredAt = now;
+  return patch;
+}
+
+/**
+ * Applies a delivery status set directly on the order to all of its lab jobs,
+ * in one transaction with the invoice patch, so the two never disagree.
+ */
+export async function setInvoiceDeliveryStatus(invoice: any, deliveryStatus: DeliveryStatus): Promise<any> {
+  const invoiceId = String(invoice._id || invoice.id);
+  const jobs = await SanityStore.fetchAll<any>('labJob', 'invoiceId == $invoiceId', { invoiceId: String(invoice.id) });
+  const now = new Date().toISOString();
+  const invoicePatch: Record<string, any> = { deliveryStatus, updatedAt: now };
+  if (deliveryStatus === 'DELIVERED') invoicePatch.deliveredAt = now;
+
+  const tx = SanityStore.transaction();
+  tx.patch(invoiceId, (p: Patch) => p.set(invoicePatch));
+  for (const job of jobs) {
+    const next = jobStatusForDelivery(String(job.status), deliveryStatus);
+    if (!next) continue;
+    tx.patch(String(job._id || job.id), (p: Patch) => p.set({ status: next, updatedAt: now, ...jobStatusStamps(next) }));
+  }
+  await tx.commit();
+  return { ...invoice, ...invoicePatch };
+}

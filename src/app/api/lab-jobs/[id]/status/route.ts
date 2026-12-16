@@ -1,22 +1,18 @@
 import { NextResponse } from 'next/server';
-import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
+import { updateLabJob } from '@/lib/lab-jobs/update';
 
+/** PUT /api/lab-jobs/:id/status { status } — same as PATCH /api/lab-jobs/:id, kept for older clients. */
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const authGuard = await requireAuth(req);
   if (isAuthResponse(authGuard)) return authGuard;
 
   try {
     const { id } = await params;
-    const { status } = await req.json();
-
-    const patchData: Record<string, any> = { status };
-    if (status === 'DELIVERED') {
-      patchData.deliveredDate = new Date().toISOString();
-    }
-
-    const updated = await SanityStore.update('labJob', id, patchData);
-    return NextResponse.json({ success: true, data: updated });
+    const body = await req.json().catch(() => ({}));
+    const result = await updateLabJob(id, { status: body.status });
+    if ('error' in result) return NextResponse.json({ success: false, message: result.error }, { status: result.status });
+    return NextResponse.json({ success: true, data: result.updated });
   } catch (error: any) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });
   }

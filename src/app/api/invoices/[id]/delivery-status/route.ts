@@ -1,7 +1,13 @@
 import { NextResponse } from 'next/server';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
+import { setInvoiceDeliveryStatus } from '@/lib/lab-jobs/sync';
 
+/**
+ * PUT /api/invoices/:id/delivery-status { deliveryStatus }
+ * Marks the order pending / ready / delivered and moves its lab jobs with it,
+ * so the Pending Orders menu and the Lab Jobs page always agree.
+ */
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const authGuard = await requireAuth(req, ['ADMIN', 'OPTOMETRIST', 'CASHIER']);
   if (isAuthResponse(authGuard)) return authGuard;
@@ -9,13 +15,16 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   try {
     const { id } = await params;
     const body = await req.json().catch(() => ({}));
-    const deliveryStatus = String(body.deliveryStatus || '').toUpperCase();
+    const deliveryStatus = String(body.deliveryStatus || '').toUpperCase() as 'PENDING' | 'READY' | 'DELIVERED';
     if (!['PENDING', 'READY', 'DELIVERED'].includes(deliveryStatus)) {
       return NextResponse.json({ success: false, message: 'Invalid delivery status' }, { status: 400 });
     }
-    const patch: any = { deliveryStatus };
-    if (deliveryStatus === 'DELIVERED') patch.deliveredAt = new Date().toISOString();
-    const updated = await SanityStore.update('invoice', id, patch);
+    const invoice: any = await SanityStore.fetchOne('invoice', id);
+    if (!invoice) return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+    if (['VOID', 'CANCELLED', 'REFUNDED'].includes(String(invoice.status))) {
+      return NextResponse.json({ success: false, message: 'A voided or cancelled invoice cannot be delivered' }, { status: 409 });
+    }
+    const updated = await setInvoiceDeliveryStatus(invoice, deliveryStatus);
     return NextResponse.json({ success: true, data: updated });
   } catch (error: any) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });
