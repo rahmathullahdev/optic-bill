@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { SanityStore } from '@/lib/sanity/db';
+import { monthKey } from '@/lib/dates';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import {
   parseRange,
@@ -68,7 +69,7 @@ export async function GET(req: Request) {
       if (!isRevenueBearing(inv) || !inv.customerId) continue;
       const d = invoiceDate(inv);
       if (!d || d < range.start || d > range.end) continue;
-      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const key = monthKey(d);
       if (seenMonths.has(key)) continue;
       seenMonths.add(key);
       months.push({

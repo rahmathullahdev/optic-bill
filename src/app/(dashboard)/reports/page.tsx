@@ -19,6 +19,7 @@ import { DuesTab } from "@/components/reports/tabs/DuesTab";
 import { ClosingStockTab } from "@/components/reports/tabs/ClosingStockTab";
 import { LossDamageTab } from "@/components/reports/tabs/LossDamageTab";
 import { ProfitLossTab } from "@/components/reports/tabs/ProfitLossTab";
+import { RegistersTab } from "@/components/reports/tabs/RegistersTab";
 import { useAuth } from "@/lib/auth-context";
 import Link from "next/link";
 
@@ -64,6 +65,7 @@ export default function ReportsDashboardPage() {
             <TabsTrigger value="dues" className="flex-none data-[state=active]:bg-background px-3 sm:px-6">Dues &amp; Advances</TabsTrigger>
             <TabsTrigger value="closing-stock" className="flex-none data-[state=active]:bg-background px-3 sm:px-6">Closing Stock</TabsTrigger>
             <TabsTrigger value="loss-damage" className="flex-none data-[state=active]:bg-background px-3 sm:px-6">Loss &amp; Damage</TabsTrigger>
+            <TabsTrigger value="registers" className="flex-none data-[state=active]:bg-background px-3 sm:px-6">Registers</TabsTrigger>
             {isAdmin && <TabsTrigger value="profit-loss" className="flex-none data-[state=active]:bg-background px-3 sm:px-6">Profit &amp; Loss</TabsTrigger>}
           </TabsList>
 
@@ -98,6 +100,8 @@ export default function ReportsDashboardPage() {
           <TabsContent value="loss-damage" className="space-y-6">
             <LossDamageTab />
           </TabsContent>
+
+          <TabsContent value="registers" className="space-y-6"><RegistersTab /></TabsContent>
 
           {isAdmin && <TabsContent value="profit-loss" className="space-y-6"><ProfitLossTab /></TabsContent>}
         </Tabs>

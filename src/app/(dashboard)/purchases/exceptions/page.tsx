@@ -11,7 +11,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useFetch } from "@/hooks/useApi";
 import { fetchClient } from "@/lib/api-client";
 import { ProductPriceFixList } from "@/components/purchases/ProductPriceFixList";
-import { PendingChallanList, isPendingChallan } from "@/components/purchases/PendingChallanList";
+import { PendingChallanList } from "@/components/purchases/PendingChallanList";
+import { isPendingChallan } from "@/lib/purchases/challan";
 import { PendingPurchaseList } from "@/components/purchases/PendingPurchaseList";
 import { toast } from "sonner";
 

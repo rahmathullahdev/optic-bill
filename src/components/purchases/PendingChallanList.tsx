@@ -18,12 +18,6 @@ interface PendingChallanListProps {
   onUpdated: () => void;
 }
 
-/** Purchases received on a delivery challan and still waiting for the supplier's tax invoice number. */
-export function isPendingChallan(p: any): boolean {
-  const status = String(p.status || "COMPLETED").toUpperCase();
-  return Boolean(String(p.challanNumber || "").trim()) && !String(p.billNumber || "").trim() && status !== "DRAFT" && status !== "CANCELLED";
-}
-
 export function PendingChallanList({ purchases, vendorNameMap, onUpdated }: PendingChallanListProps) {
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [savingId, setSavingId] = useState<string | null>(null);

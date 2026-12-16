@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { SanityStore } from '@/lib/sanity/db';
 import { signToken } from '@/lib/jwt';
+import { recordLogin } from '@/lib/audit';
 
 /**
  * In-memory login throttling.
@@ -112,11 +113,14 @@ export async function POST(req: Request) {
 
     if (!user || !isMatch) {
       recordFailure(key);
+      // Only known accounts are logged, so guessing addresses cannot fill the log.
+      if (user) await recordLogin(req, user.email, user, 'FAILURE', 'Wrong password');
       return NextResponse.json({ success: false, message: 'Invalid credentials' }, { status: 401 });
     }
 
     if (user.isActive === false) {
       recordFailure(key);
+      await recordLogin(req, user.email, user, 'FAILURE', 'Account deactivated');
       return NextResponse.json(
         { success: false, message: 'This account has been deactivated' },
         { status: 403 }
@@ -124,6 +128,7 @@ export async function POST(req: Request) {
     }
 
     clearFailures(key);
+    await recordLogin(req, user.email, user, 'SUCCESS');
 
     try {
       await SanityStore.update('user', user.id, { lastLogin: new Date().toISOString() });

@@ -1,4 +1,7 @@
 import { SanityStore } from '@/lib/sanity/db';
+import { MS_PER_DAY, dayKey, endOfDay, parseDay, startOfDay } from '@/lib/dates';
+
+export { MS_PER_DAY, dayKey, endOfDay, startOfDay };
 
 /**
  * Shared report helpers.
@@ -16,25 +19,6 @@ export interface DateRange {
   /** Inclusive list of YYYY-MM-DD day keys covering the range. */
   days: string[];
   label: string;
-}
-
-export const MS_PER_DAY = 24 * 60 * 60 * 1000;
-
-/** Local-time YYYY-MM-DD. Avoids toISOString(), which shifts to UTC. */
-export function dayKey(date: Date): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-function parseDateParam(raw: string): Date {
-  const trimmed = raw.trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
-    return new Date(`${trimmed}T00:00:00`);
-  }
-  const parsed = new Date(trimmed);
-  return Number.isNaN(parsed.getTime()) ? new Date() : parsed;
 }
 
 /**
@@ -59,11 +43,11 @@ export function parseRange(url: string): DateRange {
   const startParam = params.get('startDate') || singleDate;
 
   const end = endParam
-    ? endOfDay(parseDateParam(endParam))
+    ? endOfDay(parseDay(endParam))
     : endOfDay(new Date());
 
   const start = startParam
-    ? startOfDay(parseDateParam(startParam))
+    ? startOfDay(parseDay(startParam))
     : startOfDay(new Date(end.getTime() - (presetDays[preset] ?? 30) * MS_PER_DAY + MS_PER_DAY));
 
   const days: string[] = [];
@@ -77,18 +61,6 @@ export function parseRange(url: string): DateRange {
     days,
     label: startParam || endParam ? `${startParam ?? ''}..${endParam ?? ''}` : preset,
   };
-}
-
-export function startOfDay(d: Date): Date {
-  const copy = new Date(d);
-  copy.setHours(0, 0, 0, 0);
-  return copy;
-}
-
-export function endOfDay(d: Date): Date {
-  const copy = new Date(d);
-  copy.setHours(23, 59, 59, 999);
-  return copy;
 }
 
 /** Canonical invoice amount in paise. */

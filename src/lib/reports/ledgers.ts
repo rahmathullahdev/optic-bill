@@ -1,11 +1,7 @@
 import { SanityStore } from '@/lib/sanity/db';
+import { monthKey } from '@/lib/dates';
 import { vendorBalances } from '@/lib/vendors/ledger';
 import { DateRange, invoiceDate, invoicesInRange, isRevenueBearing, loadInvoices, invoiceTotal } from '@/lib/reports';
-
-/** YYYY-MM key for monthly grouping. */
-export function monthKey(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-}
 
 export function monthLabel(key: string): string {
   const [y, m] = key.split('-').map(Number);
@@ -19,10 +15,15 @@ export function purchaseDate(p: any): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
+/** Purchases that were received: drafts and cancelled bills are left out of every report. */
 export async function loadPurchases(): Promise<any[]> {
   const rows = (await SanityStore.fetchAll('purchase')) as any[];
-  return rows.filter((p) => String(p.status || 'COMPLETED').toUpperCase() !== 'DRAFT');
+  return rows.filter((p) => !['DRAFT', 'CANCELLED', 'VOID'].includes(String(p.status || 'COMPLETED').toUpperCase()));
 }
+
+/** Goods value before GST; bills entered before that was recorded have only a total and a tax. */
+export const purchaseTaxable = (p: any): number =>
+  num(p.taxableTotal) || Math.max(0, num(p.netAmount ?? p.totalAmount) - num(p.taxTotal) - num(p.otherCost));
 
 export function purchasesInRange(purchases: any[], range: DateRange): any[] {
   return purchases.filter((p) => {
@@ -72,7 +73,7 @@ export async function gstSummary(range: DateRange) {
     const tax = num(p.taxTotal);
     m.purchases += 1;
     m.purchaseTotal += num(p.netAmount ?? p.totalAmount);
-    m.purchaseTaxable += num(p.taxableTotal);
+    m.purchaseTaxable += purchaseTaxable(p);
     m.inputCgst += num(p.cgst);
     m.inputSgst += num(p.sgst);
     m.inputIgst += num(p.igst);
@@ -285,7 +286,7 @@ export async function profitLossSummary(range: DateRange) {
     writeOffs: writeOffs.totals.value,
     expenses: expenseTotal, expensesByPurpose: [...byPurpose].map(([purpose, amount]) => ({ purpose, amount })).sort((a, b) => b.amount - a.amount),
     netProfit: grossProfit - writeOffs.totals.value - expenseTotal,
-    purchases: purchasesInRange(purchases, range).filter((p) => p.status !== 'CANCELLED').reduce((s, p) => s + num(p.taxableTotal ?? p.netAmount), 0),
+    purchases: purchasesInRange(purchases, range).reduce((s, p) => s + purchaseTaxable(p), 0),
     missingCost,
   };
 }
