@@ -1,5 +1,6 @@
 import type { Patch } from '@sanity/client';
 import { SanityStore } from '@/lib/sanity/db';
+import { messageAboutBill } from '@/lib/messages/send';
 import { deliveryStatusFromJobs, jobStatusForDelivery } from './status';
 
 type DeliveryStatus = 'PENDING' | 'READY' | 'DELIVERED';
@@ -43,5 +44,6 @@ export async function setInvoiceDeliveryStatus(invoice: any, deliveryStatus: Del
     tx.patch(String(job._id || job.id), (p: Patch) => p.set({ status: next, updatedAt: now, ...jobStatusStamps(next) }));
   }
   await tx.commit();
+  if (deliveryStatus === 'DELIVERED') messageAboutBill('FEEDBACK', String(invoice.id));
   return { ...invoice, ...invoicePatch };
 }

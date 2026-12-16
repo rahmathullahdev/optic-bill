@@ -1,3 +1,4 @@
+import { messageWelcome } from '@/lib/messages/send';
 import { NextResponse } from 'next/server';
 import { sanityClient } from '@/lib/sanity/client';
 import { SanityStore, nextDocumentNumber } from '@/lib/sanity/db';
@@ -118,5 +119,6 @@ export async function findOrCreateCustomer(input: InlineCustomerInput, createdBy
     isActive: true,
     createdBy,
   });
+  messageWelcome(customer);
   return { customer, created: true as const };
 }

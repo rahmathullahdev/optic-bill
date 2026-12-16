@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { branchTag, requestBranch } from '@/lib/branches';
+import { messageAboutBill } from '@/lib/messages/send';
 import { deriveInvoiceStatus, invoiceBalance, roundMoney } from '@/lib/billing';
 
 const schema = z.object({
@@ -86,6 +87,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       recordedAt: now,
       recordedBy: authGuard.id,
     }).catch(() => null);
+    messageAboutBill('PAYMENT', String(invoice.id), { payment: { amount: body.amount, method: body.paymentMethod, at: now } });
     return NextResponse.json({ success: true, data: updated });
   } catch (error: any) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
+import { messageAboutBill } from '@/lib/messages/send';
 import { roundMoney } from '@/lib/billing';
 import { tracksInventory } from '@/lib/products/product-type';
 import { branchContext } from '@/lib/branches';
@@ -99,6 +100,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       }
     }
 
+    messageAboutBill('OWNER_VOID', String(invoice.id), { by: authGuard.fullName || authGuard.email, reason });
     return NextResponse.json({ success: true, data: updated });
   } catch (error: any) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });

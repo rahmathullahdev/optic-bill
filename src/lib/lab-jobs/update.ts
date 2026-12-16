@@ -2,6 +2,7 @@ import type { Patch } from '@sanity/client';
 import { SanityStore } from '@/lib/sanity/db';
 import { isLabJobStatus } from './status';
 import { invoiceDeliveryPatch, jobStatusStamps } from './sync';
+import { messageAboutBill } from '@/lib/messages/send';
 import { confirmSale } from '@/lib/invoices/confirm';
 import { isOrder } from '@/lib/invoices/stage';
 
@@ -47,9 +48,12 @@ export async function updateLabJob(id: string, body: Record<string, any>, userId
   }
   await tx.commit();
   // The last job handed over makes a booked order a sale.
-  if (invoice && isOrder(invoice) && patch.status === 'DELIVERED') {
+  if (invoice && patch.status === 'DELIVERED') {
     const after = await SanityStore.fetchOne<any>('invoice', String(invoice.id));
-    if (after?.deliveryStatus === 'DELIVERED') await confirmSale(String(invoice.id), userId);
+    if (after?.deliveryStatus === 'DELIVERED') {
+      if (isOrder(invoice)) await confirmSale(String(invoice.id), userId);
+      messageAboutBill('FEEDBACK', String(invoice.id));
+    }
   }
 
   return { updated: { ...job, ...patch, updatedAt: now } };

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { SanityStore, nextDocumentNumber } from '@/lib/sanity/db';
+import { messageWelcome } from '@/lib/messages/send';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { findCustomerByPhone, duplicatePhoneResponse } from '@/lib/customers/duplicates';
 import { isDndNumber } from '@/lib/customers/dnd';
@@ -83,6 +84,7 @@ export async function POST(req: Request) {
       ...(body.isDnd || (await isDndNumber(body.phone)) ? { isDnd: true, dndAt: new Date().toISOString(), dndByName: authGuard.fullName || authGuard.email } : {}),
     });
 
+    messageWelcome(newCustomer);
     return NextResponse.json({ success: true, data: newCustomer });
   } catch (error: any) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });

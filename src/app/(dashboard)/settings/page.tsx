@@ -9,6 +9,7 @@ import { SalesPrintSettings } from "@/components/settings/SalesPrintSettings";
 import { PrintLayoutSettings } from "@/components/settings/PrintLayoutSettings";
 import { ApiKeysSettings } from "@/components/settings/ApiKeysSettings";
 import { printLayoutOf } from "@/lib/settings/print-layout";
+import { MessagesSettings } from "@/components/settings/MessagesSettings";
 import { PosShortcuts } from "@/components/settings/PosShortcuts";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -90,6 +91,7 @@ export default function SettingsPage() {
         ...(settings.barcodeLabel ? { barcodeLabel: settings.barcodeLabel } : {}),
         ...(settings.printLayout ? { printLayout: printLayoutOf(settings) } : {}),
         logo: settings.logo ?? null,
+        ...(settings.messages ? { messages: settings.messages } : {}),
       });
       toast.success("Settings updated successfully.");
     } catch (error: any) {
@@ -142,6 +144,12 @@ export default function SettingsPage() {
               className={`px-4 py-2 rounded-md font-medium text-sm text-left transition-colors whitespace-nowrap ${activeTab === "print-layouts" ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}
             >
               Print Layouts
+            </button>
+            <button 
+              onClick={() => setActiveTab("messages")}
+              className={`px-4 py-2 rounded-md font-medium text-sm text-left transition-colors whitespace-nowrap ${activeTab === "messages" ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}
+            >
+              Messages
             </button>
             <button 
               onClick={() => setActiveTab("preferences")}
@@ -385,6 +393,12 @@ export default function SettingsPage() {
           {activeTab === "print-layouts" && (
             <div className="animate-in fade-in slide-in-from-bottom-2 duration-300">
               <PrintLayoutSettings settings={settings} onChange={(patch) => setSettings((prev) => (prev ? { ...prev, ...patch } : null))} onSave={handleSave} />
+            </div>
+          )}
+
+          {activeTab === "messages" && (
+            <div className="animate-in fade-in slide-in-from-bottom-2 duration-300">
+              <MessagesSettings settings={settings} onChange={(patch) => setSettings((prev) => (prev ? { ...prev, ...patch } : null))} onSave={handleSave} />
             </div>
           )}
 

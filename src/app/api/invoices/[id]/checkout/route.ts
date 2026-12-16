@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { SanityStore, allocateDocumentNumbers, formatDoc } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { deriveInvoiceStatus, normalizeTaxMode } from '@/lib/billing';
+import { messageAboutBill } from '@/lib/messages/send';
 import { findOrCreateCustomer } from '@/lib/customers/duplicates';
 import { computePricing, type PricingLine } from '@/lib/pricing';
 import { needsLabJob, tracksInventory, allowsNegativeStock } from '@/lib/products/product-type';
@@ -390,6 +391,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     }
     await tx.commit();
     const newInvoice: any = formatDoc(invoiceDoc);
+    // An old bill typed in later is not news to the customer.
+    if (!invoiceDate || Date.now() - invoiceDate.getTime() < 2 * 86_400_000) messageAboutBill(asOrder ? 'ORDER_BOOKED' : 'INVOICE', newInvoice.id);
 
     return NextResponse.json({
       success: true,

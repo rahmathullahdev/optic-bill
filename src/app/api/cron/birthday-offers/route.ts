@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
+import { runDailyMessages } from '@/lib/messages/send';
 import { runBirthdayOffers, birthdayChannels } from '@/lib/offers/birthday';
 
 /**
- * Daily birthday-offer run.
+ * Daily run: birthday coupons, then the wishes and the owner's figures (lib/messages).
  *   GET  – called by Vercel cron (vercel.json) with the CRON_SECRET bearer token.
  *   POST – called by the app: on sign-in (throttled) or from the "Run now"
  *          button on Offers & Coupons (admin, forced).
@@ -21,6 +22,7 @@ export async function GET(req: Request) {
   }
   try {
     const result = await runBirthdayOffers({ force: true });
+    await runDailyMessages();
     return NextResponse.json({ success: true, data: { ...result, channels: birthdayChannels() } });
   } catch (error: any) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });
@@ -34,6 +36,7 @@ export async function POST(req: Request) {
     const url = new URL(req.url);
     const force = url.searchParams.get('force') === '1' && guard.role === 'ADMIN';
     const result = await runBirthdayOffers({ force });
+    await runDailyMessages();
     return NextResponse.json({ success: true, data: { ...result, channels: birthdayChannels() } });
   } catch (error: any) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });

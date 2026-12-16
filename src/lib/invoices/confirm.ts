@@ -1,5 +1,6 @@
 import type { Patch } from '@sanity/client';
 import { SanityStore, nextDocumentNumber } from '@/lib/sanity/db';
+import { messageAboutBill } from '@/lib/messages/send';
 import { isOrder } from '@/lib/invoices/stage';
 
 /**
@@ -23,5 +24,6 @@ export async function confirmSale(invoiceId: string, userId: string): Promise<{ 
   tx.patch(invoice._id || invoice.id, (p: Patch) => p.ifRevisionId(invoice.rev).set({ saleStage: 'SALE', invoiceNumber, orderNumber, invoiceDate: now, confirmedAt: now, confirmedBy: userId, updatedAt: now }));
   for (const doc of [...jobs, ...units]) tx.patch(doc._id || doc.id, (p: Patch) => p.set({ invoiceNumber, updatedAt: now }));
   await tx.commit();
+  messageAboutBill('INVOICE', String(invoice.id));
   return { invoiceNumber, orderNumber };
 }

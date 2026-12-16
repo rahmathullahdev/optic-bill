@@ -25,6 +25,7 @@ import {
   ListOrdered,
   Layers,
   Glasses, Undo2, Clock, Wallet, BellOff, Tag, BookOpen, Scale,
+  MessageCircle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useState } from "react";
@@ -72,6 +73,7 @@ export const NAV_ITEMS: NavItem[] = [
     children: [
       { name: "All Customers",    href: "/customers",            icon: Users,         roles: ["ADMIN", "OPTOMETRIST", "CASHIER"] },
       { name: "Marketing Hub",    href: "/customers/marketing",  icon: Gift,          roles: ["ADMIN", "OPTOMETRIST"] },
+      { name: "Messages",         href: "/customers/messages",   icon: MessageCircle, roles: ["ADMIN", "OPTOMETRIST", "CASHIER"] },
       { name: "Visitors Log",     href: "/reports/visitors",     icon: ClipboardList, roles: ["ADMIN", "OPTOMETRIST", "CASHIER"] },
       { name: "Do Not Disturb",   href: "/customers/dnd",        icon: BellOff,       roles: ["ADMIN", "OPTOMETRIST", "CASHIER"] },
       { name: "Label Printing",   href: "/customers/print",      icon: Tag,           roles: ["ADMIN", "OPTOMETRIST", "CASHIER"] },

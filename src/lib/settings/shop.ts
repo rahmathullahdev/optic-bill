@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { messageSettingsSchema, type MessageSettings } from '@/lib/messages/events';
 import { logoSchema, printLayoutSchema, type PrintLayout } from '@/lib/settings/print-layout';
 import { PAYMENT_METHODS, type PaymentMethodCode } from '@/lib/payment-methods';
 
@@ -45,6 +46,7 @@ export const shopSettingsSchema = z.object({
   barcodeLabel: barcodeLabelSchema,
   printLayout: printLayoutSchema,
   logo: logoSchema,
+  messages: messageSettingsSchema,
   methodLedgers: z.object(Object.fromEntries(PAYMENT_METHODS.map((m) => [m, z.string().min(1)])) as Record<PaymentMethodCode, z.ZodString>).partial(),
 }).partial().passthrough();
 
@@ -65,6 +67,8 @@ export interface ShopSettings {
   printLayout?: PrintLayout | null;
   /** Small picture as a data URL. */
   logo?: string | null;
+  /** Messages sent by themselves, and who the owner is. */
+  messages?: MessageSettings | null;
   /** Ledger each payment method is posted to; unset ones use Cash or Bank. */
   methodLedgers?: Partial<Record<PaymentMethodCode, string>> | null;
 }

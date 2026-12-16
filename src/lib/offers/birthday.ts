@@ -8,6 +8,7 @@
  */
 import { SanityStore } from '@/lib/sanity/db';
 import { sendEmail, sendWhatsApp, whatsAppConfigured, emailConfigured } from '@/lib/messaging';
+import { recordMessage } from '@/lib/messages/send';
 import type { Offer } from '@/types/offer';
 import {
   normaliseBirthdaySettings, localDateParts, iso, addDays, birthdayMonthDay, describeDiscount, renderBirthdayMessage, fmtDate,
@@ -99,6 +100,7 @@ export async function runBirthdayOffers(opts: { now?: Date; force?: boolean } = 
       message: text,
       delivery: { whatsapp: wa.status, whatsappDetail: wa.detail || null, email: em.status, emailDetail: em.detail || null, sentAt: now.toISOString() },
     });
+    await recordMessage('BIRTHDAY_OFFER', coupon.id, { id: c.id, name, phone, email: c.email }, text, wa, em);
     await SanityStore.update('customer', c.id, {
       birthdayOfferYear: target.y,
       birthdayCouponId: coupon.id,

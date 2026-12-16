@@ -34,6 +34,9 @@ import Link from "next/link";
 import { Download } from "lucide-react";
 import { exportToXLSX } from "@/lib/export";
 import { whatsappLink } from "@/lib/whatsapp";
+import { useFetch } from "@/hooks/useApi";
+import { messageRule, renderMessage } from "@/lib/messages/events";
+import type { ApiSettings } from "@/services/settings.service";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Ticket } from "lucide-react";
 
@@ -78,6 +81,7 @@ function CustomerCard({
   label,
   year,
   coupon,
+  shop,
 }: {
   customer: ApiCustomer;
   dateField: "dateOfBirth" | "anniversaryDate";
@@ -85,6 +89,7 @@ function CustomerCard({
   year: number;
   /** Automatic birthday coupon created for this customer this year, if any. */
   coupon?: Offer | null;
+  shop?: ApiSettings | null;
 }) {
   const [copied, setCopied] = useState(false);
   const dateValue = customer[dateField] as string | null;
@@ -104,9 +109,7 @@ function CustomerCard({
     const msg = (
       coupon?.message
         ? coupon.message
-        : dateField === "dateOfBirth"
-        ? `Happy Birthday ${customer.fullName}! 🎂 Wishing you a wonderful day!`
-        : `Happy Anniversary ${customer.fullName}! 🎉 Wishing you many more wonderful years!`
+        : renderMessage(messageRule(shop, dateField === "dateOfBirth" ? "BIRTHDAY" : "ANNIVERSARY").text, { name: customer.fullName, store: shop?.businessName || "Our store", phone: shop?.phone })
     );
     const link = whatsappLink(customer.phone, msg);
     if (link) window.open(link, "_blank", "noopener");
@@ -235,6 +238,7 @@ function rangeQuery(range: Range, month: number, from: string, to: string): stri
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export default function MarketingDashboard() {
+  const { data: settings } = useFetch<{ data: ApiSettings }>("/settings");
   const today = new Date();
   const [month, setMonth] = useState(today.getMonth() + 1);
   const [year, setYear] = useState(today.getFullYear());
@@ -490,7 +494,7 @@ export default function MarketingDashboard() {
                         return da - db;
                       })
                       .map((c) => (
-                        <CustomerCard
+                        <CustomerCard shop={settings?.data}
                           key={c.id}
                           customer={c}
                           dateField="dateOfBirth"
@@ -517,7 +521,7 @@ export default function MarketingDashboard() {
                         return da - db;
                       })
                       .map((c) => (
-                        <CustomerCard
+                        <CustomerCard shop={settings?.data}
                           key={c.id}
                           customer={c}
                           dateField="anniversaryDate"
