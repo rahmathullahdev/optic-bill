@@ -3,6 +3,20 @@ import { InventoryLedgerRecord } from "@/services/inventory.service";
 import { MovementTypeBadge } from "./MovementTypeBadge";
 import { ArrowRight, ArrowDown, ArrowUp } from "lucide-react";
 import { cn } from "@/lib/utils";
+import Link from "next/link";
+
+/** Where a movement came from: the purchase bill, challan or invoice that caused it. */
+function referenceHref(m: InventoryLedgerRecord): string | null {
+  const ref = String(m.referenceId || "").trim();
+  if (!ref) return null;
+  const type = String(m.referenceType || "").toUpperCase();
+  const number = ref.replace(/\s*\(edit\)$/i, "");
+  if (type === "PURCHASE" || m.movementType === "PURCHASE" || m.movementType === "PURCHASE_EDIT" || m.movementType === "PURCHASE_CANCEL") return `/purchases?search=${encodeURIComponent(number)}`;
+  if (type === "INVOICE" || m.movementType === "SALE" || m.movementType === "VOID") return `/orders?search=${encodeURIComponent(number)}`;
+  if (type === "PURCHASE_RETURN") return `/purchases/returns?search=${encodeURIComponent(number)}`;
+  if (type === "SALES_RETURN" || type === "RETURN") return `/returns?search=${encodeURIComponent(number)}`;
+  return null;
+}
 
 interface StockHistoryTableProps {
   movements: InventoryLedgerRecord[];
@@ -21,6 +35,7 @@ export function StockHistoryTable({ movements, isLoading }: StockHistoryTablePro
               <TableHead>Type</TableHead>
               <TableHead>Movement</TableHead>
               <TableHead>Reason</TableHead>
+              <TableHead>Reference</TableHead>
               <TableHead>User</TableHead>
             </TableRow>
           </TableHeader>
@@ -60,6 +75,7 @@ export function StockHistoryTable({ movements, isLoading }: StockHistoryTablePro
             <TableHead>Movement Type</TableHead>
             <TableHead>Quantity Flow</TableHead>
             <TableHead>Reason</TableHead>
+            <TableHead>Reference</TableHead>
             <TableHead>Performed By</TableHead>
           </TableRow>
         </TableHeader>
@@ -101,6 +117,16 @@ export function StockHistoryTable({ movements, isLoading }: StockHistoryTablePro
               </TableCell>
               <TableCell data-label="Reason">
                 <span className="text-sm">{movement.notes || "-"}</span>
+              </TableCell>
+              <TableCell data-label="Reference">
+                {movement.referenceId ? (() => {
+                  const href = referenceHref(movement);
+                  return href ? (
+                    <Link href={href} className="text-sm text-primary hover:underline font-mono" title="Open the source document">{movement.referenceId}</Link>
+                  ) : (
+                    <span className="text-sm font-mono">{movement.referenceId}</span>
+                  );
+                })() : <span className="text-muted-foreground">-</span>}
               </TableCell>
               <TableCell data-label="User">
                 <span className="text-sm text-muted-foreground">{movement.creator?.fullName || "System"}</span>
