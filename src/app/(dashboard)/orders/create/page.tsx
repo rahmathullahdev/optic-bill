@@ -893,8 +893,8 @@ export default function CreateOrderPage() {
         {/* RIGHT COLUMN: Live Preview */}
         <div className="lg:col-span-1">
           <div className="lg:sticky lg:top-6">
-            <Card className="border-primary/20 shadow-md">
-              <CardHeader className="bg-primary/5 pb-4 border-b">
+            <Card className="border-primary/20 shadow-md gap-0 py-0">
+              <CardHeader className="bg-primary/5 py-4 border-b">
                 <CardTitle className="flex items-center gap-2 text-primary">
                   <Receipt className="h-5 w-5" />
                   Live Preview
