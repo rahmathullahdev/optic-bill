@@ -64,6 +64,7 @@ export async function POST(req: Request) {
       passwordHash,
       role: body.role || 'STAFF',
       isActive: body.isActive ?? true,
+      ...(body.registrationNumber ? { registrationNumber: String(body.registrationNumber) } : {}),
     });
 
     const { passwordHash: _, ...safeUser } = newUser;

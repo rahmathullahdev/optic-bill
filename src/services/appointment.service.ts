@@ -28,8 +28,13 @@ export interface ApiAppointment {
   durationMinutes: number;
   purpose: string;
   doctorName?: string;
+  doctorRegistrationNumber?: string;
   notes?: string;
   status: AppointmentStatus;
+  /** The earlier time, when the visit was moved. */
+  rescheduledFrom?: string | null;
+  rescheduleCount?: number;
+  editedAt?: string | null;
   prescriptionId?: string;
   createdAt: string;
 }
@@ -41,28 +46,45 @@ export interface NewAppointmentInput {
   durationMinutes?: number;
   purpose?: string;
   doctorName?: string;
+  doctorRegistrationNumber?: string;
   notes?: string;
 }
 
 export interface PatientRow {
   key: string;
+  /** Set when the person was saved as a patient, not only named on a prescription. */
+  patientId: string | null;
+  /** The customer themselves; edited from the customer profile. */
+  self: boolean;
   customerId: string | null;
   customerName: string | null;
   patientName: string;
   phone: string;
+  email: string;
   gender: string | null;
+  createdAt: string;
   ageYears: number | null;
   dateOfBirth: string | null;
   prescriptionCount: number;
   firstVisit: string;
   lastVisit: string;
-  lastPrescriptionId: string;
+  lastPrescriptionId: string | null;
   lastPrescriptionNumber: string | null;
   lastDoctor: string | null;
 }
 
+export interface PatientInput {
+  customerId: string;
+  patientName: string;
+  phone?: string;
+  email?: string;
+  gender?: string | null;
+  dateOfBirth?: string | null;
+  ageYears?: number | null;
+}
+
 export class AppointmentService {
-  static async list(params: { date?: string; from?: string; to?: string; status?: string; customerId?: string } = {}): Promise<ApiAppointment[]> {
+  static async list(params: { date?: string; from?: string; to?: string; status?: string; customerId?: string; search?: string } = {}): Promise<ApiAppointment[]> {
     const qs = new URLSearchParams();
     Object.entries(params).forEach(([k, v]) => { if (v) qs.set(k, v); });
     const query = qs.toString();
@@ -75,7 +97,7 @@ export class AppointmentService {
     return res.data;
   }
 
-  static async update(id: string, patch: Partial<Pick<ApiAppointment, "status" | "scheduledAt" | "notes" | "purpose" | "doctorName" | "durationMinutes" | "prescriptionId">>): Promise<ApiAppointment> {
+  static async update(id: string, patch: Partial<Pick<ApiAppointment, "status" | "scheduledAt" | "notes" | "purpose" | "doctorName" | "doctorRegistrationNumber" | "durationMinutes" | "prescriptionId">>): Promise<ApiAppointment> {
     const res = await fetchClient<{ success: boolean; data: ApiAppointment }>(`/appointments/${encodeURIComponent(id)}`, { method: "PUT", data: patch });
     return res.data;
   }
@@ -84,8 +106,20 @@ export class AppointmentService {
     await fetchClient(`/appointments/${encodeURIComponent(id)}`, { method: "DELETE" });
   }
 
-  static async patients(search?: string): Promise<PatientRow[]> {
-    const res = await fetchClient<{ success: boolean; data: PatientRow[] }>(`/prescriptions/patients${search ? `?search=${encodeURIComponent(search)}` : ""}`);
+  static async savePatient(input: PatientInput, originalName?: string): Promise<void> {
+    await fetchClient("/prescriptions/patients", { method: originalName ? "PUT" : "POST", data: { ...input, originalName } });
+  }
+
+  static async removePatient(id: string): Promise<void> {
+    await fetchClient(`/prescriptions/patients?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+  }
+
+  static async patients(search?: string, customerId?: string): Promise<PatientRow[]> {
+    const qs = new URLSearchParams();
+    if (search) qs.set("search", search);
+    if (customerId) qs.set("customerId", customerId);
+    const query = qs.toString();
+    const res = await fetchClient<{ success: boolean; data: PatientRow[] }>(`/prescriptions/patients${query ? `?${query}` : ""}`);
     return res.data;
   }
 }

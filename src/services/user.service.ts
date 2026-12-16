@@ -6,6 +6,7 @@ export interface User {
   email: string;
   role: 'ADMIN' | 'CASHIER' | 'OPTOMETRIST';
   isActive: boolean;
+  registrationNumber?: string | null;
   preferences?: Record<string, any>;
   phone?: string;
   lastLogin?: string;
@@ -20,6 +21,7 @@ export interface UserQuery {
   search?: string;
   role?: string;
   isActive?: boolean;
+  registrationNumber?: string;
 }
 
 export interface UserResponse {

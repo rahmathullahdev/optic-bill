@@ -26,11 +26,20 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     if (body.scheduledAt !== undefined) {
       const d = new Date(body.scheduledAt);
       if (Number.isNaN(d.getTime())) return NextResponse.json({ success: false, message: 'Invalid date' }, { status: 400 });
-      patch.scheduledAt = d.toISOString();
+      const next = d.toISOString();
+      if (next !== appointment.scheduledAt) {
+        patch.scheduledAt = next;
+        patch.rescheduledFrom = appointment.scheduledAt;
+        patch.rescheduleCount = (Number(appointment.rescheduleCount) || 0) + 1;
+        // A missed or cancelled visit given a new time is booked again.
+        if (body.status === undefined && ['CANCELLED', 'NO_SHOW'].includes(appointment.status)) patch.status = 'SCHEDULED';
+      }
     }
     if (body.notes !== undefined) patch.notes = String(body.notes);
     if (body.purpose !== undefined) patch.purpose = String(body.purpose);
     if (body.doctorName !== undefined) patch.doctorName = String(body.doctorName);
+    if (body.doctorRegistrationNumber !== undefined) patch.doctorRegistrationNumber = String(body.doctorRegistrationNumber);
+    if (['notes', 'purpose', 'doctorName'].some((k) => patch[k] !== undefined && patch[k] !== (appointment[k] || ''))) patch.editedAt = new Date().toISOString();
     if (body.durationMinutes !== undefined) patch.durationMinutes = Number(body.durationMinutes) || 20;
     if (body.prescriptionId !== undefined) patch.prescriptionId = String(body.prescriptionId);
 

@@ -25,9 +25,9 @@ export function PrescriptionHeader({ prescription, children }: PrescriptionHeade
             </Badge>
           </div>
           <div className="flex items-center gap-4 mt-1.5 text-sm text-muted-foreground">
-            <span>Rx ID: <span className="font-medium text-foreground">{String(prescription.id).toUpperCase()}</span></span>
+            <span>Rx ID: <span className="font-medium text-foreground">{prescription.prescriptionNumber || String(prescription.id).toUpperCase()}</span></span>
             <span>•</span>
-            <span>Recorded on: {new Date(prescription.createdAt).toLocaleDateString()}</span>
+            <span>Date: {new Date(prescription.prescriptionDate || prescription.createdAt).toLocaleDateString()}</span>
           </div>
         </div>
       </div>
@@ -39,9 +39,14 @@ export function PrescriptionHeader({ prescription, children }: PrescriptionHeade
             Edit
           </Link>
         </Button>
-        <Button onClick={() => window.print()}>
-          <Printer className="mr-2 h-4 w-4" />
-          Print Rx
+        <Button variant="outline" asChild>
+          <Link href={`/prescriptions/print?ids=${encodeURIComponent(prescription.id)}&type=report`}>Medical report</Link>
+        </Button>
+        <Button asChild>
+          <Link href={`/prescriptions/print?ids=${encodeURIComponent(prescription.id)}&type=rx`}>
+            <Printer className="mr-2 h-4 w-4" />
+            Print Rx
+          </Link>
         </Button>
       </div>
     </div>

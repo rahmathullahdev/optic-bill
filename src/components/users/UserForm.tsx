@@ -20,6 +20,7 @@ const userSchema = z.object({
   password: z.string().optional(),
   role: z.enum(["ADMIN", "CASHIER", "OPTOMETRIST"]),
   isActive: z.boolean(),
+  registrationNumber: z.string().optional(),
 });
 
 type UserValues = z.infer<typeof userSchema>;
@@ -41,6 +42,7 @@ export function UserForm() {
       password: "",
       role: "CASHIER",
       isActive: true,
+      registrationNumber: "",
     },
   });
 
@@ -55,6 +57,7 @@ export function UserForm() {
             password: "",
             role: user.role,
             isActive: user.isActive,
+            registrationNumber: user.registrationNumber || "",
           });
           setIsLoading(false);
         }
@@ -136,6 +139,13 @@ export function UserForm() {
           />
           {form.formState.errors.password && <p className="text-xs text-destructive">{form.formState.errors.password.message}</p>}
         </div>
+
+        {form.watch("role") === "OPTOMETRIST" && (
+          <div className="space-y-2">
+            <label className="text-sm font-medium" htmlFor="user-reg">Registration Number</label>
+            <Input id="user-reg" placeholder="Printed on prescriptions" {...form.register("registrationNumber")} />
+          </div>
+        )}
 
         <div className="space-y-2">
           <label className="text-sm font-medium">System Role <span className="text-destructive">*</span></label>

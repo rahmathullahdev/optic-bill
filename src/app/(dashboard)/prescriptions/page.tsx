@@ -6,7 +6,10 @@ import { ProductHeader } from "@/components/products/ProductHeader";
 import { PrescriptionTable } from "@/components/prescriptions/PrescriptionTable";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Search } from "lucide-react";
+import { Download, Search } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { exportToXLSX } from "@/lib/export";
+import { powerSummary, primaryTest } from "@/lib/prescriptions/power";
 import { PrescriptionService } from "@/services/prescription.service";
 import { Prescription } from "@/types/prescription";
 import { useFetch } from "@/hooks/useApi";
@@ -62,6 +65,28 @@ export default function PrescriptionListPage() {
     return () => { active = false; };
   }, [debounced, doctor, range]);
 
+  const exportExcel = () => {
+    exportToXLSX(
+      prescriptions.map((p) => {
+        const t = primaryTest(p.tests);
+        return {
+          number: p.prescriptionNumber || p.id, date: new Date(p.prescriptionDate || p.createdAt).toLocaleString("en-IN"),
+          customer: p.customerName, mobile: p.customerPhone, patient: p.patientName || p.customerName, age: p.patientAge, gender: p.patientGender,
+          type: p.prescriptionType === "CONTACT_LENS" ? "Contact lens" : "Eyewear",
+          right: powerSummary(t?.rightEyeDv), rightAdd: t?.rightEyeAdd, left: powerSummary(t?.leftEyeDv), leftAdd: t?.leftEyeAdd, pd: t?.totalPd,
+          doctor: p.doctorName, notes: p.notes,
+        };
+      }),
+      [
+        { header: "Rx No", key: "number" }, { header: "Date", key: "date" }, { header: "Customer", key: "customer" }, { header: "Mobile", key: "mobile" },
+        { header: "Patient", key: "patient" }, { header: "Age", key: "age" }, { header: "Gender", key: "gender" }, { header: "Type", key: "type" },
+        { header: "Right eye", key: "right" }, { header: "Right add", key: "rightAdd" }, { header: "Left eye", key: "left" }, { header: "Left add", key: "leftAdd" },
+        { header: "IPD", key: "pd" }, { header: "Doctor", key: "doctor" }, { header: "Notes", key: "notes" },
+      ],
+      "prescriptions",
+    );
+  };
+
   return (
     <PageContainer title="Prescriptions" description="Manage patient optical prescriptions and historical records.">
       <ProductHeader
@@ -93,6 +118,7 @@ export default function PrescriptionListPage() {
             {RANGES.map((r) => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}
           </SelectContent>
         </Select>
+        <Button variant="outline" id="rx-export" onClick={exportExcel} disabled={!prescriptions.length}><Download className="mr-2 h-4 w-4" />Excel</Button>
         <span className="ml-auto text-sm text-muted-foreground">{loading ? "Loading..." : `${prescriptions.length} record${prescriptions.length === 1 ? "" : "s"}`}</span>
       </div>
 

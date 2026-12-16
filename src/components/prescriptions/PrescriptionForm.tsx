@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { CheckCircle, Copy, ArrowLeftRight, Users } from "lucide-react";
 import { Prescription } from "@/types/prescription";
 import { PrescriptionService } from "@/services/prescription.service";
+import { AppointmentService } from "@/services/appointment.service";
 import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -112,12 +113,14 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [activeTestTab, setActiveTestTab] = useState<string>("SPECTACLE");
-  const [prescriptionDateTime, setPrescriptionDateTime] = useState(() =>
-    new Date().toISOString().slice(0, 16)
-  );
+  // datetime-local works in the shop's own time, not UTC. Editing keeps the original date.
+  const [prescriptionDateTime, setPrescriptionDateTime] = useState(() => {
+    const d = new Date(initialData?.prescriptionDate || initialData?.createdAt || Date.now());
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  });
 
   // Doctors = active optometrist users + every doctor name already used on a prescription
-  const { data: doctorsRes, isLoading: doctorsLoading } = useFetch<{ success: boolean; data: { id: string; name: string; source: "staff" | "history" }[] }>("/doctors");
+  const { data: doctorsRes, isLoading: doctorsLoading } = useFetch<{ success: boolean; data: { id: string; name: string; source: "staff" | "history"; registrationNumber?: string | null }[] }>("/doctors");
   const doctors = doctorsRes?.data || [];
 
   const initial = initialData as any;
@@ -147,12 +150,10 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
       countInRecords: initialData?.countInRecords ?? true,
       lensTypes: initialData?.lensTypes || [],
       lensRecommendations: initial?.lensRecommendations || [],
-      tests: initialData?.tests?.length ? initialData.tests : [
-        { testType: "SPECTACLE" },
-        { testType: "OLD_LENS" },
-        { testType: "AR_READING" },
-        { testType: "MANUAL_TESTING" }
-      ],
+      // Saved records hold only the tests that were filled in; every tab still needs a form.
+      tests: (["SPECTACLE", "OLD_LENS", "AR_READING", "MANUAL_TESTING"] as const).map(
+        (testType) => initialData?.tests?.find((t) => t.testType === testType) || { testType }
+      ),
     },
   });
 
@@ -179,39 +180,35 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
 
   // "Create prescription" from a customer profile passes ?customerId=
   useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get("customerId");
+    const query = new URLSearchParams(window.location.search);
+    const id = query.get("customerId");
     if (id && !form.getValues("customerId")) form.setValue("customerId", id);
+    // "New Rx" on a family member's row in the patient list.
+    const patient = query.get("patient");
+    if (patient) { form.setValue("forSomeoneElse", true); form.setValue("patientName", patient); }
   }, [form]);
 
   const forSomeoneElse = form.watch("forSomeoneElse");
   const linkedCustomerId = form.watch("customerId");
 
-  // Family members already seen for this customer (from earlier prescriptions),
+  // People saved as patients of this customer or named on earlier prescriptions,
   // offered as one-click picks instead of retyping. Mirrors the reference ERP's
   // "Select Patient" list.
   const [familyPatients, setFamilyPatients] = useState<{ name: string; age?: string; gender?: string; mobile?: string; email?: string; dob?: string }[]>([]);
   useEffect(() => {
     if (!linkedCustomerId) { setFamilyPatients([]); return; }
     let active = true;
-    PrescriptionService.getPrescriptions({ customerId: linkedCustomerId, limit: 500 })
-      .then((res) => {
+    AppointmentService.patients(undefined, linkedCustomerId)
+      .then((rows) => {
         if (!active) return;
-        const seen = new Map<string, { name: string; age?: string; gender?: string; mobile?: string; email?: string; dob?: string }>();
-        for (const rx of res.data as any[]) {
-          if (!rx.isForFamilyMember || !rx.patientName) continue;
-          const key = String(rx.patientName).trim().toLowerCase();
-          if (!seen.has(key)) {
-            seen.set(key, {
-              name: String(rx.patientName).trim(),
-              age: rx.patientAge ? String(rx.patientAge) : undefined,
-              gender: rx.patientGender || undefined,
-              mobile: rx.patientMobile && rx.patientMobile !== rx.customerPhone ? rx.patientMobile : undefined,
-              email: rx.patientEmail || undefined,
-              dob: rx.patientDob ? String(rx.patientDob).split("T")[0] : undefined,
-            });
-          }
-        }
-        setFamilyPatients([...seen.values()]);
+        setFamilyPatients(rows.filter((r) => !r.self).map((r) => ({
+          name: r.patientName,
+          age: r.ageYears != null ? String(r.ageYears) : undefined,
+          gender: r.gender || undefined,
+          mobile: r.phone || undefined,
+          email: r.email || undefined,
+          dob: r.dateOfBirth ? String(r.dateOfBirth).split("T")[0] : undefined,
+        })));
       })
       .catch(() => { if (active) setFamilyPatients([]); });
     return () => { active = false; };
@@ -490,7 +487,11 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
           <div className="flex gap-2">
             <Select
               value={doctors.some((d) => d.name === form.watch("doctorName")) ? form.watch("doctorName") : ""}
-              onValueChange={(v: string | null) => { if (v) form.setValue("doctorName", v, { shouldDirty: true }); }}
+              onValueChange={(v: string | null) => {
+                if (!v) return;
+                form.setValue("doctorName", v, { shouldDirty: true });
+                form.setValue("doctorRegistrationNumber", doctors.find((d) => d.name === v)?.registrationNumber || "");
+              }}
             >
               <SelectTrigger className="w-full">
                 <SelectValue placeholder={doctorsLoading ? "Loading doctors…" : doctors.length ? "Select Doctor" : "No doctors yet"} />

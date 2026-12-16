@@ -7,7 +7,11 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Prescription } from "@/types/prescription";
 import Link from "next/link";
-import { MoreHorizontal, Search, Printer, Eye, Edit, Trash2, ShoppingCart } from "lucide-react";
+import { MoreHorizontal, Search, Printer, Eye, Edit, Trash2, ShoppingCart, StickyNote, FileText, MessageCircle, CreditCard } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useFetch } from "@/hooks/useApi";
+import { prescriptionMessage, whatsappLink } from "@/lib/whatsapp";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useRouter } from "next/navigation";
@@ -34,6 +38,18 @@ export function PrescriptionTable({ data, onDeleted, hideSearch }: PrescriptionT
   const [globalFilter, setGlobalFilter] = useState("");
   const [pendingDelete, setPendingDelete] = useState<Prescription | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [notesFor, setNotesFor] = useState<Prescription | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
+  const { data: settingsRes } = useFetch<{ data: { businessName?: string; phone?: string } }>("/settings");
+  const printUrl = (ids: string[], type: string) => `/prescriptions/print?ids=${encodeURIComponent(ids.join(","))}&type=${type}`;
+  // Only what is still listed can be printed, so a changed search never prints hidden rows.
+  const picked = selected.filter((id) => data.some((r) => r.id === id));
+
+  const sendWhatsApp = (rx: Prescription) => {
+    const link = whatsappLink(rx.customerPhone || rx.patientMobile, prescriptionMessage(rx, settingsRes?.data));
+    if (link) window.open(link, "_blank", "noopener");
+    else toast.error("This customer has no mobile number");
+  };
 
   const confirmDelete = async () => {
     if (!pendingDelete) return;
@@ -51,6 +67,20 @@ export function PrescriptionTable({ data, onDeleted, hideSearch }: PrescriptionT
   };
 
   const columns: ColumnDef<Prescription>[] = [
+    {
+      id: "select",
+      enableSorting: false,
+      header: ({ table }) => {
+        const ids = table.getRowModel().rows.map((r) => r.original.id);
+        const all = ids.length > 0 && ids.every((id) => picked.includes(id));
+        return <Checkbox aria-label="Select all on this page" checked={all} onCheckedChange={(on) => setSelected((prev) => (on ? Array.from(new Set([...prev, ...ids])) : prev.filter((id) => !ids.includes(id))))} />;
+      },
+      cell: ({ row }) => (
+        <div onClick={(e) => e.stopPropagation()}>
+          <Checkbox aria-label={`Select ${row.original.prescriptionNumber || row.original.id}`} checked={picked.includes(row.original.id)} onCheckedChange={(on) => setSelected((prev) => (on ? [...prev, row.original.id] : prev.filter((id) => id !== row.original.id)))} />
+        </div>
+      ),
+    },
     {
       accessorKey: "prescriptionNumber",
       header: "Rx ID",
@@ -130,12 +160,16 @@ export function PrescriptionTable({ data, onDeleted, hideSearch }: PrescriptionT
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" className="h-8 w-8 p-0" data-testid="rx-row-menu"><span className="sr-only">Open menu</span><MoreHorizontal className="h-4 w-4" /></Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
+            <DropdownMenuContent align="end" className="w-56">
               <DropdownMenuGroup>
                 <DropdownMenuLabel>Actions</DropdownMenuLabel>
                 <DropdownMenuItem asChild><Link href={`/prescriptions/${rx.id}`}><Eye className="mr-2 h-4 w-4" />View details</Link></DropdownMenuItem>
                 <DropdownMenuItem asChild><Link href={`/prescriptions/${rx.id}/edit`}><Edit className="mr-2 h-4 w-4" />Edit Rx</Link></DropdownMenuItem>
-                <DropdownMenuItem onClick={() => window.open(`/prescriptions/${rx.id}`, "_blank")}><Printer className="mr-2 h-4 w-4" />Print Rx card</DropdownMenuItem>
+                <DropdownMenuItem asChild><Link href={printUrl([rx.id], "rx")}><Printer className="mr-2 h-4 w-4" />Print prescription</Link></DropdownMenuItem>
+                <DropdownMenuItem asChild><Link href={printUrl([rx.id], "report")}><FileText className="mr-2 h-4 w-4" />Medical report</Link></DropdownMenuItem>
+                <DropdownMenuItem asChild><Link href={printUrl([rx.id], "card")}><CreditCard className="mr-2 h-4 w-4" />Print Rx card</Link></DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setNotesFor(rx)}><StickyNote className="mr-2 h-4 w-4" />View notes</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => sendWhatsApp(rx)}><MessageCircle className="mr-2 h-4 w-4" />Send on WhatsApp</DropdownMenuItem>
                 <DropdownMenuItem asChild><Link href={`/orders/create?customerId=${encodeURIComponent(rx.customerId || "")}`}><ShoppingCart className="mr-2 h-4 w-4" />New invoice</Link></DropdownMenuItem>
                 {canDelete && (
                   <>
@@ -151,7 +185,7 @@ export function PrescriptionTable({ data, onDeleted, hideSearch }: PrescriptionT
     },
   ];
 
-  const table = useReactTable({ data, columns, getCoreRowModel: getCoreRowModel(), getPaginationRowModel: getPaginationRowModel(), onSortingChange: setSorting, getSortedRowModel: getSortedRowModel(), getFilteredRowModel: getFilteredRowModel(), onGlobalFilterChange: setGlobalFilter, state: { sorting, globalFilter } });
+  const table = useReactTable({ data, columns, getRowId: (r) => r.id, getCoreRowModel: getCoreRowModel(), getPaginationRowModel: getPaginationRowModel(), onSortingChange: setSorting, getSortedRowModel: getSortedRowModel(), getFilteredRowModel: getFilteredRowModel(), onGlobalFilterChange: setGlobalFilter, state: { sorting, globalFilter, rowSelection: Object.fromEntries(picked.map((id) => [id, true])) } });
 
   return (
     <div className="space-y-4">
@@ -161,6 +195,14 @@ export function PrescriptionTable({ data, onDeleted, hideSearch }: PrescriptionT
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input placeholder="Search prescriptions or patients..." value={globalFilter ?? ""} onChange={(e) => setGlobalFilter(e.target.value)} className="pl-8" />
           </div>
+        </div>
+      )}
+      {picked.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/40 px-3 py-2 text-sm">
+          <span className="font-medium">{picked.length} selected</span>
+          <Button size="sm" id="rx-bulk-cards" onClick={() => router.push(printUrl(picked, "card"))}><CreditCard className="mr-2 h-4 w-4" />Print Rx cards</Button>
+          <Button size="sm" variant="outline" onClick={() => router.push(printUrl(picked, "rx"))}><Printer className="mr-2 h-4 w-4" />Print prescriptions</Button>
+          <Button size="sm" variant="ghost" onClick={() => setSelected([])}>Clear</Button>
         </div>
       )}
       <div className="rounded-md border border-border bg-card">
@@ -182,6 +224,16 @@ export function PrescriptionTable({ data, onDeleted, hideSearch }: PrescriptionT
         </Table>
       </div>
       <DataTablePagination table={table} />
+
+      <Dialog open={!!notesFor} onOpenChange={(open) => { if (!open) setNotesFor(null); }}>
+        <DialogContent className="sm:max-w-[480px]">
+          <DialogHeader>
+            <DialogTitle>Notes on {notesFor?.prescriptionNumber || "prescription"}</DialogTitle>
+            <DialogDescription>{notesFor?.patientName || notesFor?.customerName || ""}</DialogDescription>
+          </DialogHeader>
+          <p className="whitespace-pre-line text-sm">{notesFor?.notes || "No notes were recorded."}</p>
+        </DialogContent>
+      </Dialog>
 
       <AlertDialog open={!!pendingDelete} onOpenChange={(open) => { if (!open) setPendingDelete(null); }}>
         <AlertDialogContent>

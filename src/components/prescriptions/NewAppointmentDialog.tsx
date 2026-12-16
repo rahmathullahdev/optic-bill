@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useFetch } from "@/hooks/useApi";
 import { Check, User } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -21,7 +22,11 @@ interface NewAppointmentDialogProps {
   onOpenChange: (open: boolean) => void;
   defaultDate: string; // YYYY-MM-DD
   onCreated: (appointment: ApiAppointment) => void;
+  /** Set to change or move an existing appointment instead of booking one. */
+  appointment?: ApiAppointment | null;
 }
+
+const pad = (n: number) => String(n).padStart(2, "0");
 
 function defaultTime(): string {
   const d = new Date();
@@ -29,8 +34,8 @@ function defaultTime(): string {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
-/** Books an appointment for an existing customer, or a new one typed inline. */
-export function NewAppointmentDialog({ open, onOpenChange, defaultDate, onCreated }: NewAppointmentDialogProps) {
+/** Books an appointment for an existing customer or a new one typed inline, or edits a booked one. */
+export function NewAppointmentDialog({ open, onOpenChange, defaultDate, onCreated, appointment }: NewAppointmentDialogProps) {
   const [mode, setMode] = useState<"existing" | "new">("existing");
   const [customer, setCustomer] = useState<ApiCustomer | null>(null);
   const [newName, setNewName] = useState("");
@@ -41,6 +46,24 @@ export function NewAppointmentDialog({ open, onOpenChange, defaultDate, onCreate
   const [doctorName, setDoctorName] = useState("");
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
+  const { data: doctorsRes } = useFetch<{ data: { id: string; name: string; registrationNumber?: string | null }[] }>("/doctors");
+  const doctors = doctorsRes?.data || [];
+
+  // Start from the booked visit each time the dialog opens, or from the day on screen.
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    Promise.resolve().then(() => {
+      if (!alive) return;
+      const at = appointment ? new Date(appointment.scheduledAt) : null;
+      setDate(at ? `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}` : defaultDate);
+      setTime(at ? `${pad(at.getHours())}:${pad(at.getMinutes())}` : defaultTime());
+      setPurpose(appointment?.purpose || "EYE_TEST");
+      setDoctorName(appointment?.doctorName || "");
+      setNotes(appointment?.notes || "");
+    });
+    return () => { alive = false; };
+  }, [open, appointment, defaultDate]);
 
   const reset = () => {
     setCustomer(null);
@@ -53,6 +76,24 @@ export function NewAppointmentDialog({ open, onOpenChange, defaultDate, onCreate
 
   const save = async () => {
     if (!date || !time) return toast.error("Pick a date and time");
+    const doctor = doctors.find((d) => d.name.toLowerCase() === doctorName.trim().toLowerCase());
+    const scheduledAt = new Date(`${date}T${time}:00`).toISOString();
+    if (appointment) {
+      setSaving(true);
+      try {
+        const updated = await AppointmentService.update(appointment.id, {
+          scheduledAt, purpose, doctorName: doctorName.trim(), doctorRegistrationNumber: doctor?.registrationNumber || "", notes: notes.trim(),
+        });
+        toast.success(updated.scheduledAt !== appointment.scheduledAt ? `${appointment.appointmentNumber} moved to the new time` : `${appointment.appointmentNumber} updated`);
+        onCreated(updated);
+        onOpenChange(false);
+      } catch (e: any) {
+        toast.error(e?.data?.message || e?.message || "Could not update appointment");
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
     if (mode === "existing" && !customer) return toast.error("Select a customer");
     if (mode === "new" && (!newName.trim() || newPhone.replace(/\D/g, "").length < 6)) {
       return toast.error("Enter the patient name and a valid mobile number");
@@ -62,9 +103,10 @@ export function NewAppointmentDialog({ open, onOpenChange, defaultDate, onCreate
       const created = await AppointmentService.create({
         customerId: mode === "existing" ? customer!.id : undefined,
         customer: mode === "new" ? { fullName: newName.trim(), phone: newPhone.trim() } : undefined,
-        scheduledAt: new Date(`${date}T${time}:00`).toISOString(),
+        scheduledAt,
         purpose,
         doctorName: doctorName.trim() || undefined,
+        doctorRegistrationNumber: doctor?.registrationNumber || undefined,
         notes: notes.trim() || undefined,
       });
       toast.success(`Appointment ${created.appointmentNumber} booked`);
@@ -82,21 +124,21 @@ export function NewAppointmentDialog({ open, onOpenChange, defaultDate, onCreate
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[520px]">
         <DialogHeader>
-          <DialogTitle>New Appointment</DialogTitle>
-          <DialogDescription>Book an eye test or visit. A new patient is added to customers automatically.</DialogDescription>
+          <DialogTitle>{appointment ? `Edit or reschedule ${appointment.appointmentNumber}` : "New Appointment"}</DialogTitle>
+          <DialogDescription>{appointment ? `${appointment.customerName}${appointment.customerPhone ? `, ${appointment.customerPhone}` : ""}` : "Book an eye test or visit. A new patient is added to customers automatically."}</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 py-1">
-          <RadioGroup value={mode} onValueChange={(v) => setMode((v as "existing" | "new") || "existing")} className="flex gap-6">
+          {!appointment && <RadioGroup value={mode} onValueChange={(v) => setMode((v as "existing" | "new") || "existing")} className="flex gap-6">
             <label className="flex items-center gap-2 text-sm cursor-pointer">
               <RadioGroupItem value="existing" id="appt-mode-existing" /> Existing customer
             </label>
             <label className="flex items-center gap-2 text-sm cursor-pointer">
               <RadioGroupItem value="new" id="appt-mode-new" /> New patient
             </label>
-          </RadioGroup>
+          </RadioGroup>}
 
-          {mode === "existing" ? (
+          {appointment ? null : mode === "existing" ? (
             <div className="space-y-1.5">
               <Label>Customer</Label>
               <SearchPicker<ApiCustomer>
@@ -158,7 +200,8 @@ export function NewAppointmentDialog({ open, onOpenChange, defaultDate, onCreate
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="appt-doctor">Doctor / Optometrist</Label>
-              <Input id="appt-doctor" value={doctorName} onChange={(e) => setDoctorName(e.target.value)} placeholder="Optional" />
+              <Input id="appt-doctor" list="appt-doctor-list" value={doctorName} onChange={(e) => setDoctorName(e.target.value)} placeholder="Pick or type a name" />
+              <datalist id="appt-doctor-list">{doctors.map((d) => <option key={d.id} value={d.name}>{d.registrationNumber ? `Reg. ${d.registrationNumber}` : ""}</option>)}</datalist>
             </div>
           </div>
 
@@ -170,7 +213,7 @@ export function NewAppointmentDialog({ open, onOpenChange, defaultDate, onCreate
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Cancel</Button>
-          <Button id="appt-save" onClick={save} disabled={saving}>{saving ? "Booking..." : "Book Appointment"}</Button>
+          <Button id="appt-save" onClick={save} disabled={saving}>{saving ? "Saving..." : appointment ? "Save Changes" : "Book Appointment"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

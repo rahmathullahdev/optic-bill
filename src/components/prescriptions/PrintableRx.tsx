@@ -1,0 +1,175 @@
+import type { Prescription, PrescriptionTest, EyeMeasurement } from "@/types/prescription";
+import { powerSummary, primaryTest } from "@/lib/prescriptions/power";
+
+export interface RxShop {
+  businessName?: string | null;
+  address?: string | null;
+  phone?: string | null;
+  email?: string | null;
+}
+
+export const RX_PRINT_TYPES = [
+  { value: "rx", label: "Prescription (A4)" },
+  { value: "report", label: "Medical report (A4)" },
+  { value: "card", label: "Prescription card" },
+] as const;
+export type RxPrintType = (typeof RX_PRINT_TYPES)[number]["value"];
+
+const TEST_LABELS: Record<string, string> = {
+  OLD_LENS: "Old lens power",
+  AR_READING: "AR reading",
+  MANUAL_TESTING: "Manual testing",
+  SPECTACLE: "Prescription",
+};
+
+const show = (v: unknown) => (v === undefined || v === null || v === "" ? "-" : String(v));
+const date = (v?: string | null) =>
+  v ? new Date(v).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "-";
+
+/** Whose eyes were tested: the named family member, or the customer. */
+export function rxPatientName(rx: Prescription): string {
+  return (rx.isForFamilyMember && rx.patientName) || rx.customerName || rx.patientName || "-";
+}
+
+const eyeCells = (eye: EyeMeasurement | undefined) => [eye?.sph, eye?.cyl, eye?.axis || null, eye?.va];
+const td = "border border-black px-1.5 py-1 text-center";
+
+function PowerGrid({ test, contactLens }: { test?: PrescriptionTest | null; contactLens?: boolean }) {
+  const t = (test || {}) as any;
+  const extra = [
+    t.rightEyePrism || t.leftEyePrism ? ["Prism", t.rightEyePrism, t.leftEyePrism] : null,
+    contactLens && (t.rightEyeBc || t.leftEyeBc) ? ["BC", t.rightEyeBc, t.leftEyeBc] : null,
+    contactLens && (t.rightEyeDia || t.leftEyeDia) ? ["DIA", t.rightEyeDia, t.leftEyeDia] : null,
+    t.rightEyePd || t.leftEyePd ? ["PD", t.rightEyePd, t.leftEyePd] : null,
+  ].filter(Boolean) as [string, unknown, unknown][];
+  return (
+    <div>
+      <table className="w-full border-collapse text-[12px]">
+        <thead>
+          <tr>
+            <th className={td} rowSpan={2}></th>
+            <th className={td} colSpan={4}>RIGHT EYE (OD)</th>
+            <th className={td} colSpan={4}>LEFT EYE (OS)</th>
+          </tr>
+          <tr>{["SPH", "CYL", "AXIS", "VA", "SPH", "CYL", "AXIS", "VA"].map((h, i) => <th key={i} className={td}>{h}</th>)}</tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th className={td}>Distance</th>
+            {[...eyeCells(t.rightEyeDv), ...eyeCells(t.leftEyeDv)].map((v, i) => <td key={i} className={td}>{show(v)}</td>)}
+          </tr>
+          <tr>
+            <th className={td}>Near</th>
+            {[...eyeCells(t.rightEyeNv), ...eyeCells(t.leftEyeNv)].map((v, i) => <td key={i} className={td}>{show(v)}</td>)}
+          </tr>
+          <tr>
+            <th className={td}>Add</th>
+            <td className={td} colSpan={4}>{show(t.rightEyeAdd)}</td>
+            <td className={td} colSpan={4}>{show(t.leftEyeAdd)}</td>
+          </tr>
+          {extra.map(([label, r, l]) => (
+            <tr key={label}><th className={td}>{label}</th><td className={td} colSpan={4}>{show(r)}</td><td className={td} colSpan={4}>{show(l)}</td></tr>
+          ))}
+        </tbody>
+      </table>
+      {t.totalPd && <p className="mt-1 text-[12px]">IPD (both eyes): <b>{t.totalPd}</b></p>}
+    </div>
+  );
+}
+
+function Facts({ rows }: { rows: [string, string | null | undefined][] }) {
+  return (
+    <dl className="grid grid-cols-2 gap-x-8 gap-y-1 text-[12px]">
+      {rows.filter(([, v]) => v).map(([k, v]) => (
+        <div key={k} className="flex gap-2"><dt className="w-28 shrink-0 text-neutral-600">{k}</dt><dd className="font-medium break-words">{v}</dd></div>
+      ))}
+    </dl>
+  );
+}
+
+/** One A4 page: the prescription alone, or the medical report with every test taken. */
+function RxPage({ rx, shop, report }: { rx: Prescription; shop: RxShop | null; report: boolean }) {
+  const r = rx as any;
+  const main = primaryTest(rx.tests);
+  const others = report ? (rx.tests || []).filter((t) => t !== main) : [];
+  return (
+    <section data-testid="rx-page" className="mx-auto flex min-h-[277mm] w-[190mm] flex-col gap-5 bg-white p-6 text-black print:p-0" style={{ breakAfter: "page" }}>
+      <header className="border-b-2 border-black pb-3 text-center">
+        <h1 className="text-xl font-bold uppercase">{shop?.businessName || "Optical store"}</h1>
+        {shop?.address && <p className="text-[12px] whitespace-pre-line">{shop.address}</p>}
+        <p className="text-[12px]">{[shop?.phone, shop?.email].filter(Boolean).join(" | ")}</p>
+      </header>
+      <h2 className="text-center text-sm font-bold uppercase tracking-wide">
+        {report ? "Eye examination report" : rx.prescriptionType === "CONTACT_LENS" ? "Contact lens prescription" : "Eye prescription"}
+      </h2>
+      <Facts rows={[
+        ["Patient", rxPatientName(rx)],
+        ["Rx number", rx.prescriptionNumber],
+        ["Age / gender", [rx.patientAge ? `${rx.patientAge} yrs` : "", rx.patientGender].filter(Boolean).join(" / ")],
+        ["Date", date(rx.prescriptionDate || rx.createdAt)],
+        ["Mobile", rx.patientMobile || rx.customerPhone],
+        ["Customer", rx.isForFamilyMember ? rx.customerName : null],
+      ]} />
+      <PowerGrid test={main} contactLens={rx.prescriptionType === "CONTACT_LENS"} />
+      {others.map((t) => (
+        <div key={t.testType}>
+          <h3 className="mb-1 text-[12px] font-bold uppercase">{TEST_LABELS[t.testType] || t.testType}</h3>
+          <PowerGrid test={t} contactLens={rx.prescriptionType === "CONTACT_LENS"} />
+        </div>
+      ))}
+      <Facts rows={[
+        ["Lens type", (rx.lensTypes || []).join(", ")],
+        ["Recommended", (r.lensRecommendations || []).join(", ")],
+      ]} />
+      {report && rx.notes && (
+        <div className="text-[12px]"><h3 className="font-bold uppercase">Clinical notes</h3><p className="whitespace-pre-line">{rx.notes}</p></div>
+      )}
+      <footer className="mt-auto flex justify-end pt-12 text-[12px]">
+        <div className="min-w-52 border-t border-black pt-1 text-center">
+          <p className="font-medium">{rx.doctorName || "Optometrist"}</p>
+          {rx.doctorRegistrationNumber && <p>Reg. no. {rx.doctorRegistrationNumber}</p>}
+        </div>
+      </footer>
+    </section>
+  );
+}
+
+/** Wallet-size card; several fit on one A4 sheet to be cut apart. */
+function RxCard({ rx, shop }: { rx: Prescription; shop: RxShop | null }) {
+  const t = primaryTest(rx.tests) as any;
+  return (
+    <section data-testid="rx-card" className="flex h-[56mm] w-[90mm] flex-col overflow-hidden rounded border border-black bg-white p-2 text-[10px] leading-tight text-black" style={{ breakInside: "avoid" }}>
+      <header className="border-b border-black pb-1">
+        <p className="truncate text-[12px] font-bold uppercase">{shop?.businessName || "Optical store"}</p>
+        <p className="truncate">{[shop?.phone, shop?.address].filter(Boolean).join(" | ")}</p>
+      </header>
+      <div className="flex justify-between gap-2 py-1">
+        <span className="truncate font-bold">{rxPatientName(rx)}{rx.patientAge ? ` (${rx.patientAge})` : ""}</span>
+        <span className="shrink-0">{rx.prescriptionNumber} | {date(rx.prescriptionDate || rx.createdAt)}</span>
+      </div>
+      <table className="w-full border-collapse">
+        <thead><tr>{["", "Distance", "Add", "PD", "VA"].map((h) => <th key={h} className="border border-black px-1">{h}</th>)}</tr></thead>
+        <tbody>
+          {(["right", "left"] as const).map((side) => (
+            <tr key={side}>
+              <th className="border border-black px-1">{side === "right" ? "R" : "L"}</th>
+              <td className="border border-black px-1 text-center">{powerSummary(t?.[`${side}EyeDv`])}</td>
+              <td className="border border-black px-1 text-center">{show(t?.[`${side}EyeAdd`])}</td>
+              <td className="border border-black px-1 text-center">{show(t?.[`${side}EyePd`])}</td>
+              <td className="border border-black px-1 text-center">{show(t?.[`${side}EyeDv`]?.va)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="mt-1">{[t?.totalPd ? `IPD ${t.totalPd}` : "", (rx.lensTypes || []).join(", "), rx.cardDescription].filter(Boolean).join(" | ")}</p>
+      {rx.doctorName && <p className="mt-auto truncate">Tested by {rx.doctorName}{rx.doctorRegistrationNumber ? `, Reg. ${rx.doctorRegistrationNumber}` : ""}</p>}
+    </section>
+  );
+}
+
+export function PrintableRx({ prescriptions, shop, type }: { prescriptions: Prescription[]; shop: RxShop | null; type: RxPrintType }) {
+  if (type === "card") {
+    return <div className="flex flex-wrap gap-[4mm] bg-white p-2">{prescriptions.map((rx) => <RxCard key={rx.id} rx={rx} shop={shop} />)}</div>;
+  }
+  return <div>{prescriptions.map((rx) => <RxPage key={rx.id} rx={rx} shop={shop} report={type === "report"} />)}</div>;
+}

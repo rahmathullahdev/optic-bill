@@ -1,4 +1,5 @@
 import { formatCurrency } from "@/lib/utils";
+import { powerSnapshot, powerSnapshotLines } from "@/lib/prescriptions/power";
 
 /**
  * Turns a stored phone number into the digits WhatsApp expects. Indian
@@ -54,4 +55,27 @@ export function orderReadyMessage(input: OrderReadyMessageInput): string {
   if (input.shopPhone) lines.push(`Call us on ${input.shopPhone} for any help.`);
   lines.push("Thank you!");
   return lines.join("\n");
+}
+
+/** The patient's power as a short text they can keep on their phone. */
+export function prescriptionMessage(rx: any, shop: { businessName?: string | null; phone?: string | null } | null | undefined): string {
+  const day = new Date(rx.prescriptionDate || rx.createdAt || Date.now()).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  const patient = rx.isForFamilyMember && rx.patientName ? rx.patientName : null;
+  return [
+    `Dear ${(rx.customerName || "").trim() || "Customer"},`,
+    `${patient ? `${patient}'s` : "Your"} eye prescription ${rx.prescriptionNumber || ""} from ${(shop?.businessName || "our store").trim()}, ${day}:`.replace(/\s+/g, " "),
+    ...powerSnapshotLines(powerSnapshot(rx, [])),
+    ...(rx.doctorName ? [`Tested by ${rx.doctorName}.`] : []),
+    ...(shop?.phone ? [`Call us on ${shop.phone} for any help.`] : []),
+  ].join("\n");
+}
+
+/** Reminder of a booked visit. */
+export function appointmentMessage(a: { customerName?: string | null; scheduledAt: string; appointmentNumber?: string; doctorName?: string | null }, shop: { businessName?: string | null; phone?: string | null } | null | undefined): string {
+  const when = new Date(a.scheduledAt).toLocaleString("en-IN", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+  return [
+    `Dear ${(a.customerName || "").trim() || "Customer"},`,
+    `This is a reminder of your appointment ${a.appointmentNumber || ""} at ${(shop?.businessName || "our store").trim()} on ${when}${a.doctorName ? ` with ${a.doctorName}` : ""}.`.replace(/\s+/g, " "),
+    ...(shop?.phone ? [`Call us on ${shop.phone} if you need another time.`] : []),
+  ].join("\n");
 }

@@ -7,6 +7,8 @@ export interface DoctorOption {
   id: string;
   name: string;
   source: 'staff' | 'history';
+  /** From the staff record, else the latest prescription that carried one. */
+  registrationNumber?: string | null;
 }
 
 /**
@@ -28,6 +30,12 @@ export async function GET(req: Request) {
       SanityStore.fetchAll('prescription', 'defined(doctorName) && doctorName != ""'),
     ]);
 
+    const regNumbers = new Map<string, string>();
+    for (const p of [...(prescriptions as any[])].sort((a, b) => String(a.prescriptionDate || a.createdAt || '').localeCompare(String(b.prescriptionDate || b.createdAt || '')))) {
+      if (p.doctorRegistrationNumber) regNumbers.set(String(p.doctorName).trim().toLowerCase(), String(p.doctorRegistrationNumber));
+    }
+    const regOf = (name: string, own?: string) => own || regNumbers.get(name.toLowerCase()) || null;
+
     const seen = new Set<string>();
     const doctors: DoctorOption[] = [];
 
@@ -35,14 +43,14 @@ export async function GET(req: Request) {
       const name = String(u.fullName || u.name || '').trim();
       if (!name || seen.has(name.toLowerCase())) continue;
       seen.add(name.toLowerCase());
-      doctors.push({ id: String(u.id), name, source: 'staff' });
+      doctors.push({ id: String(u.id), name, source: 'staff', registrationNumber: regOf(name, u.registrationNumber) });
     }
 
     for (const p of prescriptions as any[]) {
       const name = String(p.doctorName || '').trim();
       if (!name || seen.has(name.toLowerCase())) continue;
       seen.add(name.toLowerCase());
-      doctors.push({ id: `name:${name}`, name, source: 'history' });
+      doctors.push({ id: `name:${name}`, name, source: 'history', registrationNumber: regOf(name) });
     }
 
     doctors.sort((a, b) => a.name.localeCompare(b.name));

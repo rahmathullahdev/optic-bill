@@ -35,7 +35,11 @@ export async function GET(req: Request) {
       filters.push('customerId == $customerId');
       params.customerId = customerId;
     }
-    const rows = await SanityStore.fetchAll('appointment', filters.join(' && '), params);
+    const search = (searchParams.get('search') || '').trim().toLowerCase();
+    let rows = await SanityStore.fetchAll('appointment', filters.join(' && '), params);
+    if (search) {
+      rows = rows.filter((a: any) => [a.appointmentNumber, a.customerName, a.customerPhone, a.doctorName, a.notes].some((v) => String(v || '').toLowerCase().includes(search)));
+    }
     rows.sort((a: any, b: any) => String(a.scheduledAt).localeCompare(String(b.scheduledAt)));
     return NextResponse.json({ success: true, data: rows });
   } catch (error: any) {
@@ -90,6 +94,7 @@ export async function POST(req: Request) {
       durationMinutes: Number(body.durationMinutes) || 20,
       purpose: String(body.purpose || 'EYE_TEST'),
       doctorName: body.doctorName ? String(body.doctorName) : '',
+      doctorRegistrationNumber: body.doctorRegistrationNumber ? String(body.doctorRegistrationNumber) : '',
       notes: String(body.notes || ''),
       status: 'SCHEDULED',
       createdBy: authGuard.id,
