@@ -7,7 +7,15 @@ export async function GET(req: Request) {
   if (isAuthResponse(authGuard)) return authGuard;
 
   try {
-    const vendors = await SanityStore.fetchAll('vendor');
+    const { searchParams } = new URL(req.url);
+    const search = (searchParams.get('search') || '').trim();
+    let filter = '';
+    const params: Record<string, any> = {};
+    if (search) {
+      filter = '(name match $search || companyName match $search || contactPerson match $search || phone match $search || gstNumber match $search || code match $search)';
+      params.search = `*${search}*`;
+    }
+    const vendors = await SanityStore.fetchAll('vendor', filter, params);
     return NextResponse.json({ success: true, data: vendors });
   } catch (error: any) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });
@@ -25,9 +33,17 @@ export async function POST(req: Request) {
       body.code = `VEND-${100 + vendors.length + 1}`;
     }
 
+    if (!String(body.name || body.companyName || '').trim()) {
+      return NextResponse.json({ success: false, message: 'Supplier name is required' }, { status: 400 });
+    }
+    if (body.gstNumber) body.gstNumber = String(body.gstNumber).trim().toUpperCase();
+
     const newVendor = await SanityStore.create('vendor', {
       ...body,
+      name: String(body.name || body.companyName).trim(),
+      isActive: body.isActive ?? true,
       balance: body.balance || 0,
+      createdBy: authGuard.id,
     });
 
     return NextResponse.json({ success: true, data: newVendor });

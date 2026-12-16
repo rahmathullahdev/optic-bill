@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { CategorySelector } from "./CategorySelector";
 import { ApiCategory } from "@/services/category.service";
+import { TAX_RULES } from "@/lib/products/product-type";
 import { 
   Sparkles, 
   Barcode, 
@@ -31,12 +32,6 @@ interface ProductFormFieldsProps {
   children?: React.ReactNode;
 }
 
-const TAX_RULES = [
-  { value: 18, label: "18% GST (Frames & Sunglasses)" },
-  { value: 12, label: "12% GST (Lenses & Contact Lenses)" },
-  { value: 5, label: "5% GST (Medical / Clinical)" },
-  { value: 0, label: "0% GST (Exempt / Non-Taxable)" },
-];
 
 export function ProductFormFields({ categories, isEditMode = false, children }: ProductFormFieldsProps) {
   const { register, control, setValue, getValues, formState: { errors } } = useFormContext();

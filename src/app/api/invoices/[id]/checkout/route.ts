@@ -114,8 +114,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         );
       }
 
-      const stock = Number(product.stockQuantity) || 0;
-      if (item.quantity > stock) {
+      // Made-to-order / service items (trackInventory=false) are billed without stock.
+      const stock = Number(product.stockQuantity ?? product.stock ?? 0) || 0;
+      if (product.trackInventory !== false && product.isLabOrderItem !== true && item.quantity > stock) {
         return NextResponse.json(
           {
             success: false,

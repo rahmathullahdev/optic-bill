@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { Button } from "@/components/ui/button";
-import { Plus, Download, Grid3X3, ShoppingBag } from "lucide-react";
+import { Plus, Download, Grid3X3, ShoppingBag, Pencil } from "lucide-react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import Link from "next/link";
 import { useFetch } from "@/hooks/useApi";
@@ -125,7 +125,15 @@ export default function PurchasesHistoryPage() {
                   <td className="px-4 py-3 text-sm text-right font-mono">
                     ₹{(Number(purchase.netAmount ?? purchase.totalAmount ?? 0) / 100).toFixed(2)}
                   </td>
-                  <td className="px-4 py-3 text-right">
+                  <td className="px-4 py-3 text-right space-x-2">
+                    {String(purchase.status || "").toUpperCase() === "DRAFT" && (
+                      <Button variant="secondary" size="sm" className="text-xs gap-1.5" asChild>
+                        <Link href={`/purchases/new?draft=${encodeURIComponent(String(purchase.id))}`}>
+                          <Pencil className="h-3.5 w-3.5" />
+                          Resume
+                        </Link>
+                      </Button>
+                    )}
                     <Button
                       variant="outline"
                       size="sm"

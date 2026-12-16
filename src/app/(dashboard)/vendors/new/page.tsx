@@ -10,6 +10,7 @@ import { fetchClient } from "@/lib/api-client";
 import { toast } from "sonner";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import Link from "next/link";
+import { INDIAN_STATES } from "@/lib/india-states";
 
 export default function CreateVendorPage() {
   const router = useRouter();
@@ -26,6 +27,8 @@ export default function CreateVendorPage() {
       phone: formData.get("phone"),
       email: formData.get("email"),
       address: formData.get("address"),
+      gstNumber: String(formData.get("gstNumber") || "").trim().toUpperCase() || undefined,
+      state: String(formData.get("state") || "").trim() || undefined,
     };
 
     try {
@@ -74,6 +77,19 @@ export default function CreateVendorPage() {
             <div className="space-y-2">
               <label className="text-sm font-medium">Email Address</label>
               <Input name="email" type="email" placeholder="e.g. support@lab.com" />
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-medium">GST Number</label>
+              <Input name="gstNumber" maxLength={15} className="uppercase" placeholder="15-character GSTIN" />
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-medium">State</label>
+              <Input name="state" list="vendor-state-list" placeholder="Type or pick a state" autoComplete="off" />
+              <datalist id="vendor-state-list">
+                {INDIAN_STATES.map((s) => (
+                  <option key={s} value={s} />
+                ))}
+              </datalist>
             </div>
             <div className="space-y-2 md:col-span-2">
               <label className="text-sm font-medium">Address</label>

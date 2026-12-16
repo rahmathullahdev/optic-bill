@@ -19,6 +19,7 @@ import { ProductService, ApiProduct } from "@/services/product.service";
 import { CustomField } from "@/types/custom-field";
 import { buildDynamicSchema } from "@/lib/dynamic-schema";
 import { sameCategoryId } from "@/lib/category-id";
+import { productTypeForCategory } from "@/lib/products/product-type";
 
 import { ProductFormFields } from "./ProductFormFields";
 import { ProductCustomFields } from "./ProductCustomFields";
@@ -93,16 +94,7 @@ function ProductFormInner({ initialData, categories }: ProductFormInnerProps) {
     if (selectedCategoryId && categories.length > 0) {
       const selectedCat = categories.find((c) => sameCategoryId(c.id, selectedCategoryId));
       if (selectedCat) {
-        const lower = selectedCat.name.toLowerCase();
-        let mappedType = "OTHER";
-        if (lower.includes("frame")) mappedType = "FRAME";
-        else if (lower.includes("sunglass")) mappedType = "SUNGLASSES";
-        else if (lower.includes("contact")) mappedType = "CONTACT_LENS";
-        else if (lower.includes("lens")) mappedType = "LENS";
-        else if (lower.includes("solution")) mappedType = "SOLUTION";
-        else if (lower.includes("non-chargeable") || lower.includes("non chargeable")) mappedType = "NON_CHARGEABLE";
-
-        form.setValue("productType", mappedType, { shouldDirty: true });
+        form.setValue("productType", productTypeForCategory(selectedCat.name), { shouldDirty: true });
       }
     }
   }, [selectedCategoryId, categories, form]);
