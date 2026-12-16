@@ -3,6 +3,7 @@ import { ApiCustomer } from "@/types/customer";
 import { isOrder } from "@/lib/invoices/stage";
 import { formatMoney } from "@/lib/billing";
 import { powerSnapshotLines, type RxPowerSnapshot } from "@/lib/prescriptions/power";
+import { printLayoutOf } from "@/lib/settings/print-layout";
 
 interface ReceiptItem {
   id?: string | number;
@@ -66,7 +67,8 @@ export const PrintableReceipt = forwardRef<HTMLDivElement, PrintableReceiptProps
     const amountPaid = invoice.paidAmount || invoice.amountPaid || 0;
     const balanceDue = grandTotal - amountPaid;
 
-    const payments = invoice.payments || [];
+    const show = printLayoutOf(settings).receipt;
+    const payments = show.method ? invoice.payments || [] : [];
     
     const printerSize = settings?.printerSize || "80mm";
     const is58mm = printerSize === "58mm";
@@ -82,12 +84,15 @@ export const PrintableReceipt = forwardRef<HTMLDivElement, PrintableReceiptProps
       >
         {/* ── Header ── */}
         <div style={{ textAlign: "center", borderBottom: "1px dashed #000", paddingBottom: "8px", marginBottom: "8px" }}>
+          {/* eslint-disable-next-line @next/next/no-img-element -- a data URL, printed as is */}
+          {show.logo && settings?.logo && <img src={settings.logo} alt="" style={{ maxHeight: "48px", maxWidth: "70%", margin: "0 auto 4px", display: "block", objectFit: "contain" }} />}
           <div style={{ fontSize: headerFontSize, fontWeight: "bold", textTransform: "uppercase", marginBottom: "2px" }}>
             {settings?.businessName || ""}
           </div>
-          <div>{settings?.address || ""}</div>
+          <div>{show.address ? settings?.address || "" : ""}</div>
           <div>{settings?.phone ? `Ph: ${settings.phone}` : ""}</div>
           <div>{settings?.gstNumber ? `GSTIN: ${settings.gstNumber}` : ""}</div>
+          {show.title && !isOrder(invoice) && <div style={{ fontWeight: "bold", marginTop: "4px" }}>{show.title}</div>}
         </div>
 
         {/* ── Invoice Info ── */}
@@ -133,7 +138,7 @@ export const PrintableReceipt = forwardRef<HTMLDivElement, PrintableReceiptProps
                       <div style={{ fontWeight: "500", wordBreak: "break-word" }}>{name}</div>
                       <div style={{ fontSize: smallFontSize, color: "#555" }}>@ ₹{fmt(price)}</div>
                       {item.details?.map((d) => <div key={d} style={{ fontSize: smallFontSize, color: "#333" }}>{d}</div>)}
-                      {item.rxPower && powerSnapshotLines(item.rxPower).map((t) => (
+                      {show.power && item.rxPower && powerSnapshotLines(item.rxPower).map((t) => (
                         <div key={t} style={{ fontSize: smallFontSize, color: "#333" }}>{t}</div>
                       ))}
                     </td>
@@ -153,7 +158,7 @@ export const PrintableReceipt = forwardRef<HTMLDivElement, PrintableReceiptProps
           {[
             ["Subtotal:", `₹${fmt(subtotal)}`],
             ...(discountTotal > 0 ? [["Discount:", `-₹${fmt(discountTotal)}`]] : []),
-            ["Tax (GST):", `₹${fmt(gstTotal)}`],
+            ...(show.gst ? [["Tax (GST):", `₹${fmt(gstTotal)}`]] : []),
           ].map(([label, value]) => (
             <div key={label as string} style={{ display: "flex", justifyContent: "space-between" }}>
               <span>{label}</span>
@@ -188,7 +193,7 @@ export const PrintableReceipt = forwardRef<HTMLDivElement, PrintableReceiptProps
         {/* ── Footer ── */}
         <div style={{ textAlign: "center" }}>
           <div style={{ fontWeight: "bold", textTransform: "uppercase", marginBottom: "4px" }}>
-            Thank you for your business!
+            {show.thanks}
           </div>
           <div style={{ fontSize: smallFontSize, color: "#666", whiteSpace: "pre-line" }}>
             {settings?.invoiceTerms || "Please retain this receipt for your records.\nReturns accepted within 15 days."}

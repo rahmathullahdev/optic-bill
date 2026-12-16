@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { logoSchema, printLayoutSchema, type PrintLayout } from '@/lib/settings/print-layout';
 import { PAYMENT_METHODS, type PaymentMethodCode } from '@/lib/payment-methods';
 
 /** Documents whose number prefix the shop can change. The running number itself always continues. */
@@ -42,6 +43,8 @@ export const shopSettingsSchema = z.object({
   invoiceTerms: z.string().max(1000).nullable(),
   prescriptionNote: z.string().max(500).nullable(),
   barcodeLabel: barcodeLabelSchema,
+  printLayout: printLayoutSchema,
+  logo: logoSchema,
   methodLedgers: z.object(Object.fromEntries(PAYMENT_METHODS.map((m) => [m, z.string().min(1)])) as Record<PaymentMethodCode, z.ZodString>).partial(),
 }).partial().passthrough();
 
@@ -58,6 +61,10 @@ export interface ShopSettings {
   /** Printed at the foot of prescriptions. */
   prescriptionNote?: string | null;
   barcodeLabel?: BarcodeLabelSettings | null;
+  /** What the invoice, receipt and prescription show. */
+  printLayout?: PrintLayout | null;
+  /** Small picture as a data URL. */
+  logo?: string | null;
   /** Ledger each payment method is posted to; unset ones use Cash or Bank. */
   methodLedgers?: Partial<Record<PaymentMethodCode, string>> | null;
 }

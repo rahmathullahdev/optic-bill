@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { API_KEY_PREFIX, apiKeyMayRead } from '@/lib/auth/api-scopes';
 import { extractBearerToken, verifyToken } from '@/lib/jwt';
 
 /**
@@ -23,6 +24,7 @@ import { extractBearerToken, verifyToken } from '@/lib/jwt';
 /** Endpoints that must stay reachable without a session. */
 const PUBLIC_API_PATHS = new Set<string>([
   '/api/auth/login',
+  '/api/auth/unlock',
   '/api/health',
   '/api/license/status',
   '/api/license/hardware-id',
@@ -50,6 +52,13 @@ export function proxy(request: NextRequest) {
       { success: false, message: 'Authentication required' },
       { status: 401 }
     );
+  }
+
+  // A key for other programs: read only, and only some paths. The route itself checks the key.
+  if (token.startsWith(API_KEY_PREFIX)) {
+    return apiKeyMayRead(request.method, pathname)
+      ? NextResponse.next()
+      : NextResponse.json({ success: false, message: 'API keys cannot be used here' }, { status: 403 });
   }
 
   try {

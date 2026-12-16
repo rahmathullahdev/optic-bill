@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { SanityStore } from '@/lib/sanity/db';
 import { extractBearerToken, verifyToken, type Role, type SessionUser } from '@/lib/jwt';
 import { defaultRolesFor } from '@/lib/auth/policy';
+import { apiKeyFor } from '@/lib/auth/api-keys';
+import { API_KEY_PREFIX } from '@/lib/auth/api-scopes';
 
 function safePathname(url: string): string {
   try {
@@ -46,6 +48,11 @@ export async function requireAuth(
 ): Promise<SessionUser | NextResponse> {
   const token = extractBearerToken(req);
   if (!token) return unauthorized('Authentication required');
+
+  if (token.startsWith(API_KEY_PREFIX)) {
+    const key = await apiKeyFor(token, req.method, safePathname(req.url)).catch(() => null);
+    return key ? { id: `api-key:${key.id}`, email: 'api-key', role: 'ADMIN', fullName: key.name } : unauthorized('This API key is not valid here');
+  }
 
   const session = verifyToken(token);
   if (!session) return unauthorized('Invalid or expired session');

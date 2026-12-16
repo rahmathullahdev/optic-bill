@@ -37,7 +37,7 @@ const RULES: Rule[] = [
   // Owner only
   { match: /^\/accounts\/tax-ledgers/, roles: BACK_OFFICE },
   { match: /^\/accounts/, roles: ADMIN },
-  { match: /^\/(users|audit-logs|database-maintenance|backups|system|system-health|license|settings)/, roles: ADMIN },
+  { match: /^\/(users|api-keys|audit-logs|database-maintenance|backups|system|system-health|license|settings)/, roles: ADMIN },
   { match: /^\/(offers|free-packages|locations|categories|product-attributes|masters)/, methods: WRITES, roles: BACK_OFFICE },
   { match: /^\/offers\/validate/, roles: ALL },
   { match: /^\/customers\/[^/]+$/, methods: ['DELETE'], roles: ADMIN },

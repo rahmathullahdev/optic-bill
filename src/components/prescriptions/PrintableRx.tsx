@@ -1,5 +1,6 @@
 import type { Prescription, PrescriptionTest, EyeMeasurement } from "@/types/prescription";
 import { powerSummary, primaryTest } from "@/lib/prescriptions/power";
+import { printLayoutOf, type PrintLayout } from "@/lib/settings/print-layout";
 
 export interface RxShop {
   businessName?: string | null;
@@ -7,6 +8,8 @@ export interface RxShop {
   phone?: string | null;
   email?: string | null;
   prescriptionNote?: string | null;
+  printLayout?: PrintLayout | null;
+  logo?: string | null;
 }
 
 export const RX_PRINT_TYPES = [
@@ -23,7 +26,7 @@ const TEST_LABELS: Record<string, string> = {
   SPECTACLE: "Prescription",
 };
 
-const show = (v: unknown) => (v === undefined || v === null || v === "" ? "-" : String(v));
+const text = (v: unknown) => (v === undefined || v === null || v === "" ? "-" : String(v));
 const date = (v?: string | null) =>
   v ? new Date(v).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "-";
 
@@ -32,10 +35,12 @@ export function rxPatientName(rx: Prescription): string {
   return (rx.isForFamilyMember && rx.patientName) || rx.customerName || rx.patientName || "-";
 }
 
-const eyeCells = (eye: EyeMeasurement | undefined) => [eye?.sph, eye?.cyl, eye?.axis || null, eye?.va];
+const eyeCells = (eye: EyeMeasurement | undefined, va: boolean) => [eye?.sph, eye?.cyl, eye?.axis || null, ...(va ? [eye?.va] : [])];
 const td = "border border-black px-1.5 py-1 text-center";
 
-function PowerGrid({ test, contactLens }: { test?: PrescriptionTest | null; contactLens?: boolean }) {
+function PowerGrid({ test, contactLens, va }: { test?: PrescriptionTest | null; contactLens?: boolean; va: boolean }) {
+  const cols = va ? 4 : 3;
+  const heads = ["SPH", "CYL", "AXIS", ...(va ? ["VA"] : [])];
   const t = (test || {}) as any;
   const extra = [
     t.rightEyePrism || t.leftEyePrism ? ["Prism", t.rightEyePrism, t.leftEyePrism] : null,
@@ -49,27 +54,27 @@ function PowerGrid({ test, contactLens }: { test?: PrescriptionTest | null; cont
         <thead>
           <tr>
             <th className={td} rowSpan={2}></th>
-            <th className={td} colSpan={4}>RIGHT EYE (OD)</th>
-            <th className={td} colSpan={4}>LEFT EYE (OS)</th>
+            <th className={td} colSpan={cols}>RIGHT EYE (OD)</th>
+            <th className={td} colSpan={cols}>LEFT EYE (OS)</th>
           </tr>
-          <tr>{["SPH", "CYL", "AXIS", "VA", "SPH", "CYL", "AXIS", "VA"].map((h, i) => <th key={i} className={td}>{h}</th>)}</tr>
+          <tr>{[...heads, ...heads].map((h, i) => <th key={i} className={td}>{h}</th>)}</tr>
         </thead>
         <tbody>
           <tr>
             <th className={td}>Distance</th>
-            {[...eyeCells(t.rightEyeDv), ...eyeCells(t.leftEyeDv)].map((v, i) => <td key={i} className={td}>{show(v)}</td>)}
+            {[...eyeCells(t.rightEyeDv, va), ...eyeCells(t.leftEyeDv, va)].map((v, i) => <td key={i} className={td}>{text(v)}</td>)}
           </tr>
           <tr>
             <th className={td}>Near</th>
-            {[...eyeCells(t.rightEyeNv), ...eyeCells(t.leftEyeNv)].map((v, i) => <td key={i} className={td}>{show(v)}</td>)}
+            {[...eyeCells(t.rightEyeNv, va), ...eyeCells(t.leftEyeNv, va)].map((v, i) => <td key={i} className={td}>{text(v)}</td>)}
           </tr>
           <tr>
             <th className={td}>Add</th>
-            <td className={td} colSpan={4}>{show(t.rightEyeAdd)}</td>
-            <td className={td} colSpan={4}>{show(t.leftEyeAdd)}</td>
+            <td className={td} colSpan={cols}>{text(t.rightEyeAdd)}</td>
+            <td className={td} colSpan={cols}>{text(t.leftEyeAdd)}</td>
           </tr>
           {extra.map(([label, r, l]) => (
-            <tr key={label}><th className={td}>{label}</th><td className={td} colSpan={4}>{show(r)}</td><td className={td} colSpan={4}>{show(l)}</td></tr>
+            <tr key={label}><th className={td}>{label}</th><td className={td} colSpan={cols}>{text(r)}</td><td className={td} colSpan={cols}>{text(l)}</td></tr>
           ))}
         </tbody>
       </table>
@@ -91,46 +96,49 @@ function Facts({ rows }: { rows: [string, string | null | undefined][] }) {
 /** One A4 page: the prescription alone, or the medical report with every test taken. */
 function RxPage({ rx, shop, report }: { rx: Prescription; shop: RxShop | null; report: boolean }) {
   const r = rx as any;
+  const show = printLayoutOf(shop).prescription;
   const main = primaryTest(rx.tests);
   const others = report ? (rx.tests || []).filter((t) => t !== main) : [];
   return (
     <section data-testid="rx-page" className="mx-auto flex min-h-[277mm] w-[190mm] flex-col gap-5 bg-white p-6 text-black print:p-0" style={{ breakAfter: "page" }}>
       <header className="border-b-2 border-black pb-3 text-center">
+        {/* eslint-disable-next-line @next/next/no-img-element -- a data URL, printed as is */}
+        {show.logo && shop?.logo && <img src={shop.logo} alt="" className="mx-auto mb-2 max-h-16 max-w-48 object-contain" />}
         <h1 className="text-xl font-bold uppercase">{shop?.businessName || "Optical store"}</h1>
-        {shop?.address && <p className="text-[12px] whitespace-pre-line">{shop.address}</p>}
+        {show.address && shop?.address && <p className="text-[12px] whitespace-pre-line">{shop.address}</p>}
         <p className="text-[12px]">{[shop?.phone, shop?.email].filter(Boolean).join(" | ")}</p>
       </header>
       <h2 className="text-center text-sm font-bold uppercase tracking-wide">
-        {report ? "Eye examination report" : rx.prescriptionType === "CONTACT_LENS" ? "Contact lens prescription" : "Eye prescription"}
+        {report ? "Eye examination report" : show.title ? show.title : rx.prescriptionType === "CONTACT_LENS" ? "Contact lens prescription" : "Eye prescription"}
       </h2>
       <Facts rows={[
         ["Patient", rxPatientName(rx)],
         ["Rx number", rx.prescriptionNumber],
         ["Age / gender", [rx.patientAge ? `${rx.patientAge} yrs` : "", rx.patientGender].filter(Boolean).join(" / ")],
         ["Date", date(rx.prescriptionDate || rx.createdAt)],
-        ["Mobile", rx.patientMobile || rx.customerPhone],
+        ["Mobile", show.contact ? rx.patientMobile || rx.customerPhone : null],
         ["Customer", rx.isForFamilyMember ? rx.customerName : null],
       ]} />
-      <PowerGrid test={main} contactLens={rx.prescriptionType === "CONTACT_LENS"} />
+      <PowerGrid test={main} contactLens={rx.prescriptionType === "CONTACT_LENS"} va={show.va} />
       {others.map((t) => (
         <div key={t.testType}>
           <h3 className="mb-1 text-[12px] font-bold uppercase">{TEST_LABELS[t.testType] || t.testType}</h3>
-          <PowerGrid test={t} contactLens={rx.prescriptionType === "CONTACT_LENS"} />
+          <PowerGrid test={t} contactLens={rx.prescriptionType === "CONTACT_LENS"} va={show.va} />
         </div>
       ))}
-      <Facts rows={[
+      {show.lens && <Facts rows={[
         ["Lens type", (rx.lensTypes || []).join(", ")],
         ["Recommended", (r.lensRecommendations || []).join(", ")],
-      ]} />
+      ]} />}
       {report && rx.notes && (
         <div className="text-[12px]"><h3 className="font-bold uppercase">Clinical notes</h3><p className="whitespace-pre-line">{rx.notes}</p></div>
       )}
       <footer className="mt-auto flex items-end justify-between gap-8 pt-12 text-[12px]">
         <p className="whitespace-pre-line">{shop?.prescriptionNote}</p>
-        <div className="min-w-52 border-t border-black pt-1 text-center">
+        {show.signature && <div className="min-w-52 border-t border-black pt-1 text-center">
           <p className="font-medium">{rx.doctorName || "Optometrist"}</p>
           {rx.doctorRegistrationNumber && <p>Reg. no. {rx.doctorRegistrationNumber}</p>}
-        </div>
+        </div>}
       </footer>
     </section>
   );
@@ -156,9 +164,9 @@ function RxCard({ rx, shop }: { rx: Prescription; shop: RxShop | null }) {
             <tr key={side}>
               <th className="border border-black px-1">{side === "right" ? "R" : "L"}</th>
               <td className="border border-black px-1 text-center">{powerSummary(t?.[`${side}EyeDv`])}</td>
-              <td className="border border-black px-1 text-center">{show(t?.[`${side}EyeAdd`])}</td>
-              <td className="border border-black px-1 text-center">{show(t?.[`${side}EyePd`])}</td>
-              <td className="border border-black px-1 text-center">{show(t?.[`${side}EyeDv`]?.va)}</td>
+              <td className="border border-black px-1 text-center">{text(t?.[`${side}EyeAdd`])}</td>
+              <td className="border border-black px-1 text-center">{text(t?.[`${side}EyePd`])}</td>
+              <td className="border border-black px-1 text-center">{text(t?.[`${side}EyeDv`]?.va)}</td>
             </tr>
           ))}
         </tbody>

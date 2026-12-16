@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import { SanityStore } from '@/lib/sanity/db';
 import { signToken } from '@/lib/jwt';
 import { recordLogin } from '@/lib/audit';
+import { clearPinFailures } from '@/lib/auth/pin';
 
 /**
  * In-memory login throttling.
@@ -128,6 +129,7 @@ export async function POST(req: Request) {
     }
 
     clearFailures(key);
+    await clearPinFailures(String(user.id)).catch(() => {});
     await recordLogin(req, user.email, user, 'SUCCESS');
 
     try {

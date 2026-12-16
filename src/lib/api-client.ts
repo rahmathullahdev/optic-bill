@@ -47,6 +47,11 @@ export interface ApiResponse<T> {
   meta?: PaginationMeta;
 }
 
+/** The screen was locked and its session handed in (see AuthProvider.lock). */
+function isLocked(): boolean {
+  try { return Boolean(JSON.parse(localStorage.getItem("optics_session") || "null")?.lockPass); } catch { return false; }
+}
+
 /** Who is signed in, the branch picked in the header bar, and the branch a report is limited to. */
 function sessionHeaders(endpoint: string): Record<string, string> {
   const headers: Record<string, string> = {};
@@ -133,7 +138,8 @@ export async function fetchClient<T>(endpoint: string, options: FetchOptions = {
     }
     
     // Auto-logout if unauthorized (e.g. token expired)
-    if (response.status === 401 && typeof window !== "undefined") {
+    // A locked screen has no session on purpose; it waits for the PIN.
+    if (response.status === 401 && typeof window !== "undefined" && !isLocked()) {
       localStorage.removeItem("optics_session");
       // Prevent redirect loop if already on login page
       if (!window.location.pathname.includes("/login")) {

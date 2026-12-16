@@ -1,4 +1,5 @@
 import { AppShell } from "@/components/layout/AppShell";
+import { LockScreen } from "@/components/auth/LockScreen";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import UpdateBanner from "@/components/system/UpdateBanner";
 import BirthdayOfferTrigger from "@/components/system/BirthdayOfferTrigger";
@@ -11,13 +12,15 @@ export default function DashboardLayout({
 }>) {
   return (
     <ProtectedRoute>
-      <BranchProvider>
-        <AppShell>
-          {children}
-          <UpdateBanner />
-          <BirthdayOfferTrigger />
-        </AppShell>
-      </BranchProvider>
+      <LockScreen>
+        <BranchProvider>
+          <AppShell>
+            {children}
+            <UpdateBanner />
+            <BirthdayOfferTrigger />
+          </AppShell>
+        </BranchProvider>
+      </LockScreen>
     </ProtectedRoute>
   );
 }

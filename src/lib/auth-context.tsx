@@ -17,6 +17,12 @@ interface AuthContextType {
   isLoading: boolean;
   login: (email: string, password?: string, rememberMe?: boolean) => Promise<void>;
   logout: () => void;
+  /** The screen is locked: the session is gone from this browser until the PIN is entered. */
+  locked: boolean;
+  /** It was already locked when the page opened, so nothing behind the lock has loaded. */
+  openedLocked: boolean;
+  lock: () => Promise<void>;
+  unlock: (pin: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -24,6 +30,8 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [locked, setLocked] = useState(false);
+  const [openedLocked, setOpenedLocked] = useState(false);
 
   useEffect(() => {
     const loadSession = () => {
@@ -38,6 +46,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             }
           } else if (parsed.user) {
             setUser(parsed.user);
+            setLocked(Boolean(parsed.lockPass));
+            setOpenedLocked(Boolean(parsed.lockPass));
           }
         } catch (error) {
           console.error("Failed to parse session data", error);
@@ -48,7 +58,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
     
     loadSession();
+    // Locking, unlocking or signing out in one tab does the same in the others.
+    const follow = (e: StorageEvent) => {
+      if (e.key !== "optics_session") return;
+      if (!e.newValue) { window.location.href = "/login"; return; }
+      try { setLocked(Boolean(JSON.parse(e.newValue).lockPass)); } catch { /* a half-written entry: the next event settles it */ }
+    };
+    window.addEventListener("storage", follow);
+    return () => window.removeEventListener("storage", follow);
   }, []);
+
+  const lock = async () => {
+    const res = await fetchClient<{ data: { lockPass: string } }>("/auth/lock", { method: "POST" });
+    const { user: who, expiresAt } = JSON.parse(localStorage.getItem("optics_session") || "{}");
+    localStorage.setItem("optics_session", JSON.stringify({ user: who, expiresAt, lockPass: res.data.lockPass }));
+    setLocked(true);
+  };
+
+  const unlock = async (pin: string) => {
+    const { lockPass, user: who, expiresAt } = JSON.parse(localStorage.getItem("optics_session") || "{}");
+    const res = await fetchClient<{ data: { token: string } }>("/auth/unlock", { method: "POST", data: { lockPass, pin } });
+    localStorage.setItem("optics_session", JSON.stringify({ token: res.data.token, user: who, expiresAt }));
+    setLocked(false);
+    setOpenedLocked(false);
+  };
 
   const login = async (email: string, password?: string, rememberMe?: boolean) => {
     try {
@@ -82,7 +115,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, login, logout }}>
+    <AuthContext.Provider value={{ user, isLoading, login, logout, locked, openedLocked, lock, unlock }}>
       {children}
     </AuthContext.Provider>
   );

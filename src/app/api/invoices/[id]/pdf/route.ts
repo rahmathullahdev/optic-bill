@@ -2,6 +2,7 @@
 import PDFDocument from 'pdfkit';
 import { SanityStore } from '@/lib/sanity/db';
 import { billTitle, isOrder } from '@/lib/invoices/stage';
+import { printLayoutOf } from '@/lib/settings/print-layout';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { formatMoney } from '@/lib/billing';
 import { invoiceTotal } from '@/lib/reports';
@@ -23,12 +24,17 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     const chunks: Buffer[] = [];
     doc.on('data', (chunk: Buffer) => chunks.push(chunk));
 
+    const layout = printLayoutOf(settings).invoice;
+    if (layout.logo && settings.logo) {
+      // A picture pdfkit cannot read must not stop the bill.
+      try { doc.image(settings.logo, (doc.page.width - 120) / 2, doc.y, { fit: [120, 50], align: 'center' }); doc.y += 56; } catch (e) { console.error('Logo not printed:', e); }
+    }
     doc.fontSize(18).text(businessName, { align: 'center' });
     if (settings.address) doc.fontSize(9).text(settings.address, { align: 'center' });
     const contact = [settings.phone, settings.email, settings.gstNumber ? `GSTIN: ${settings.gstNumber}` : ''].filter(Boolean).join(' | ');
     if (contact) doc.fontSize(9).text(contact, { align: 'center' });
     doc.moveDown(0.5);
-    doc.fontSize(14).text(billTitle(invoice), { align: 'center', underline: true });
+    doc.fontSize(14).text((!isOrder(invoice) && layout.title) || billTitle(invoice), { align: 'center', underline: true });
     doc.moveDown();
 
     const left = [`${isOrder(invoice) ? 'Order' : 'Invoice'} No: ${invoice.invoiceNumber || id}`, `Date: ${new Date(invoice.invoiceDate || invoice.createdAt).toLocaleDateString('en-IN')}`, `Status: ${invoice.status || ''}`, invoice.deliveryStatus ? `Delivery: ${invoice.deliveryStatus}` : ''].filter(Boolean).join('\n');
@@ -95,7 +101,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       doc.y = y + (isTotal ? 18 : 13);
     }
     doc.font('Helvetica').fontSize(9).moveDown();
-    doc.text('Thank you for your business!', { align: 'center' });
+    doc.x = doc.page.margins.left; // the totals left it at the right-hand column
+    if (layout.thanks) doc.text(layout.thanks, { align: 'center' });
     if (settings.invoiceTerms) doc.moveDown(0.5).fontSize(8).text(settings.invoiceTerms, { align: 'center' });
 
     doc.end();

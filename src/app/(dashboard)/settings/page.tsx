@@ -6,6 +6,9 @@ import { ProductHeader } from "@/components/products/ProductHeader";
 import { SettingsSection } from "@/components/settings/SettingsSection";
 import { SystemUpdates } from "@/components/settings/SystemUpdates";
 import { SalesPrintSettings } from "@/components/settings/SalesPrintSettings";
+import { PrintLayoutSettings } from "@/components/settings/PrintLayoutSettings";
+import { ApiKeysSettings } from "@/components/settings/ApiKeysSettings";
+import { printLayoutOf } from "@/lib/settings/print-layout";
 import { PosShortcuts } from "@/components/settings/PosShortcuts";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -85,6 +88,8 @@ export default function SettingsPage() {
         invoiceTerms: settings.invoiceTerms?.trim() || null,
         prescriptionNote: settings.prescriptionNote?.trim() || null,
         ...(settings.barcodeLabel ? { barcodeLabel: settings.barcodeLabel } : {}),
+        ...(settings.printLayout ? { printLayout: printLayoutOf(settings) } : {}),
+        logo: settings.logo ?? null,
       });
       toast.success("Settings updated successfully.");
     } catch (error: any) {
@@ -133,6 +138,12 @@ export default function SettingsPage() {
               Sales, Forms & Printing
             </button>
             <button 
+              onClick={() => setActiveTab("print-layouts")}
+              className={`px-4 py-2 rounded-md font-medium text-sm text-left transition-colors whitespace-nowrap ${activeTab === "print-layouts" ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}
+            >
+              Print Layouts
+            </button>
+            <button 
               onClick={() => setActiveTab("preferences")}
               className={`px-4 py-2 rounded-md font-medium text-sm text-left transition-colors whitespace-nowrap ${activeTab === "preferences" ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}
             >
@@ -143,6 +154,12 @@ export default function SettingsPage() {
               className={`px-4 py-2 rounded-md font-medium text-sm text-left transition-colors whitespace-nowrap ${activeTab === "system-tools" ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}
             >
               System Tools
+            </button>
+            <button 
+              onClick={() => setActiveTab("api-access")}
+              className={`px-4 py-2 rounded-md font-medium text-sm text-left transition-colors whitespace-nowrap ${activeTab === "api-access" ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}
+            >
+              API Access
             </button>
             <button 
               onClick={() => setActiveTab("license")}
@@ -188,7 +205,7 @@ export default function SettingsPage() {
         </aside>
 
         {/* Main Content Area */}
-        <div className="flex-1 pb-24">
+        <div className="min-w-0 flex-1 pb-24">
           
           {activeTab === "business" && (
             <div className="animate-in fade-in slide-in-from-bottom-2 duration-300">
@@ -364,6 +381,14 @@ export default function SettingsPage() {
               <SalesPrintSettings settings={settings} onChange={(patch) => setSettings((prev) => (prev ? { ...prev, ...patch } : null))} onSave={handleSave} />
             </div>
           )}
+
+          {activeTab === "print-layouts" && (
+            <div className="animate-in fade-in slide-in-from-bottom-2 duration-300">
+              <PrintLayoutSettings settings={settings} onChange={(patch) => setSettings((prev) => (prev ? { ...prev, ...patch } : null))} onSave={handleSave} />
+            </div>
+          )}
+
+          {activeTab === "api-access" && <ApiKeysSettings />}
 
           {activeTab === "preferences" && (
             <div className="animate-in fade-in slide-in-from-bottom-2 duration-300">
