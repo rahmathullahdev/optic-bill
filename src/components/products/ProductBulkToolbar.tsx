@@ -17,11 +17,12 @@ import {
   Download, 
   Package,
   FolderTree,
+  Percent,
   TrendingDown,
   Ban
 } from "lucide-react";
 
-export type ProductBulkActionType = "activate" | "deactivate" | "delete" | "export" | "stock" | "category" | "allow-negative" | "disallow-negative";
+export type ProductBulkActionType = "activate" | "deactivate" | "delete" | "export" | "stock" | "category" | "gst" | "allow-negative" | "disallow-negative";
 
 interface ProductBulkToolbarProps {
   selectedCount: number;
@@ -78,6 +79,10 @@ export function ProductBulkToolbar({
               <DropdownMenuItem onClick={() => onAction("category")}>
                 <FolderTree className="mr-2 h-4 w-4 text-purple-600" />
                 Assign Category
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => onAction("gst")}>
+                <Percent className="mr-2 h-4 w-4 text-primary" />
+                Change GST
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={() => onAction("allow-negative")}>

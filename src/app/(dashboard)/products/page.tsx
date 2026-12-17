@@ -34,6 +34,7 @@ import { ProductBulkToolbar, ProductBulkActionType } from "@/components/products
 import { BulkActionConfirmation } from "@/components/products/BulkActionConfirmation";
 import { BulkStockModal } from "@/components/products/BulkStockModal";
 import { BulkCategoryModal } from "@/components/products/BulkCategoryModal";
+import { BulkGstModal } from "@/components/products/BulkGstModal";
 import { ProductExportModal } from "@/components/products/ProductExportModal";
 import { InventoryService } from "@/services/inventory.service";
 
@@ -92,6 +93,7 @@ export default function ProductsPage() {
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [isBulkStockOpen, setIsBulkStockOpen] = useState(false);
   const [isBulkCategoryOpen, setIsBulkCategoryOpen] = useState(false);
+  const [isBulkGstOpen, setIsBulkGstOpen] = useState(false);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
 
   // Server-filtered page of products
@@ -128,6 +130,8 @@ export default function ProductsPage() {
       setIsBulkStockOpen(true);
     } else if (action === "category") {
       setIsBulkCategoryOpen(true);
+    } else if (action === "gst") {
+      setIsBulkGstOpen(true);
     } else if (action === "export") {
       setIsExportModalOpen(true);
     } else {
@@ -222,6 +226,22 @@ export default function ProductsPage() {
     } finally {
       setIsProcessingBulk(false);
     }
+  };
+
+  const handleBulkGstConfirm = async (gstPercent: number) => {
+    const selectedIds = getSelectedProductIds();
+    if (selectedIds.length === 0) return;
+
+    setIsProcessingBulk(true);
+    const results = await Promise.allSettled(selectedIds.map(id => ProductService.updateProduct(id, { gstPercent })));
+    const failed = selectedIds.filter((_, i) => results[i].status === "rejected");
+    const done = selectedIds.length - failed.length;
+    if (failed.length) toast.error(`GST changed on ${done} products. ${failed.length} could not be changed and are still selected; please try again.`);
+    else toast.success(`GST is now ${gstPercent}% on ${done} product${done === 1 ? "" : "s"}.`);
+    setRowSelection(Object.fromEntries(failed.map(id => [id, true])));
+    setIsBulkGstOpen(false);
+    setIsProcessingBulk(false);
+    refetch();
   };
 
   const handleQuickStockUpdate = (product: ApiProduct) => {
@@ -385,6 +405,15 @@ export default function ProductsPage() {
         selectedCount={Object.keys(rowSelection).filter(k => rowSelection[k]).length} 
         isProcessing={isProcessingBulk} 
         categories={categories}
+      />
+
+      <BulkGstModal
+        key={String(isBulkGstOpen)}
+        isOpen={isBulkGstOpen}
+        onClose={() => setIsBulkGstOpen(false)}
+        onConfirm={handleBulkGstConfirm}
+        selectedCount={getSelectedProductIds().length}
+        isProcessing={isProcessingBulk}
       />
 
       {/* Quick Stock Update Modal */}
