@@ -30,9 +30,11 @@ export const phoneKey = (value: unknown) => {
 
 export const ageFromDob = (dob?: string | null) => {
   if (!dob) return "";
-  const birth = new Date(dob);
-  if (Number.isNaN(birth.getTime())) return "";
-  const years = Math.floor((Date.now() - birth.getTime()) / (365.25 * 24 * 60 * 60 * 1000));
+  const [y, m, d] = String(dob).slice(0, 10).split("-").map(Number);
+  if (!y || !m || !d) return "";
+  // Calendar years, so the age goes up on the birthday itself.
+  const now = new Date();
+  const years = now.getFullYear() - y - (now.getMonth() + 1 < m || (now.getMonth() + 1 === m && now.getDate() < d) ? 1 : 0);
   return years >= 0 ? String(years) : "";
 };
 
@@ -67,7 +69,7 @@ export function toInlineCustomerPayload(v: WalkInCustomerValue) {
 const customerDob = (c: ApiCustomer) => (c.dateOfBirth ? String(c.dateOfBirth).split("T")[0] : "");
 
 /** Age for a customer: from the date of birth, or the age recorded at a visit plus the years since. */
-const customerAge = (c: ApiCustomer) => {
+export const customerAge = (c: ApiCustomer) => {
   const dob = customerDob(c);
   if (dob) return ageFromDob(dob);
   const rec = c as any;

@@ -36,6 +36,7 @@ import { exportToXLSX } from "@/lib/export";
 import { whatsappLink } from "@/lib/whatsapp";
 import { useFetch } from "@/hooks/useApi";
 import { messageRule, renderMessage } from "@/lib/messages/events";
+import { customerAge } from "@/components/customers/WalkInCustomerFields";
 import type { ApiSettings } from "@/services/settings.service";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Ticket } from "lucide-react";
@@ -161,6 +162,7 @@ function CustomerCard({
             <span className="flex items-center gap-1">
               <Phone className="h-3 w-3 shrink-0" /> {customer.phone}
             </span>
+            {customerAge(customer) && <span>Age {customerAge(customer)}</span>}
             {customer.email && (
               <span className="flex items-center gap-1 min-w-0 break-all">
                 <Mail className="h-3 w-3 shrink-0" /> {customer.email}
@@ -248,6 +250,8 @@ export default function MarketingDashboard() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [hideDnd, setHideDnd] = useState(false);
+  const [ageFrom, setAgeFrom] = useState("");
+  const [ageTo, setAgeTo] = useState("");
   const [range, setRange] = useState<Range>("month");
   const [from, setFrom] = useState(() => localDay());
   const [to, setTo] = useState(() => localDay(30));
@@ -287,6 +291,11 @@ export default function MarketingDashboard() {
   const filter = (list: ApiCustomer[]) =>
     list
       .filter((c) => !hideDnd || !c.isDnd)
+      .filter((c) => {
+        if (!ageFrom && !ageTo) return true;
+        const age = customerAge(c);
+        return age !== "" && (!ageFrom || Number(age) >= Number(ageFrom)) && (!ageTo || Number(age) <= Number(ageTo));
+      })
       .filter((c) =>
         search === "" ||
         c.fullName.toLowerCase().includes(search.toLowerCase()) ||
@@ -298,12 +307,12 @@ export default function MarketingDashboard() {
 
   const exportExcel = () => {
     const row = (c: ApiCustomer, occasion: string, date?: string | null) => ({
-      occasion, date: date ? new Date(date).toLocaleDateString("en-IN", { day: "2-digit", month: "short" }) : "", name: c.fullName, mobile: c.phone, mobile2: c.phone2, email: c.email, city: c.city, dnd: c.isDnd ? "Yes" : "",
+      occasion, date: date ? new Date(date).toLocaleDateString("en-IN", { day: "2-digit", month: "short" }) : "", name: c.fullName, age: customerAge(c), mobile: c.phone, mobile2: c.phone2, email: c.email, city: c.city, dnd: c.isDnd ? "Yes" : "",
     });
     exportToXLSX(
       [...filteredBdays.map((c) => row(c, "Birthday", c.dateOfBirth)), ...filteredAnnivs.map((c) => row(c, "Anniversary", c.anniversaryDate))],
       [
-        { header: "Occasion", key: "occasion" }, { header: "Date", key: "date" }, { header: "Name", key: "name" }, { header: "Mobile", key: "mobile" }, { header: "Mobile 2", key: "mobile2" },
+        { header: "Occasion", key: "occasion" }, { header: "Date", key: "date" }, { header: "Name", key: "name" }, { header: "Age", key: "age" }, { header: "Mobile", key: "mobile" }, { header: "Mobile 2", key: "mobile2" },
         { header: "Email", key: "email" }, { header: "City", key: "city" }, { header: "DND", key: "dnd" },
       ],
       "birthdays-anniversaries",
@@ -437,6 +446,11 @@ export default function MarketingDashboard() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <Input type="number" min={0} max={120} aria-label="Age from" placeholder="Age from" className="w-[112px]" value={ageFrom} onChange={(e) => setAgeFrom(e.target.value)} />
+              <span className="text-sm text-muted-foreground">to</span>
+              <Input type="number" min={0} max={120} aria-label="Age to" placeholder="Age to" className="w-[112px]" value={ageTo} onChange={(e) => setAgeTo(e.target.value)} />
             </div>
             <Button
               variant={hideDnd ? "default" : "outline"}
