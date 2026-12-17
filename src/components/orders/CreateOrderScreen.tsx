@@ -45,6 +45,7 @@ import { PrintableReceipt } from "@/components/invoices/PrintableReceipt";
 import { useReactToPrint } from "react-to-print";
 import { isOrder } from "@/lib/invoices/stage";
 import { needsLabJob } from "@/lib/products/product-type";
+import type { StaffName } from "@/services/user.service";
 import { SettingsService, ApiSettings } from "@/services/settings.service";
 import { dayKey } from "@/lib/dates";
 import type { FreePackage } from "@/lib/products/free-packages";
@@ -99,8 +100,8 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
   const { stockHere } = useBranches();
   
   // Load users for salesperson dropdown
-  const { data: usersResponse } = useFetch<{ success: boolean; data: { id: string; fullName: string; role: string }[] }>('/users');
-  const staffUsers = usersResponse?.data || [];
+  const { data: usersResponse } = useFetch<{ success: boolean; data: StaffName[] }>('/users/staff');
+  const staffUsers = (usersResponse?.data || []).filter((u) => u.isActive);
   
   // Payment State
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("CASH");

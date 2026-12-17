@@ -34,7 +34,14 @@ export interface UserResponse {
   };
 }
 
+/** What the salesperson lists need; every role may read it. */
+export interface StaffName { id: string; fullName: string; isActive: boolean }
+
 export class UserService {
+  static async getStaff(): Promise<StaffName[]> {
+    return (await fetchClient<{ data: StaffName[] }>("/users/staff")).data || [];
+  }
+
   static async getAll(query: UserQuery = {}): Promise<UserResponse> {
     const params = new URLSearchParams();
     if (query.page) params.append("page", query.page.toString());

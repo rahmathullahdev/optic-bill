@@ -81,8 +81,8 @@ function OrdersList({ view = "all" }: { view?: OrdersView }) {
 
   useEffect(() => {
     let alive = true;
-    UserService.getAll({ limit: 200 })
-      .then((res) => { if (alive) setStaff((res.records || []).map((u) => ({ id: String(u.id), fullName: u.fullName || u.email }))); })
+    UserService.getStaff()
+      .then((rows) => { if (alive) setStaff(rows); })
       .catch(() => {});
     SettingsService.getSettings().then((s) => { if (alive) setSettings(s); }).catch(() => {});
     return () => { alive = false; };
