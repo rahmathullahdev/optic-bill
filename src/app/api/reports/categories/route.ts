@@ -3,6 +3,7 @@ import { reportBranch } from '@/lib/branches';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { parseRange, invoicesInRange, aggregateLines, sumBy, loadInvoices } from '@/lib/reports';
+import { sameCategoryId, shortCategoryId } from '@/lib/category-id';
 
 export async function GET(req: Request) {
   const authGuard = await requireAuth(req);
@@ -24,7 +25,7 @@ export async function GET(req: Request) {
     for (const [productId, agg] of Object.entries(lines)) {
       const product = products.find((p: any) => String(p.id) === productId);
       if (!product) continue;
-      const catKey = String(product.categoryId ?? '');
+      const catKey = shortCategoryId(product.categoryId);
       if (!soldByCategory.has(catKey)) soldByCategory.set(catKey, { units: 0, revenue: 0 });
       const acc = soldByCategory.get(catKey)!;
       acc.units += agg.unitsSold;
@@ -32,13 +33,13 @@ export async function GET(req: Request) {
     }
 
     const breakdown = categories.map((cat: any) => {
-      const catProducts = products.filter((p: any) => String(p.categoryId) === String(cat.id));
+      const catProducts = products.filter((p: any) => sameCategoryId(p.categoryId, cat.id));
       const stock = sumBy(catProducts, (p: any) => Number(p.stockQuantity || 0));
       const inventoryValue = sumBy(
         catProducts,
         (p: any) => (Number(p.stockQuantity) || 0) * (Number(p.costPrice) || 0)
       );
-      const sold = soldByCategory.get(String(cat.id)) || { units: 0, revenue: 0 };
+      const sold = soldByCategory.get(shortCategoryId(cat.id)) || { units: 0, revenue: 0 };
 
       return {
         id: cat.id,
@@ -54,7 +55,7 @@ export async function GET(req: Request) {
 
     // Products with a missing or unknown categoryId still need somewhere to go.
     const orphans = products.filter(
-      (p: any) => !categories.some((c: any) => String(c.id) === String(p.categoryId))
+      (p: any) => !categories.some((c: any) => sameCategoryId(c.id, p.categoryId))
     );
     if (orphans.length) {
       const orphanSold = orphans.reduce((acc: number, p: any) => {

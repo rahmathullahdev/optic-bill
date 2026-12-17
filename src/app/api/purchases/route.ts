@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { SanityStore } from '@/lib/sanity/db';
+import { categoryIdForms } from '@/lib/category-id';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { nextDocumentNumber } from '@/lib/sanity/documentNumber';
 import { buildPurchaseFields } from '@/lib/purchases/totals';
@@ -47,7 +48,7 @@ export async function GET(req: Request) {
     // Product type: keep bills that have at least one line of that category.
     const productType = (searchParams.get('productType') || '').trim();
     if (productType) {
-      const products = await SanityStore.fetchAll('product', '(categoryId == $cat || category == $cat || category->name == $cat)', { cat: productType });
+      const products = await SanityStore.fetchAll('product', '(categoryId in [$short, $long] || category == $cat || category->name == $cat)', { cat: productType, ...categoryIdForms(productType) });
       const ids = new Set(products.map((p: any) => String(p.id || p._id)));
       purchases = purchases.filter((p: any) => (Array.isArray(p.items) ? p.items : []).some((it: any) => ids.has(String(it.productId))));
     }

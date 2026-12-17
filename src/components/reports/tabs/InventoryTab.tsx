@@ -5,6 +5,7 @@ import { ReportCard } from "@/components/reports/ReportCard";
 import { Package, TrendingUp } from "lucide-react";
 import { ReportService, InventoryReportData } from "@/services/report.service";
 import { OpticsLoader } from "@/components/ui/optics-loader";
+import { formatCurrency } from "@/lib/utils";
 
 export function InventoryTab() {
   const [data, setData] = useState<InventoryReportData | null>(null);
@@ -43,7 +44,7 @@ export function InventoryTab() {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <ReportCard 
           title="Total Stock Value" 
-          value={`₹${data.kpis.inventoryValue.toLocaleString()}`} 
+          value={formatCurrency(data.kpis.inventoryValue)} 
           icon={Package}
         />
         <ReportCard 
@@ -76,7 +77,7 @@ export function InventoryTab() {
                   <tr key={i} className="border-b border-border hover:bg-muted/30">
                     <td className="px-4 py-3">{cat.category}</td>
                     <td className="px-4 py-3 text-right">{cat.stock.toLocaleString()}</td>
-                    <td className="px-4 py-3 text-right font-medium">₹{cat.value.toLocaleString()}</td>
+                    <td className="px-4 py-3 text-right font-medium">{formatCurrency(cat.value)}</td>
                   </tr>
                 ))
               ) : (

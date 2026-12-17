@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ApiProduct } from "@/services/product.service";
 import { ApiCategory } from "@/services/category.service";
@@ -11,6 +11,7 @@ import { useRouter } from "next/navigation";
 import { handleRowClick } from "@/lib/table-utils";
 import { inTransit, stockAt } from "@/lib/inventory/places";
 import type { ApiLocation } from "@/types/location";
+import { sameCategoryId } from "@/lib/category-id";
 
 interface StockTableProps {
   products: ApiProduct[];
@@ -54,7 +55,6 @@ export function StockTable({
               <TableHead>Product Info</TableHead>
               <TableHead>Category</TableHead>
               <TableHead className="text-right">Current Stock</TableHead>
-              <TableHead className="text-right">Available</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Last Updated</TableHead>
               <TableHead className="text-right">Actions</TableHead>
@@ -66,7 +66,6 @@ export function StockTable({
                 <TableCell className="px-4"><div className="h-4 w-4 bg-muted rounded animate-pulse" /></TableCell>
                 <TableCell><div className="h-4 bg-muted rounded animate-pulse w-3/4 mb-2" /><div className="h-3 bg-muted rounded animate-pulse w-1/2" /></TableCell>
                 <TableCell><div className="h-4 bg-muted rounded animate-pulse w-24" /></TableCell>
-                <TableCell className="text-right"><div className="h-4 bg-muted rounded animate-pulse w-12 ml-auto" /></TableCell>
                 <TableCell className="text-right"><div className="h-4 bg-muted rounded animate-pulse w-12 ml-auto" /></TableCell>
                 <TableCell><div className="h-6 bg-muted rounded-full animate-pulse w-20" /></TableCell>
                 <TableCell><div className="h-4 bg-muted rounded animate-pulse w-24" /></TableCell>
@@ -104,8 +103,6 @@ export function StockTable({
             <TableHead className="w-[300px]">Product Info</TableHead>
             <TableHead>Category</TableHead>
             <TableHead className="text-right">Current Stock</TableHead>
-            <TableHead className="text-right text-muted-foreground">Reserved</TableHead>
-            <TableHead className="text-right font-medium">Available</TableHead>
             <TableHead>Status</TableHead>
             <TableHead>Last Updated</TableHead>
             <TableHead className="text-right pr-4">Actions</TableHead>
@@ -114,11 +111,9 @@ export function StockTable({
         <TableBody>
           {products.map((product) => {
             const currentStock = Number((product as any).stockQuantity ?? (product as any).stock ?? 0);
-            const reservedStock = 0; // Simulated for now since API doesn't provide it
-            const availableStock = currentStock - reservedStock;
             
             const { status } = calculateStockStatus(currentStock, product.minStockAlert);
-            const category = categories.find(c => c.id === product.categoryId);
+            const category = categories.find(c => sameCategoryId(c.id, product.categoryId));
             
             let dateStr = "Unknown";
             const dateObj = new Date(product.updatedAt || product.createdAt || 0);
@@ -146,7 +141,7 @@ export function StockTable({
                 <TableCell data-label="Product">
                   <div className="flex flex-col">
                     <span className="font-medium text-foreground">{product.name}</span>
-                    <span className="text-xs text-muted-foreground">{product.sku}</span>
+                    <span className="text-xs text-muted-foreground">{product.sku}{product.trayNo ? ` · Tray ${product.trayNo}` : ""}</span>
                   </div>
                 </TableCell>
                 <TableCell data-label="Category">
@@ -164,12 +159,6 @@ export function StockTable({
                     {branches.map((b) => <div key={b.id}>{b.name}: {stockAt(product, { branch: placeOf(b), all: branches.map(placeOf) })}</div>)}
                     {inTransit(product) > 0 && <div>In transit: {inTransit(product)}</div>}
                   </div>}
-                </TableCell>
-                <TableCell className="text-right text-muted-foreground text-sm" data-label="Reserved">
-                  {reservedStock}
-                </TableCell>
-                <TableCell className="text-right font-bold text-primary" data-label="Available">
-                  {availableStock}
                 </TableCell>
                 <TableCell data-label="Status">
                   <StockStatusBadge status={status as StockStatus} />

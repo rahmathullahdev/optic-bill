@@ -22,6 +22,7 @@ import { ExportService } from "@/services/export.service";
 
 import { BulkStockToolbar } from "@/components/inventory/BulkStockToolbar";
 import { BulkAdjustmentModal } from "@/components/inventory/BulkAdjustmentModal";
+import { sameCategoryId } from "@/lib/category-id";
 
 export default function StockListingPage() {
   // Supplier / bill filters are resolved server-side (products on matching purchases).
@@ -75,7 +76,7 @@ export default function StockListingPage() {
     }
 
     if (categoryFilter !== "all") {
-      result = result.filter(p => p.categoryId?.toString() === categoryFilter);
+      result = result.filter(p => sameCategoryId(p.categoryId, categoryFilter));
     }
 
     if (statusFilter !== "all") {

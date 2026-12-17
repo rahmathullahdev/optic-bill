@@ -3,6 +3,7 @@ import { reportBranch } from '@/lib/branches';
 import { stockAt, stockOf } from '@/lib/inventory/stock';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
+import { sameCategoryId } from '@/lib/category-id';
 import {
   parseRange,
   invoicesInRange,
@@ -60,7 +61,7 @@ export async function GET(req: Request) {
     );
 
     const scoped = categoryFilter && categoryFilter !== 'all'
-      ? products.filter((p: any) => String(p.categoryId) === String(categoryFilter))
+      ? products.filter((p: any) => sameCategoryId(p.categoryId, categoryFilter))
       : products;
 
     const scopedStock = scoped.map((p: any) => ({
@@ -93,7 +94,7 @@ export async function GET(req: Request) {
 
     const categoryBreakdown = categories
       .map((cat: any) => {
-        const catProducts = products.filter((p: any) => String(p.categoryId) === String(cat.id));
+        const catProducts = products.filter((p: any) => sameCategoryId(p.categoryId, cat.id));
         const stock = sumBy(catProducts, (p: any) => stockHere(p));
         return {
           category: cat.name,

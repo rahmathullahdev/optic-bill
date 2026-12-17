@@ -15,6 +15,7 @@ import { useFetch } from "@/hooks/useApi";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AlertTriangle, AlertOctagon, AlertCircle, BellRing, Box } from "lucide-react";
 import { StockPagination } from "@/components/inventory/StockPagination";
+import { sameCategoryId } from "@/lib/category-id";
 import { toast } from "sonner";
 
 export default function LowStockAlertsPage() {
@@ -70,7 +71,7 @@ export default function LowStockAlertsPage() {
     }
 
     if (categoryFilter !== "all") {
-      result = result.filter(p => p.categoryId?.toString() === categoryFilter);
+      result = result.filter(p => sameCategoryId(p.categoryId, categoryFilter));
     }
 
     if (severityFilter !== "all") {
@@ -207,7 +208,7 @@ export default function LowStockAlertsPage() {
               </TableHeader>
               <TableBody>
                 {paginatedAlerts.map((product) => {
-                  const category = categories.find(c => c.id === product.categoryId);
+                  const category = categories.find(c => sameCategoryId(c.id, product.categoryId));
                   
                   return (
                     <TableRow key={product.id} className="hover:bg-muted/50 transition-colors">

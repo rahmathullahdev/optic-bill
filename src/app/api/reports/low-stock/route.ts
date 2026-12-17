@@ -3,6 +3,7 @@ import { reportBranch } from '@/lib/branches';
 import { stockAt, stockOf } from '@/lib/inventory/stock';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
+import { shortCategoryId } from '@/lib/category-id';
 
 export async function GET(req: Request) {
   const authGuard = await requireAuth(req);
@@ -12,7 +13,7 @@ export async function GET(req: Request) {
     const at = await reportBranch(req);
     const products = (await SanityStore.fetchAll('product')) as any[];
     const categories = (await SanityStore.fetchAll('category')) as any[];
-    const categoryName = new Map(categories.map((c: any) => [String(c.id), c.name]));
+    const categoryName = new Map(categories.map((c: any) => [shortCategoryId(c.id), c.name]));
 
     const rows = products
       .map((p: any) => {
@@ -22,7 +23,7 @@ export async function GET(req: Request) {
           ...p,
           stock,
           minStockAlert: threshold,
-          categoryName: categoryName.get(String(p.categoryId)) || 'Uncategorised',
+          categoryName: categoryName.get(shortCategoryId(p.categoryId)) || 'Uncategorised',
           // Surfaced so the table can highlight the more urgent rows.
           stockStatus: stock <= 0 ? 'OUT' : stock <= threshold ? 'LOW' : 'OK',
           shortfall: stock >= threshold ? 0 : threshold - stock,

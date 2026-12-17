@@ -1,6 +1,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ApiProduct } from "@/services/product.service";
 import { ApiCategory } from "@/services/category.service";
+import { sameCategoryId } from "@/lib/category-id";
 import { PieChart } from "lucide-react";
 
 interface CategoryStockSummaryProps {
@@ -12,7 +13,7 @@ interface CategoryStockSummaryProps {
 export function CategoryStockSummary({ products, categories, isLoading }: CategoryStockSummaryProps) {
   // Compute category breakdown
   const categoryStats = categories.map(cat => {
-    const catProducts = products.filter(p => String(p.categoryId) === String(cat.id));
+    const catProducts = products.filter(p => sameCategoryId(p.categoryId, cat.id));
     const totalStock = catProducts.reduce((sum, p) => sum + ((p as any).stockQuantity ?? p.stock ?? (p as any).currentStock ?? 0), 0);
     const value = catProducts.reduce((sum, p) => sum + (((p as any).stockQuantity ?? p.stock ?? (p as any).currentStock ?? 0) * (p.costPrice || 0)), 0);
     return {

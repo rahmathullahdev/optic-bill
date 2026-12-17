@@ -29,6 +29,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { ApiCategory } from "@/services/category.service";
+import { sameCategoryId } from "@/lib/category-id";
 
 interface CategorySelectorProps {
   categories: ApiCategory[];
@@ -64,14 +65,14 @@ export function CategorySelector({ categories, value, onValueChange, error }: Ca
   const activeCategories = [...categories]
     .filter((c) => c.isActive !== false)
     .sort((a, b) => getCategoryRank(a.name) - getCategoryRank(b.name));
-  const selectedCategory = activeCategories.find((cat) => cat.id === value);
+  const selectedCategory = activeCategories.find((cat) => sameCategoryId(cat.id, value));
 
   return (
     <div className="space-y-2.5">
       {/* Quick Category Selection Pills */}
       <div className="flex flex-wrap gap-1.5 sm:gap-2">
         {activeCategories.map((cat) => {
-          const isSelected = value === cat.id;
+          const isSelected = sameCategoryId(cat.id, value);
           return (
             <button
               key={cat.id}
@@ -140,7 +141,7 @@ export function CategorySelector({ categories, value, onValueChange, error }: Ca
                     <Check
                       className={cn(
                         "h-4 w-4 text-primary",
-                        value === category.id ? "opacity-100" : "opacity-0"
+                        sameCategoryId(category.id, value) ? "opacity-100" : "opacity-0"
                       )}
                     />
                   </CommandItem>
