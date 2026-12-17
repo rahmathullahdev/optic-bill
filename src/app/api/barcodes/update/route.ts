@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
-import { productWithBarcode } from '@/lib/products/barcode';
+import { barcodeChange, productWithBarcode } from '@/lib/products/barcode';
 
 /** Change a product's barcode number (e.g. to the maker's printed code); the old one is kept for lookups. */
 export async function POST(req: Request) {
@@ -15,16 +15,6 @@ export async function POST(req: Request) {
   if (String(product.barcode || '') === barcode) return NextResponse.json({ success: true, data: { id: productId, barcode } });
   const clash = await productWithBarcode(barcode, productId);
   if (clash) return NextResponse.json({ success: false, message: `Barcode ${barcode} is already used by "${clash.name}"` }, { status: 409 });
-  const now = new Date().toISOString();
-  await SanityStore.update('product', productId, {
-    barcode,
-    previousBarcode: product.barcode || null,
-    barcodeUpdatedAt: now,
-    barcodeUpdatedBy: auth.id,
-    // A new number needs a new sticker.
-    barcodePrinted: false,
-    barcodePrintedAt: null,
-    barcodeConfirmedAt: null,
-  });
+  await SanityStore.update('product', productId, barcodeChange(product, barcode, auth.id));
   return NextResponse.json({ success: true, data: { id: productId, barcode, previousBarcode: product.barcode || null } });
 }

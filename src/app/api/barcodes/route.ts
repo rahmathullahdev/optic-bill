@@ -6,7 +6,8 @@ import { barcodeStatus } from '@/lib/products/barcode';
 /**
  * Product-level barcode register. Every product carries one barcode; its
  * lifecycle is PENDING_PRINT -> PRINTED -> CONFIRMED (sticker checked on the
- * shelf). `status=ACTIVE` is kept for older callers and means printed or confirmed.
+ * shelf). `status=ACTIVE` is kept for older callers and means printed or confirmed;
+ * `status=EDITED` lists products whose barcode number was changed, whatever their stage.
  */
 export async function GET(req: Request) {
   const auth = await requireAuth(req); if (isAuthResponse(auth)) return auth;
@@ -36,13 +37,15 @@ export async function GET(req: Request) {
     status: barcodeStatus(p),
   })).filter((b: any) => {
     if (status === 'ACTIVE') { if (b.status === 'PENDING_PRINT') return false; }
+    else if (status === 'EDITED') { if (!b.previousBarcode) return false; }
     else if (status && b.status !== status) return false;
     if (categoryId && categoryId !== 'all' && b.categoryId !== categoryId && b.categoryId !== `category.${categoryId}`) return false;
     if (search && ![b.barcode, b.productName, b.sku, b.brand].some((v) => String(v || '').toLowerCase().includes(search))) return false;
     return true;
   });
-  rows.sort((a: any, b: any) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
-  const counts = { PENDING_PRINT: 0, PRINTED: 0, CONFIRMED: 0 } as Record<string, number>;
-  products.forEach((p: any) => { counts[barcodeStatus(p)] += 1; });
+  const newest = status === 'EDITED' ? 'barcodeUpdatedAt' : 'createdAt';
+  rows.sort((a: any, b: any) => String(b[newest] || '').localeCompare(String(a[newest] || '')));
+  const counts = { PENDING_PRINT: 0, PRINTED: 0, CONFIRMED: 0, EDITED: 0 } as Record<string, number>;
+  products.forEach((p: any) => { counts[barcodeStatus(p)] += 1; if (p.previousBarcode) counts.EDITED += 1; });
   return NextResponse.json({ success: true, data: rows, meta: { counts } });
 }

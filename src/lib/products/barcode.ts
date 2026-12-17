@@ -35,3 +35,14 @@ export function barcodeStatus(p: { barcodePrinted?: boolean | null; barcodeConfi
   if (p?.barcodePrinted) return 'PRINTED';
   return 'PENDING_PRINT';
 }
+
+/** What to save when a product gets another barcode: the old one stays findable, and the new one needs a new sticker. */
+export const barcodeChange = (product: { barcode?: string | null }, barcode: string, userId: string) => ({
+  barcode,
+  previousBarcode: product.barcode || null,
+  barcodeUpdatedAt: new Date().toISOString(),
+  barcodeUpdatedBy: userId,
+  barcodePrinted: false,
+  barcodePrintedAt: null,
+  barcodeConfirmedAt: null,
+});

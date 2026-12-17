@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
-import { nextBarcode, productWithBarcode } from '@/lib/products/barcode';
+import { barcodeChange, nextBarcode, productWithBarcode } from '@/lib/products/barcode';
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const authGuard = await requireAuth(req);
@@ -50,13 +50,15 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
 
     if (typeof body.barcode === 'string') {
       body.barcode = body.barcode.trim();
+      const existing: any = await SanityStore.fetchOne('product', id);
       if (body.barcode) {
-        const existing = await SanityStore.fetchOne('product', id);
         const clash = await productWithBarcode(body.barcode, existing?.id || id);
         if (clash) return NextResponse.json({ success: false, message: `Barcode ${body.barcode} is already used by "${clash.name}"` }, { status: 409 });
       } else {
         body.barcode = await nextBarcode();
       }
+      // Typed into the product form, it is the same change as on the Barcodes page.
+      if (existing?.barcode && String(existing.barcode) !== body.barcode) Object.assign(body, barcodeChange(existing, body.barcode, authGuard.id));
     }
 
     const updated = await SanityStore.update('product', id, body);

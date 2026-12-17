@@ -43,10 +43,14 @@ interface BarcodeRow {
   status: BarcodeStatus;
 }
 
-const TABS: { key: BarcodeStatus; label: string; hint: string }[] = [
+/** The stages, plus the list of changed numbers, which can be at any stage. */
+type BarcodeTab = BarcodeStatus | "EDITED";
+
+const TABS: { key: BarcodeTab; label: string; hint: string }[] = [
   { key: "PENDING_PRINT", label: "Pending Print", hint: "Products whose sticker has not been printed yet." },
   { key: "PRINTED", label: "Printed", hint: "Stickers printed; confirm once they are on the product." },
   { key: "CONFIRMED", label: "Confirmed", hint: "Sticker checked on the shelf. Reprint any time." },
+  { key: "EDITED", label: "Edited", hint: "Products whose barcode number was changed. The old number is shown under the new one." },
 ];
 
 const PRINT_BATCH_LIMIT = 100;
@@ -58,7 +62,7 @@ const PRINT_BATCH_LIMIT = 100;
 export default function BarcodesDashboardPage() {
   const { user } = useAuth();
   const canEdit = user?.role === "ADMIN" || user?.role === "OPTOMETRIST";
-  const [activeTab, setActiveTab] = useState<BarcodeStatus>("PENDING_PRINT");
+  const [activeTab, setActiveTab] = useState<BarcodeTab>("PENDING_PRINT");
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search, 300);
   const [categoryFilter, setCategoryFilter] = useState("all");
@@ -76,7 +80,7 @@ export default function BarcodesDashboardPage() {
     if (categoryFilter !== "all") q.set("categoryId", categoryFilter);
     return `/barcodes?${q.toString()}`;
   }, [activeTab, debouncedSearch, categoryFilter]);
-  const { data: response, isLoading, refetch } = useFetch<{ success: boolean; data: BarcodeRow[]; meta?: { counts: Record<BarcodeStatus, number> } }>(query);
+  const { data: response, isLoading, refetch } = useFetch<{ success: boolean; data: BarcodeRow[]; meta?: { counts: Record<BarcodeTab, number> } }>(query);
   const { data: catRes } = useFetch<{ success: boolean; data: { id: string; name: string }[] }>("/categories");
   const { data: settingsRes } = useFetch<{ data: ApiSettings }>("/settings");
   const label = labelOptions(settingsRes?.data);
@@ -94,7 +98,7 @@ export default function BarcodesDashboardPage() {
   const paginated = barcodes.slice((safePage - 1) * pageSize, safePage * pageSize);
   const selectedBarcodes = barcodes.filter((b) => selectedIds.includes(b.id));
 
-  const switchTab = (tab: BarcodeStatus) => { setActiveTab(tab); setSelectedIds([]); setCurrentPage(1); };
+  const switchTab = (tab: BarcodeTab) => { setActiveTab(tab); setSelectedIds([]); setCurrentPage(1); };
 
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) => {
@@ -166,13 +170,14 @@ export default function BarcodesDashboardPage() {
       printedAt: b.barcodePrintedAt ? new Date(b.barcodePrintedAt).toLocaleDateString("en-IN") : "",
       confirmedAt: b.barcodeConfirmedAt ? new Date(b.barcodeConfirmedAt).toLocaleDateString("en-IN") : "",
       previousBarcode: b.previousBarcode || "",
+      editedAt: b.barcodeUpdatedAt ? new Date(b.barcodeUpdatedAt).toLocaleDateString("en-IN") : "",
     }));
     if (rows.length === 0) return toast.info("Nothing to export");
     exportToCSV(rows, [
       { header: "Barcode", key: "barcode" }, { header: "Product", key: "product" }, { header: "SKU", key: "sku" },
       { header: "Category", key: "category" }, { header: "Brand", key: "brand" }, { header: "MRP", key: "mrp" },
       { header: "Selling Price", key: "sellingPrice" }, { header: "Stock", key: "stock" }, { header: "Status", key: "status" },
-      { header: "Printed", key: "printedAt" }, { header: "Confirmed", key: "confirmedAt" }, { header: "Previous Barcode", key: "previousBarcode" },
+      { header: "Printed", key: "printedAt" }, { header: "Confirmed", key: "confirmedAt" }, { header: "Previous Barcode", key: "previousBarcode" }, { header: "Edited", key: "editedAt" },
     ], `barcodes_${activeTab.toLowerCase()}_${new Date().toISOString().slice(0, 10)}`);
   };
 
@@ -206,8 +211,8 @@ export default function BarcodesDashboardPage() {
               <Button variant="outline" onClick={() => openPrint(false)}><Printer className="mr-2 h-4 w-4" />Reprint Selected</Button>
             </>
           )}
-          {activeTab === "CONFIRMED" && (
-            <Button variant="outline" onClick={() => openPrint(false)}><Printer className="mr-2 h-4 w-4" />Reprint Selected</Button>
+          {(activeTab === "CONFIRMED" || activeTab === "EDITED") && (
+            <Button variant="outline" onClick={() => openPrint(false)}><Printer className="mr-2 h-4 w-4" />{activeTab === "EDITED" ? "Print Selected" : "Reprint Selected"}</Button>
           )}
           <Button variant="outline" onClick={exportList}><Download className="mr-2 h-4 w-4" />Export{selectedIds.length ? ` (${selectedIds.length})` : ""}</Button>
         </div>
@@ -260,7 +265,7 @@ export default function BarcodesDashboardPage() {
                 <td className={`px-4 py-3 text-sm text-right font-mono ${b.stockQuantity <= 0 ? "text-red-600" : ""}`}>{b.stockQuantity}</td>
                 <td className="px-4 py-3 whitespace-nowrap">{statusBadge(b.status)}</td>
                 <td className="px-4 py-3 whitespace-nowrap text-xs text-muted-foreground">
-                  {b.status === "CONFIRMED" && b.barcodeConfirmedAt ? `Confirmed ${new Date(b.barcodeConfirmedAt).toLocaleDateString("en-IN")}` : b.barcodePrintedAt ? `Printed ${new Date(b.barcodePrintedAt).toLocaleDateString("en-IN")}` : b.createdAt ? `Created ${new Date(b.createdAt).toLocaleDateString("en-IN")}` : "—"}
+                  {activeTab === "EDITED" && b.barcodeUpdatedAt ? `Edited ${new Date(b.barcodeUpdatedAt).toLocaleDateString("en-IN")}` : b.status === "CONFIRMED" && b.barcodeConfirmedAt ? `Confirmed ${new Date(b.barcodeConfirmedAt).toLocaleDateString("en-IN")}` : b.barcodePrintedAt ? `Printed ${new Date(b.barcodePrintedAt).toLocaleDateString("en-IN")}` : b.createdAt ? `Created ${new Date(b.createdAt).toLocaleDateString("en-IN")}` : "—"}
                 </td>
                 <td className="px-4 py-3 text-right whitespace-nowrap">
                   <Button variant="ghost" size="sm" className="h-7 px-2" title="Print this sticker" onClick={() => { setSelectedIds([b.id]); setShowPrintModal(true); }}><Printer className="h-3.5 w-3.5" /></Button>
