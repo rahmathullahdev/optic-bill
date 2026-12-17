@@ -1,32 +1,26 @@
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { DateRange } from "react-day-picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
-import { CalendarIcon, Download, Printer, LayoutList } from "lucide-react";
+import { CalendarIcon, Download } from "lucide-react";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 
 interface ExportConfigPanelProps {
   dateRange: DateRange | undefined;
   setDateRange: (range: DateRange | undefined) => void;
-  formatSelection: string;
-  setFormatSelection: (format: string) => void;
+  /** Stock is as it is now, so it has no dates. */
+  undated?: boolean;
   onDownloadNow: () => void;
-  onQueueExport: () => void;
-  onPrint: () => void;
   isLoading: boolean;
 }
 
 export function ExportConfigPanel({
   dateRange,
   setDateRange,
-  formatSelection,
-  setFormatSelection,
+  undated,
   onDownloadNow,
-  onQueueExport,
-  onPrint,
   isLoading
 }: ExportConfigPanelProps) {
   return (
@@ -38,6 +32,7 @@ export function ExportConfigPanel({
             <PopoverTrigger asChild>
               <Button
                 variant={"outline"}
+                disabled={undated}
                 className={cn(
                   "w-full justify-start text-left font-normal",
                   !dateRange && "text-muted-foreground"
@@ -69,28 +64,8 @@ export function ExportConfigPanel({
             </PopoverContent>
           </Popover>
           <p className="text-xs text-muted-foreground mt-2">
-            Leave blank to export all-time records.
+            {undated ? "This report is the stock as it is now." : "Leave blank to export all-time records."}
           </p>
-        </div>
-
-        <div className="pt-4 border-t border-border">
-          <Label className="text-base font-semibold mb-3 block">Export Format</Label>
-          <RadioGroup 
-            value={formatSelection} 
-            onValueChange={setFormatSelection}
-            className="flex flex-col space-y-2"
-          >
-            <div className="flex items-center space-x-3 bg-muted/50 p-3 rounded-md border border-transparent hover:border-border transition-colors cursor-pointer" onClick={() => setFormatSelection("csv")}>
-              <RadioGroupItem value="csv" id="format-csv" />
-              <Label htmlFor="format-csv" className="cursor-pointer font-medium">CSV Data Export</Label>
-              <span className="text-xs text-muted-foreground ml-auto">For Excel/Sheets</span>
-            </div>
-            <div className="flex items-center space-x-3 bg-muted/50 p-3 rounded-md border border-transparent hover:border-border transition-colors cursor-pointer" onClick={() => setFormatSelection("pdf")}>
-              <RadioGroupItem value="pdf" id="format-pdf" />
-              <Label htmlFor="format-pdf" className="cursor-pointer font-medium">PDF Document</Label>
-              <span className="text-xs text-muted-foreground ml-auto">Print ready</span>
-            </div>
-          </RadioGroup>
         </div>
       </div>
 
@@ -103,29 +78,8 @@ export function ExportConfigPanel({
           <Download className="h-4 w-4" />
           Download Now
         </Button>
-        <div className="grid grid-cols-2 gap-3">
-          <Button 
-            variant="outline" 
-            className="w-full flex items-center justify-center gap-2" 
-            onClick={onPrint}
-            disabled={isLoading || formatSelection !== "pdf"}
-            title={formatSelection !== "pdf" ? "Print requires PDF format" : ""}
-          >
-            <Printer className="h-4 w-4" />
-            Print Preview
-          </Button>
-          <Button 
-            variant="secondary" 
-            className="w-full flex items-center justify-center gap-2" 
-            onClick={onQueueExport}
-            disabled={isLoading}
-          >
-            <LayoutList className="h-4 w-4" />
-            Queue Export
-          </Button>
-        </div>
         <p className="text-xs text-center text-muted-foreground mt-1">
-          Large reports are automatically queued for background processing.
+          A CSV file, which opens in Excel or Google Sheets. To print a report or save it as a PDF, open it on the Reports page.
         </p>
       </div>
     </div>

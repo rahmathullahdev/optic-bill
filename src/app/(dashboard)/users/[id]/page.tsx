@@ -11,6 +11,7 @@ import { useFetch } from "@/hooks/useApi";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { User } from "@/services/user.service";
 import { OpticsLoader } from "@/components/ui/optics-loader";
+import { UserSignIns } from "@/components/users/UserSignIns";
 
 export default function UserDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params);
@@ -141,24 +142,7 @@ export default function UserDetailPage({ params }: { params: Promise<{ id: strin
             </div>
           </div>
 
-          {/* Placeholder for activity log */}
-          <div className="bg-card rounded-lg border border-border shadow-sm p-6">
-            <h3 className="font-medium mb-4">Recent Activity (Placeholder)</h3>
-            <div className="space-y-4">
-              {[1, 2, 3].map((i) => (
-                <div key={i} className="flex items-start gap-4 pb-4 border-b border-border last:border-0 last:pb-0">
-                  <div className="h-2 w-2 mt-2 rounded-full bg-muted-foreground" />
-                  <div>
-                    <p className="text-sm font-medium">System Login</p>
-                    <p className="text-xs text-muted-foreground">Logged in from IP 192.168.1.{i * 10}</p>
-                  </div>
-                  <div className="ml-auto text-xs text-muted-foreground">
-                    {i} day(s) ago
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+          <UserSignIns userId={user.id} />
         </div>
       </div>
     </PageContainer>

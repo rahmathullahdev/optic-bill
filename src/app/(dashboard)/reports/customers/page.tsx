@@ -60,7 +60,7 @@ export default function CustomerInsightsPage() {
       toast.error("Failed to export customers");
     }
   };
-  const handleExportPdf = () => toast.info("Exporting PDF...");
+  const handleExportPdf = () => window.print();
   const handlePrint = () => window.print();
 
   return (

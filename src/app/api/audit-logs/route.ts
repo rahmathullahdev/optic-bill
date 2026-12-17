@@ -8,11 +8,12 @@ export async function GET(req: Request) {
   const q = (searchParams.get('search') || '').trim().toLowerCase();
   const moduleFilter = searchParams.get('module');
   const resultFilter = searchParams.get('result');
+  const userId = searchParams.get('userId');
   const hasPageParam = searchParams.has('page') || searchParams.has('limit');
   const page = Math.max(1, Number(searchParams.get('page')) || 1);
   const limit = Math.min(500, Math.max(1, Number(searchParams.get('limit')) || 20));
 
-  let logs = await SanityStore.fetchAll('auditLog');
+  let logs = await SanityStore.fetchAll('auditLog', userId ? 'userId == $userId' : '', userId ? { userId } : {});
   if (moduleFilter && moduleFilter !== 'ALL') {
     logs = logs.filter((l: any) => String(l.module || '').toUpperCase() === moduleFilter.toUpperCase());
   }

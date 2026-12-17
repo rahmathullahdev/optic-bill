@@ -123,7 +123,7 @@ export default function InventoryReportPage() {
       toast.error("Failed to export inventory");
     }
   };
-  const handleExportPdf = () => toast.info("Exporting PDF...");
+  const handleExportPdf = () => window.print();
   const handlePrint = () => window.print();
 
   return (

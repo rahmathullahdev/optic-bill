@@ -79,7 +79,7 @@ export default function SalesReportPage() {
       toast.error("Failed to export sales");
     }
   };
-  const handleExportPdf = () => toast.info("Exporting PDF...");
+  const handleExportPdf = () => window.print();
   const handlePrint = () => window.print();
 
   return (

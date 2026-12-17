@@ -1,18 +1,15 @@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Download, RefreshCw, Trash2 } from "lucide-react";
-import { ExportStatus, ExportStatusBadge } from "./ExportStatusBadge";
 import { format } from "date-fns";
 
 export interface ExportRecord {
   id: string;
   type: string;
-  format: string;
   dateRange: string;
+  from?: string;
+  to?: string;
   createdAt: string;
-  status: ExportStatus;
-  url?: string;
-  size?: string;
 }
 
 interface ExportHistoryProps {
@@ -26,8 +23,8 @@ export function ExportHistoryTable({ history, onDownload, onDelete }: ExportHist
     return (
       <div className="flex flex-col items-center justify-center py-12 text-center text-muted-foreground bg-muted/50 rounded-md border border-dashed border-border">
         <RefreshCw className="h-8 w-8 mb-4 text-muted-foreground/40" />
-        <p>No export history found.</p>
-        <p className="text-sm">Generated reports will appear here.</p>
+        <p>No downloads yet.</p>
+        <p className="text-sm">Reports you download on this computer are listed here.</p>
       </div>
     );
   }
@@ -39,9 +36,7 @@ export function ExportHistoryTable({ history, onDownload, onDelete }: ExportHist
           <TableRow>
             <TableHead>Report Type</TableHead>
             <TableHead>Date Range</TableHead>
-            <TableHead>Requested On</TableHead>
-            <TableHead>Format</TableHead>
-            <TableHead>Status</TableHead>
+            <TableHead>Downloaded On</TableHead>
             <TableHead className="text-right">Actions</TableHead>
           </TableRow>
         </TableHeader>
@@ -50,25 +45,15 @@ export function ExportHistoryTable({ history, onDownload, onDelete }: ExportHist
             <TableRow key={record.id}>
               <TableCell className="font-medium" data-label="Report Type">{record.type}</TableCell>
               <TableCell className="text-muted-foreground text-sm" data-label="Date Range">{record.dateRange}</TableCell>
-              <TableCell className="text-muted-foreground text-sm" data-label="Requested On">
+              <TableCell className="text-muted-foreground text-sm" data-label="Downloaded On">
                 {format(new Date(record.createdAt), "MMM d, yyyy h:mm a")}
-              </TableCell>
-              <TableCell data-label="Format">
-                <span className="uppercase text-xs font-semibold bg-muted px-2 py-1 rounded">
-                  {record.format}
-                </span>
-                {record.size && <span className="text-xs text-muted-foreground ml-2">{record.size}</span>}
-              </TableCell>
-              <TableCell data-label="Status">
-                <ExportStatusBadge status={record.status} />
               </TableCell>
               <TableCell className="text-right space-x-2" data-label="Actions">
                 <Button
                   variant="outline"
                   size="sm"
-                  disabled={record.status !== "completed"}
                   onClick={() => onDownload(record.id)}
-                  title="Download"
+                  title="Download again"
                 >
                   <Download className="h-4 w-4" />
                 </Button>
