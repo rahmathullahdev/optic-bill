@@ -87,6 +87,7 @@ export default function SettingsPage() {
         roundToRupeeDefault: !!settings.roundToRupeeDefault,
         orderStage: !!settings.orderStage,
         ...(settings.productGst ? { productGst: settings.productGst } : {}),
+        ...(settings.productHsn ? { productHsn: settings.productHsn } : {}),
         lineGstBy: settings.lineGstBy ?? "ADMIN",
         customerRequiredFields: settings.customerRequiredFields ?? [],
         invoiceTerms: settings.invoiceTerms?.trim() || null,

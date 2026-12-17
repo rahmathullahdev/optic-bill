@@ -110,13 +110,20 @@ function ProductFormInner({ initialData, categories }: ProductFormInnerProps) {
     }
   }, [selectedCategoryId, categories, form]);
 
-  // A new product starts with the shop's GST rate for its category. A saved one keeps its own.
-  const { rateFor, ready: ratesReady } = useGstRates(!isEditMode);
+  // A new product starts with the shop's GST rate and HSN code for its category. A saved one keeps its own.
+  const filledHsn = useRef("");
+  const { rateFor, hsnFor, ready: ratesReady } = useGstRates(!isEditMode);
   useEffect(() => {
     if (isEditMode || !ratesReady || !selectedCategoryId) return;
     const cat = categories.find((c) => sameCategoryId(c.id, selectedCategoryId));
-    if (cat) form.setValue("gstPercent", rateFor(cat.name));
-  }, [isEditMode, ratesReady, rateFor, selectedCategoryId, categories, form]);
+    if (!cat) return;
+    form.setValue("gstPercent", rateFor(cat.name));
+    // A code typed by hand stays when the category changes.
+    if ((form.getValues("hsnCode") || "") === filledHsn.current) {
+      filledHsn.current = hsnFor(cat.name);
+      form.setValue("hsnCode", filledHsn.current);
+    }
+  }, [isEditMode, ratesReady, rateFor, hsnFor, selectedCategoryId, categories, form]);
 
   const { data: attributesResponse, refetch: refetchAttributes } = useFetch<{ success: boolean, data: any[] }>(
     `/product-attributes/categories/${selectedCategoryId || '0'}/attributes`,

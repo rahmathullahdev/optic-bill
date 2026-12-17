@@ -42,6 +42,7 @@ export const shopSettingsSchema = z.object({
   roundToRupeeDefault: z.boolean(),
   orderStage: z.boolean(),
   productGst: z.record(z.string(), z.number().min(0).max(100)),
+  productHsn: z.record(z.string(), z.string().trim().regex(/^(\d{4}|\d{6}|\d{8})?$/, 'An HSN code is 4, 6 or 8 digits')),
   lineGstBy: z.enum(['ADMIN', 'ALL']),
   lowStockAlerts: z.boolean(),
   customerRequiredFields: z.array(z.enum(CUSTOMER_REQUIRED_FIELDS.map((f) => f.key) as [string, ...string[]])),
@@ -64,6 +65,8 @@ export interface ShopSettings {
   orderStage?: boolean | null;
   /** GST % filled in on a new product, by product type. */
   productGst?: Record<string, number> | null;
+  /** HSN code filled in on a new product, by product type; blank for none. */
+  productHsn?: Record<string, string> | null;
   /** Who may change the GST % of a line on New Invoice; only an admin unless opened to all staff. */
   lineGstBy?: 'ADMIN' | 'ALL' | null;
   /** The dashboard lists products at or below their minimum stock; on unless switched off. */

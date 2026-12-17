@@ -29,6 +29,15 @@ export function defaultGstForCategory(categoryName: string | null | undefined, o
   return own?.[type] ?? DEFAULT_PRODUCT_GST[type] ?? DEFAULT_PRODUCT_GST.OTHER;
 }
 
+/** HSN code filled in on a new product of each type, until the shop sets its own; types left out start blank. */
+export const DEFAULT_PRODUCT_HSN: Record<string, string> = { FRAME: "9003", LENS: "9001", SUNGLASSES: "9004", CONTACT_LENS: "9001" };
+
+/** HSN code for a new product in this category; `own` is the shop's setting. */
+export function defaultHsnForCategory(categoryName: string | null | undefined, own?: Record<string, string> | null): string {
+  const type = productTypeForCategory(categoryName);
+  return own?.[type] ?? DEFAULT_PRODUCT_HSN[type] ?? "";
+}
+
 /** Lens-like products: ordered against a prescription and fulfilled through a lab job. */
 export const LAB_PRODUCT_TYPES = ["LENS", "CONTACT_LENS"];
 

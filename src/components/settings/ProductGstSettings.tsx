@@ -2,18 +2,19 @@
 
 import Link from "next/link";
 import { SettingsSection } from "@/components/settings/SettingsSection";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useGstRates } from "@/hooks/useGstRates";
-import { DEFAULT_PRODUCT_GST, PRODUCT_TYPES } from "@/lib/products/product-type";
+import { DEFAULT_PRODUCT_GST, DEFAULT_PRODUCT_HSN, PRODUCT_TYPES } from "@/lib/products/product-type";
 import type { ApiSettings } from "@/services/settings.service";
 
-/** GST filled in on a new product of each type (saved products keep theirs), and who may change GST while billing. */
+/** GST and HSN filled in on a new product of each type (saved products keep theirs), and who may change GST while billing. */
 export function ProductGstSettings({ settings, onChange, onSave }: { settings: ApiSettings; onChange: (patch: Partial<ApiSettings>) => void; onSave: () => void }) {
   const { ratesWith } = useGstRates();
 
   return (
-    <SettingsSection title="GST" description="Filled in when a product is added. Products already saved keep their own; change many at once from Products → Bulk Actions → Change GST. Please confirm the rates with your accountant." onSave={onSave}>
+    <SettingsSection title="GST and HSN" description="Filled in when a product is added. Products already saved keep their own; change many at once from Products → Bulk Actions → Change GST. Please confirm the rates and codes with your accountant." onSave={onSave}>
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
         {PRODUCT_TYPES.map((t) => {
           const value = settings.productGst?.[t.value] ?? DEFAULT_PRODUCT_GST[t.value];
@@ -24,6 +25,9 @@ export function ProductGstSettings({ settings, onChange, onSave }: { settings: A
                 <SelectTrigger id={`gst-${t.value}`} className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>{ratesWith(value).map((r) => <SelectItem key={r.value} value={String(r.value)}>{r.label}</SelectItem>)}</SelectContent>
               </Select>
+              <label className="flex items-center gap-2 text-xs text-muted-foreground">HSN
+                <Input id={`hsn-${t.value}`} inputMode="numeric" maxLength={8} placeholder="None" className="h-8 text-foreground" value={settings.productHsn?.[t.value] ?? DEFAULT_PRODUCT_HSN[t.value] ?? ""} onChange={(e) => onChange({ productHsn: { ...(settings.productHsn || {}), [t.value]: e.target.value.replace(/\D/g, "") } })} />
+              </label>
             </div>
           );
         })}

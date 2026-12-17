@@ -40,7 +40,8 @@ interface QuickAddProductDialogProps {
 interface QuickValues {
   categoryId: string;
   name: string;
-  hsnCode: string;
+  /** null: the shop's code for the category. */
+  hsnCode: string | null;
   /** null: the shop's rate for the category. */
   gstPercent: number | null;
   costPrice: string;
@@ -55,7 +56,7 @@ function emptyValues(categoryId: string, context: QuickAddContext): QuickValues 
   return {
     categoryId,
     name: "",
-    hsnCode: "",
+    hsnCode: null,
     gstPercent: null,
     costPrice: "",
     sellingPrice: "",
@@ -128,8 +129,9 @@ export function QuickAddProductDialog({
     () => categories.find((c) => sameCategoryId(c.id, values.categoryId)),
     [categories, values.categoryId]
   );
-  const { ratesWith, rateFor } = useGstRates(open);
+  const { ratesWith, rateFor, hsnFor } = useGstRates(open);
   const gstPercent = values.gstPercent ?? rateFor(selectedCategory?.name);
+  const hsnCode = values.hsnCode ?? (selectedCategory ? hsnFor(selectedCategory.name) : "");
 
   useEffect(() => {
     if (!open || !values.categoryId) return;
@@ -151,13 +153,13 @@ export function QuickAddProductDialog({
     setValues((v) => ({ ...v, attributes: { ...v.attributes, [name]: value } }));
 
   const handleCategoryChange = (categoryId: string) => {
-    setValues((v) => ({ ...v, categoryId, attributes: {}, gstPercent: null }));
+    setValues((v) => ({ ...v, categoryId, attributes: {}, gstPercent: null, hsnCode: null }));
   };
 
   const reset = (keepCategory: boolean) => {
     setValues((v) => {
       const next = emptyValues(keepCategory ? v.categoryId : defaultCategoryId || "", context);
-      if (keepCategory) next.gstPercent = v.gstPercent;
+      if (keepCategory) { next.gstPercent = v.gstPercent; next.hsnCode = v.hsnCode; }
       return next;
     });
     setError(null);
@@ -182,7 +184,7 @@ export function QuickAddProductDialog({
         name,
         categoryId: values.categoryId,
         productType: productTypeForCategory(selectedCategory?.name),
-        hsnCode: values.hsnCode.trim() || undefined,
+        hsnCode: hsnCode.trim() || undefined,
         gstPercent,
         costPrice: toPaise(values.costPrice),
         sellingPrice,
@@ -314,7 +316,7 @@ export function QuickAddProductDialog({
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 rounded-lg border border-border bg-muted/20 p-3">
             <div className="space-y-1.5">
               <Label htmlFor={`${idPrefix}-hsn`}>HSN code</Label>
-              <Input id={`${idPrefix}-hsn`} placeholder="e.g. 9004" value={values.hsnCode} onChange={(e) => set("hsnCode", e.target.value)} />
+              <Input id={`${idPrefix}-hsn`} placeholder="e.g. 9004" value={hsnCode} onChange={(e) => set("hsnCode", e.target.value)} />
             </div>
             <div className="space-y-1.5">
               <Label>GST %</Label>
