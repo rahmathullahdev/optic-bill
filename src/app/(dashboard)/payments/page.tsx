@@ -17,7 +17,7 @@ export default function PaymentListPage() {
   useEffect(() => {
     async function loadPayments() {
       try {
-        const response = await PaymentService.getPayments({ limit: 1000 });
+        const response = await PaymentService.getPayments();
         setPayments(response.data);
       } catch (error) {
         console.error("Failed to load payments:", error);

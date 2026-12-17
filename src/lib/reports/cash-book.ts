@@ -4,6 +4,7 @@ import type { DateRange } from '@/lib/reports';
 import { isMoneyLedger } from '@/lib/accounts/groups';
 import { loadLedgers, loadOwnVouchers, mergedLedger } from '@/lib/accounts/vouchers';
 import { methodLedgerIds } from '@/lib/accounts/methods';
+import { bareInvoiceId as bare, paidOn as when, paymentKey as key } from '@/lib/payments/customer-payments';
 
 export interface CashEntry {
   at: string;
@@ -19,7 +20,6 @@ export interface CashEntry {
   branchId?: string;
 }
 
-const when = (p: any) => p.recordedAt || p.paymentDate || p.date || p.createdAt;
 const methodOf = (p: any) => String(p.paymentMethod || p.method || 'CASH').toUpperCase();
 
 /**
@@ -39,11 +39,9 @@ export async function loadCashBook(range: DateRange, only: BranchOnly = everyBra
     SanityStore.fetchAll<any>('expense', 'defined(paidAt) && !defined(cancelledAt)'),
     loadOwnVouchers(), loadLedgers(), methodLedgerIds(),
   ]);
-  const bare = (id: unknown) => String(id ?? '').replace(/^invoice\./, '');
   const invoiceOf = new Map(invoices.map((i) => [bare(i.id), i]));
   const entries: CashEntry[] = [];
   const seen = new Set<string>();
-  const key = (invoiceId: unknown, p: any) => `${bare(invoiceId)}|${new Date(when(p)).getTime()}|${Number(p.amount) || 0}`;
 
   for (const inv of invoices) {
     const about = { reference: inv.invoiceNumber || inv.id, party: inv.customerName || 'Walk-in Customer', href: `/orders/${inv.id}`, partyId: inv.customerId || null };

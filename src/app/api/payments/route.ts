@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { branchTag, requestBranch } from '@/lib/branches';
+import { customerPayments } from '@/lib/payments/customer-payments';
 
 export async function GET(req: Request) {
   const authGuard = await requireAuth(req);
@@ -23,7 +24,7 @@ export async function GET(req: Request) {
     ]);
     const invoiceMap = new Map(invoices.map((i: any) => [String(i.id), i]));
     const customerMap = new Map(customers.map((c: any) => [String(c.id), c]));
-    let data = payments.map((p: any) => {
+    let data = customerPayments(invoices, payments).map((p: any) => {
       const invoice: any = invoiceMap.get(String(p.sourceId || p.invoiceId));
       const customer: any = customerMap.get(String(p.customerId || invoice?.customerId));
       const date = p.recordedAt || p.paymentDate || p.date || p.createdAt || new Date().toISOString();

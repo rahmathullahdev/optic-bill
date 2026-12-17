@@ -16,6 +16,8 @@ import { Eye } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { getColumnLabel, handleRowClick } from "@/lib/table-utils";
 import { DataTablePagination } from "@/components/tables/DataTablePagination";
+import { DateRangeFields, datesFor, inDates } from "@/components/accounts/DateRange";
+import { formatCurrency } from "@/lib/utils";
 
 interface PaymentTableProps { data: Payment[]; }
 
@@ -25,11 +27,14 @@ export function PaymentTable({ data }: PaymentTableProps) {
   const [globalFilter, setGlobalFilter] = useState("");
   const [methodFilter, setMethodFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [dates, setDates] = useState(() => datesFor("all"));
 
   const filteredData = useMemo(() => data.filter((p: any) => {
     const method = p.paymentMethod || p.method;
-    return (methodFilter === "all" || method === methodFilter) && (statusFilter === "all" || (p.status || "COMPLETED") === statusFilter);
-  }), [data, methodFilter, statusFilter]);
+    return inDates(p.createdAt, dates) && (methodFilter === "all" || method === methodFilter) && (statusFilter === "all" || (p.status || "COMPLETED") === statusFilter);
+  }), [data, methodFilter, statusFilter, dates]);
+  // Money given back when the bill was cancelled is not money received.
+  const total = filteredData.filter((p) => String(p.status) !== "REFUNDED").reduce((s, p) => s + (Number(p.amount) || 0), 0);
 
   const columns: ColumnDef<Payment>[] = [
     { accessorKey: "id", header: "Payment ID", cell: ({ row }) => <div className="font-medium uppercase">{row.getValue("id")}</div> },
@@ -79,9 +84,14 @@ export function PaymentTable({ data }: PaymentTableProps) {
             <SelectItem value="COMPLETED">Completed</SelectItem>
             <SelectItem value="PENDING">Pending</SelectItem>
             <SelectItem value="FAILED">Failed</SelectItem>
+            <SelectItem value="REFUNDED">Refunded</SelectItem>
           </SelectContent>
         </Select>
       </FilterBar>
+      <div className="flex flex-wrap items-center gap-2">
+        <DateRangeFields value={dates} onChange={setDates} allowAll />
+        <span className="ml-auto text-sm text-muted-foreground" data-testid="payments-total">{filteredData.length} payment{filteredData.length === 1 ? "" : "s"}, {formatCurrency(total)}</span>
+      </div>
       <div className="rounded-md border border-border bg-card">
         <Table className="responsive-table">
           <TableHeader className="bg-muted/50">

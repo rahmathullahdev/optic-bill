@@ -1,12 +1,13 @@
 ﻿import { NextResponse } from 'next/server';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
+import { paymentOnBill } from '@/lib/payments/customer-payments';
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAuth(req); if (isAuthResponse(auth)) return auth;
   try {
     const { id } = await params;
-    const payment: any = await SanityStore.fetchOne('payment', id);
+    const payment: any = id.includes('~') ? paymentOnBill(await SanityStore.fetchOne('invoice', id.slice(0, id.lastIndexOf('~'))), id) : await SanityStore.fetchOne('payment', id);
     if (!payment) return NextResponse.json({ success: false, message: 'Payment not found' }, { status: 404 });
     let customer = null;
     if (payment.customerId) customer = await SanityStore.fetchOne('customer', String(payment.customerId));
