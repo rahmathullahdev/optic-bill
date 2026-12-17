@@ -83,6 +83,8 @@ function Dashboard() {
   const [timeRange, setTimeRange] = useState<TimeRangeKey>("all");
   const [pickedMonth, setPickedMonth] = useState(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; });
   const { user } = useAuth();
+  /** Cashiers may not open sales, customer and stock reports, so those cards are left out for them. */
+  const seesReports = !!user && user.role !== "CASHIER";
   const bounds = useMemo(() => getDateRangeBounds(timeRange, pickedMonth), [timeRange, pickedMonth]);
   const [salesData, setSalesData] = useState<SalesReportData | null>(null);
   const [trendData, setTrendData] = useState<RevenueTrendData[]>([]);
@@ -111,10 +113,10 @@ function Dashboard() {
           fetchedPrescriptions,
           fetchedSettings,
         ] = await Promise.allSettled([
-          ReportService.getSalesReport(start, end),
-          ReportService.getRevenueTrend(start, end, "daily"),
-          ReportService.getCustomerReport("all", "all", start, end),
-          ReportService.getLowStockReport(),
+          seesReports ? ReportService.getSalesReport(start, end) : null,
+          seesReports ? ReportService.getRevenueTrend(start, end, "daily") : [],
+          seesReports ? ReportService.getCustomerReport("all", "all", start, end) : null,
+          seesReports ? ReportService.getLowStockReport() : null,
           OrderService.getOrders({ limit: 5, sortBy: "date", sortDirection: "desc" }, { reportBranch: true }),
           fetchClient<{ success: boolean; data: LabJobSummaryItem[] }>("/lab-jobs", { reportBranch: true }),
           fetchClient<{ success: boolean; data: PrescriptionSummaryItem[] }>("/prescriptions?limit=4", { reportBranch: true }),
@@ -127,7 +129,7 @@ function Dashboard() {
         if (fetchedTrend.status === "fulfilled") setTrendData(fetchedTrend.value || []);
         if (fetchedCustomers.status === "fulfilled") setCustomerData(fetchedCustomers.value);
         const alertsOn = fetchedSettings.status !== "fulfilled" || fetchedSettings.value?.lowStockAlerts !== false;
-        setLowStock(alertsOn && fetchedLowStock.status === "fulfilled" ? fetchedLowStock.value || [] : null);
+        setLowStock(seesReports && alertsOn && fetchedLowStock.status === "fulfilled" ? fetchedLowStock.value || [] : null);
         if (fetchedOrders.status === "fulfilled") setRecentOrders(fetchedOrders.value?.data || []);
         if (fetchedLabJobs.status === "fulfilled") setLabJobs(fetchedLabJobs.value?.data || []);
         if (fetchedPrescriptions.status === "fulfilled") {
@@ -144,7 +146,7 @@ function Dashboard() {
     return () => {
       active = false;
     };
-  }, [bounds]);
+  }, [bounds, seesReports]);
 
   const revenueChartData = useMemo<RevenueDataPoint[]>(
     () =>
@@ -194,9 +196,11 @@ function Dashboard() {
             ? new Date(`${pickedMonth}-01T12:00:00`).toLocaleDateString("en-IN", { month: "long", year: "numeric" })
             : "All Time";
 
+  const description = seesReports ? "Executive overview of store revenue, billing, prescriptions, lab jobs, and stock." : "Lab jobs, recent prescriptions and the latest bills.";
+
   const actionBar = (
     <div className="flex flex-wrap items-center gap-2">
-      <Select
+      {seesReports && <Select
         value={timeRange}
         onValueChange={(val) => val && setTimeRange(val as TimeRangeKey)}
       >
@@ -210,7 +214,7 @@ function Dashboard() {
           <SelectItem value="today">Today</SelectItem>
           <SelectItem value="pick">Choose Month</SelectItem>
         </SelectContent>
-      </Select>
+      </Select>}
       {timeRange === "pick" && <Input type="month" aria-label="Month" className="w-[160px] bg-card" value={pickedMonth} onChange={(e) => e.target.value && setPickedMonth(e.target.value)} />}
 
       <Button asChild size="default" className="gap-1.5">
@@ -238,7 +242,7 @@ function Dashboard() {
     return (
       <PageContainer
         title="Dashboard"
-        description="Executive overview of store revenue, billing, prescriptions, lab jobs, and stock."
+        description={description}
         action={actionBar}
       >
         <div className="flex justify-center items-center py-24">
@@ -257,11 +261,11 @@ function Dashboard() {
   return (
     <PageContainer
       title="Dashboard"
-      description="Executive overview of store revenue, billing, prescriptions, lab jobs, and stock."
+      description={description}
       action={actionBar}
     >
       {/* Row 1: Executive KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {seesReports && <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <Link
           href="/reports/sales"
           className="group bg-card border border-border/80 rounded-xl p-5 flex items-start justify-between gap-3 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_6px_18px_-4px_rgba(15,23,42,0.04)] hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md transition-all duration-200"
@@ -346,18 +350,18 @@ function Dashboard() {
             <FlaskConical className="h-5 w-5" />
           </div>
         </Link>
-      </div>
+      </div>}
 
-      {user?.role !== "CASHIER" && <StoreCounters start={bounds.start} end={bounds.end} periodLabel={periodLabel} />}
+      {seesReports && <StoreCounters start={bounds.start} end={bounds.end} periodLabel={periodLabel} />}
 
       {/* Row 2: Revenue & Payment Charts */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      {seesReports && <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <RevenueChart data={revenueChartData} />
         <PaymentStatusChart data={paymentStatusData} />
-      </div>
+      </div>}
 
       {/* Row 3: Optical Store Operations Snapshot */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className={`grid grid-cols-1 gap-6 ${seesReports ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
         {/* Lab Jobs Pipeline */}
         <SectionCard
           title="Lab Jobs Pipeline"
@@ -401,7 +405,7 @@ function Dashboard() {
         </SectionCard>
 
         {/* Top Selling Products */}
-        <SectionCard
+        {seesReports && <SectionCard
           title="Top Selling Products"
           description={`Best performers (${periodLabel}).`}
           action={
@@ -445,7 +449,7 @@ function Dashboard() {
               <p className="text-sm">No product sales recorded in this period.</p>
             </div>
           )}
-        </SectionCard>
+        </SectionCard>}
 
         {/* Recent Prescriptions */}
         <SectionCard
