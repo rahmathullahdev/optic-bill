@@ -26,6 +26,9 @@ import { ApiProduct } from "@/services/product.service";
 import { ApiCategory } from "@/services/category.service";
 import { tracksInventory } from "@/lib/products/product-type";
 import { sameCategoryId } from "@/lib/category-id";
+import { UNIT_STATUS, type StockUnit } from "@/lib/inventory/unit-types";
+
+interface Mismatch { barcode: string; name: string; sku: string; scanned: number; why: string }
 
 interface CountRow {
   counted: string;
@@ -48,7 +51,7 @@ export default function StockAuditPage() {
 }
 
 function StockCount() {
-  const { stockHere } = useBranches();
+  const { stockHere, stockIn, branches, current } = useBranches();
   const { data: auditsRes, refetch: refetchAudits } = useFetch<{ data: StockAudit[] }>("/inventory/audits");
   const audits = auditsRes?.data || [];
   const drafts = audits.filter((a) => a.status === "DRAFT").length;
@@ -85,7 +88,7 @@ function StockCount() {
   const [scanOpen, setScanOpen] = useState(false);
   const [scanText, setScanText] = useState("");
   const [markMissing, setMarkMissing] = useState(false);
-  const [scanResult, setScanResult] = useState<{ matched: { barcode: string; name: string; sku: string; scanned: number; system: number }[]; invalid: { barcode: string; scanned: number }[]; missing: { barcode: string; name: string; sku: string; system: number }[] } | null>(null);
+  const [scanResult, setScanResult] = useState<{ matched: { barcode: string; name: string; sku: string; scanned: number; system: number }[]; invalid: { barcode: string; scanned: number }[]; mismatched: Mismatch[]; missing: { barcode: string; name: string; sku: string; system: number }[] } | null>(null);
 
   const parseScanList = (text: string): Map<string, number> => {
     const counts = new Map<string, number>();
@@ -100,9 +103,9 @@ function StockCount() {
     return counts;
   };
 
-  const applyScanList = () => {
+  const applyScanList = async () => {
     const counts = parseScanList(scanText);
-    if (counts.size === 0) return toast.error("Paste or upload at least one barcode");
+    if (counts.size === 0) { toast.error("Paste or upload at least one barcode"); return; }
     const byCode = new Map<string, ApiProduct>();
     products.forEach((p) => {
       if (p.barcode) byCode.set(String(p.barcode).trim().toLowerCase(), p);
@@ -110,11 +113,34 @@ function StockCount() {
     });
     const matched: { barcode: string; name: string; sku: string; scanned: number; system: number }[] = [];
     const invalid: { barcode: string; scanned: number }[] = [];
+    const mismatched: Mismatch[] = [];
     const next: Record<string, CountRow> = { ...rows };
     const scannedIds = new Set<string>();
+    // Codes that are not on a product may belong to one piece of it.
+    const loose = [...counts.keys()].filter((code) => !byCode.has(code.toLowerCase()));
+    const pieces = new Map<string, StockUnit>();
+    try {
+      for (let i = 0; i < loose.length; i += 100) {
+        const res = await fetchClient<{ data: StockUnit[] }>(`/inventory/units?limit=200&barcodes=${encodeURIComponent(loose.slice(i, i + 100).join(","))}`);
+        for (const u of res.data) pieces.set(String(u.barcode).toLowerCase(), u);
+      }
+    } catch { toast.error("Could not check the piece barcodes. Try again."); return; }
+    const byId = new Map(products.map((p) => [String(p.id), p]));
+    const mainId = branches.find((b) => !b.stockKey)?.id;
     counts.forEach((qty, code) => {
-      const p = byCode.get(code.toLowerCase());
-      if (!p) return invalid.push({ barcode: code, scanned: qty });
+      const piece = pieces.get(code.toLowerCase());
+      const p = byCode.get(code.toLowerCase()) || (piece && byId.get(String(piece.productId)));
+      if (!p) { invalid.push({ barcode: code, scanned: qty }); return; }
+      // A real barcode that does not belong in this count is listed, not counted.
+      const category = categories.find((c) => sameCategoryId(c.id, p.categoryId))?.name || "another category";
+      const elsewhere = current && piece && String(piece.branchId || mainId) !== String(current.id) ? piece.branchName || branches.find((b) => String(b.id) === String(mainId))?.name || "another branch" : null;
+      const stockedAt = current && !piece && systemQty(p) <= 0 ? branches.filter((b) => String(b.id) !== String(current.id) && stockIn(p, b.id) > 0).map((b) => b.name) : [];
+      const why = categoryFilter !== "all" && !sameCategoryId(p.categoryId, categoryFilter) ? `Is a ${category} item`
+        : elsewhere ? `Belongs to ${elsewhere}`
+        : piece && piece.status !== "AVAILABLE" ? `Recorded as ${UNIT_STATUS[piece.status].toLowerCase()}${piece.invoiceNumber && piece.status === "SOLD" ? ` on ${piece.invoiceNumber}` : ""}`
+        : stockedAt.length ? `In stock only at ${stockedAt.join(", ")}`
+        : null;
+      if (why) { mismatched.push({ barcode: code, name: p.name, sku: p.sku || "", scanned: qty, why }); return; }
       const prev = scannedIds.has(p.id) ? parseInt(next[p.id]?.counted || "0", 10) || 0 : 0;
       scannedIds.add(p.id);
       next[p.id] = { ...rowFor(p.id), counted: String(prev + qty), system: systemQty(p) };
@@ -126,9 +152,9 @@ function StockCount() {
       scope.forEach((p) => { if (!scannedIds.has(p.id)) next[p.id] = { ...rowFor(p.id), counted: "0", reason: "loss", system: systemQty(p) }; });
     }
     setRows(next);
-    setScanResult({ matched, invalid, missing });
+    setScanResult({ matched, invalid, mismatched, missing });
     setPage(1);
-    toast.success(`${matched.length} matched, ${invalid.length} invalid, ${missing.length} not scanned`);
+    toast.success(`${matched.length} matched, ${mismatched.length} mismatched, ${invalid.length} invalid, ${missing.length} not scanned`);
   };
 
   const onScanFile = (file: File | null) => {
@@ -136,10 +162,11 @@ function StockCount() {
     file.text().then((t) => setScanText((prev) => (prev ? prev + "\n" + t : t))).catch(() => toast.error("Could not read the file"));
   };
 
-  const downloadScan = (kind: "matched" | "invalid" | "missing") => {
+  const downloadScan = (kind: "matched" | "mismatched" | "invalid" | "missing") => {
     if (!scanResult) return;
     const stamp = new Date().toISOString().slice(0, 10);
     if (kind === "matched") exportToCSV(scanResult.matched, [{ header: "Barcode", key: "barcode" }, { header: "Product", key: "name" }, { header: "SKU", key: "sku" }, { header: "Scanned", key: "scanned" }, { header: "System", key: "system" }], `audit_matched_${stamp}`);
+    if (kind === "mismatched") exportToCSV(scanResult.mismatched, [{ header: "Barcode", key: "barcode" }, { header: "Product", key: "name" }, { header: "SKU", key: "sku" }, { header: "Scanned", key: "scanned" }, { header: "Why", key: "why" }], `audit_mismatched_${stamp}`);
     if (kind === "invalid") exportToCSV(scanResult.invalid, [{ header: "Barcode", key: "barcode" }, { header: "Scanned", key: "scanned" }], `audit_invalid_${stamp}`);
     if (kind === "missing") exportToCSV(scanResult.missing, [{ header: "Barcode", key: "barcode" }, { header: "Product", key: "name" }, { header: "SKU", key: "sku" }, { header: "System", key: "system" }], `audit_missing_${stamp}`);
   };
@@ -318,14 +345,21 @@ function StockCount() {
           <div className="mb-4 flex flex-wrap items-center gap-2 rounded-md border bg-muted/30 px-3 py-2 text-sm" data-testid="audit-scan-summary">
             <span className="font-medium">Barcode list:</span>
             <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">Matched {scanResult.matched.length}</Badge>
+            <Badge variant="outline" className="bg-orange-50 text-orange-700 border-orange-200">Mismatched {scanResult.mismatched.length}</Badge>
             <Badge variant="outline" className="bg-red-50 text-red-700 border-red-200">Invalid {scanResult.invalid.length}</Badge>
             <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-200">Not scanned {scanResult.missing.length}</Badge>
-            <div className="ml-auto flex gap-1">
+            <div className="ml-auto flex flex-wrap gap-1">
+              <Button variant="ghost" size="sm" className="h-7" onClick={() => downloadScan("mismatched")} disabled={!scanResult.mismatched.length}><Download className="h-3.5 w-3.5 mr-1" />Mismatched</Button>
               <Button variant="ghost" size="sm" className="h-7" onClick={() => downloadScan("matched")}><Download className="h-3.5 w-3.5 mr-1" />Matched</Button>
               <Button variant="ghost" size="sm" className="h-7" onClick={() => downloadScan("invalid")} disabled={!scanResult.invalid.length}><Download className="h-3.5 w-3.5 mr-1" />Invalid</Button>
               <Button variant="ghost" size="sm" className="h-7" onClick={() => downloadScan("missing")} disabled={!scanResult.missing.length}><Download className="h-3.5 w-3.5 mr-1" />Not scanned</Button>
               <Button variant="ghost" size="sm" className="h-7" onClick={() => { setScanResult(null); setRows({}); }}>Clear</Button>
             </div>
+            {scanResult.mismatched.length > 0 && (
+              <ul className="max-h-48 w-full divide-y overflow-y-auto border-t pt-2" data-testid="audit-mismatched">
+                {scanResult.mismatched.map((m) => <li key={m.barcode} className="flex flex-wrap gap-x-3 py-1"><span className="font-mono">{m.barcode}</span><span>{m.name}</span><span className="text-orange-700">{m.why}. Not counted.</span></li>)}
+              </ul>
+            )}
           </div>
         )}
 
@@ -433,7 +467,7 @@ function StockCount() {
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setScanOpen(false)}>Cancel</Button>
-              <Button id="audit-scan-apply" onClick={() => { applyScanList(); setScanOpen(false); }}>Apply to count</Button>
+              <Button id="audit-scan-apply" onClick={() => { void applyScanList(); setScanOpen(false); }}>Apply to count</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>

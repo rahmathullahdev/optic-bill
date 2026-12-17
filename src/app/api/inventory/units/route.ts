@@ -8,7 +8,7 @@ import { SanityStore } from '@/lib/sanity/db';
 
 const fail = (message: string, status = 400) => NextResponse.json({ success: false, message }, { status });
 
-/** GET ?search=&status=&productId=&printed=no: pieces that carry their own barcode, with their history. */
+/** GET ?search=&barcodes=&status=&productId=&printed=no: pieces that carry their own barcode, with their history. */
 export async function GET(req: Request) {
   const auth = await requireAuth(req);
   if (isAuthResponse(auth)) return auth;
@@ -18,6 +18,9 @@ export async function GET(req: Request) {
     const values: Record<string, any> = {};
     const search = (params.get('search') || '').trim();
     if (search) { filters.push('(barcode match $s || productName match $s || purchaseNumber match $s || invoiceNumber match $s)'); values.s = `*${search}*`; }
+    // ?barcodes=a,b,c: these exact pieces, for checking a scanned list.
+    const codes = (params.get('barcodes') || '').split(',').map((c) => c.trim()).filter(Boolean).slice(0, 200);
+    if (codes.length) { filters.push('barcode in $codes'); values.codes = codes; }
     if (params.get('status')) { filters.push('status == $status'); values.status = params.get('status'); }
     if (params.get('productId')) { filters.push('productId == $p'); values.p = params.get('productId'); }
     if (params.get('printed') === 'no') filters.push('!defined(printedAt) && status == "AVAILABLE"');

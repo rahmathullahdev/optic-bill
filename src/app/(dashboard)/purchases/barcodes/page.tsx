@@ -19,6 +19,8 @@ import { fetchClient } from "@/lib/api-client";
 import { exportToCSV } from "@/lib/export";
 import { formatCurrency } from "@/lib/utils";
 import { BarcodeLabels, labelOptions, labelPageStyle } from "@/components/purchases/BarcodeLabels";
+import { DateRangeFields, datesFor } from "@/components/accounts/DateRange";
+import type { ApiVendor } from "@/services/vendor.service";
 import type { ApiSettings } from "@/services/settings.service";
 
 type BarcodeStatus = "PENDING_PRINT" | "PRINTED" | "CONFIRMED";
@@ -32,6 +34,9 @@ interface BarcodeRow {
   categoryId: string;
   category: string;
   brand: string;
+  trayNo: string;
+  /** When it was edited, confirmed, printed or added, whichever the list is about. */
+  date: string | null;
   sellingPrice: number;
   mrp: number;
   stockQuantity: number;
@@ -54,6 +59,7 @@ const TABS: { key: BarcodeTab; label: string; hint: string }[] = [
 ];
 
 const PRINT_BATCH_LIMIT = 100;
+const SORTS: Record<string, string> = { newest: "Newest first", barcode: "By barcode", name: "By name", "price-asc": "Lowest price first", "price-desc": "Highest price first" };
 
 /**
  * Barcode register, one barcode per product; pieces with their own barcode have their own page. The lifecycle is
@@ -66,6 +72,9 @@ export default function BarcodesDashboardPage() {
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search, 300);
   const [categoryFilter, setCategoryFilter] = useState("all");
+  const [vendorId, setVendorId] = useState("all");
+  const [sort, setSort] = useState("newest");
+  const [dates, setDates] = useState(() => datesFor("all"));
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [showPrintModal, setShowPrintModal] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
@@ -78,8 +87,18 @@ export default function BarcodesDashboardPage() {
     const q = new URLSearchParams({ status: activeTab });
     if (debouncedSearch.trim()) q.set("search", debouncedSearch.trim());
     if (categoryFilter !== "all") q.set("categoryId", categoryFilter);
+    if (vendorId !== "all") q.set("vendorId", vendorId);
+    if (sort !== "newest") q.set("sort", sort);
+    if (dates.startDate) q.set("from", dates.startDate);
+    if (dates.endDate) q.set("to", dates.endDate);
     return `/barcodes?${q.toString()}`;
-  }, [activeTab, debouncedSearch, categoryFilter]);
+  }, [activeTab, debouncedSearch, categoryFilter, vendorId, sort, dates]);
+  const { data: vendorRes } = useFetch<{ data: ApiVendor[] }>("/vendors");
+  const vendors = vendorRes?.data || [];
+  /** "Confirm All" then means all in the list shown, not all in the shop. */
+  const narrowed = !!(debouncedSearch.trim() || dates.startDate || dates.endDate) || categoryFilter !== "all" || vendorId !== "all";
+  /** A filter changed, so what was ticked may no longer be in the list. */
+  const filtered = () => { setSelectedIds([]); setCurrentPage(1); };
   const { data: response, isLoading, refetch } = useFetch<{ success: boolean; data: BarcodeRow[]; meta?: { counts: Record<BarcodeTab, number> } }>(query);
   const { data: catRes } = useFetch<{ success: boolean; data: { id: string; name: string }[] }>("/categories");
   const { data: settingsRes } = useFetch<{ data: ApiSettings }>("/settings");
@@ -137,7 +156,7 @@ export default function BarcodesDashboardPage() {
     if (!all && selectedIds.length === 0) return toast.error("Select the barcodes you have checked on the shelf");
     setBusy(true);
     try {
-      const res = await fetchClient<{ success: boolean; data: { confirmed: number } }>("/barcodes/confirm", { data: all ? { all: true } : { barcodeIds: selectedIds } });
+      const res = await fetchClient<{ success: boolean; data: { confirmed: number } }>("/barcodes/confirm", { data: !all ? { barcodeIds: selectedIds } : narrowed ? { barcodeIds: barcodes.map((b) => b.id) } : { all: true } });
       toast.success(`${res.data.confirmed} barcode(s) confirmed`);
       setSelectedIds([]);
       refetch();
@@ -165,7 +184,7 @@ export default function BarcodesDashboardPage() {
 
   const exportList = () => {
     const rows = (selectedIds.length ? selectedBarcodes : barcodes).map((b) => ({
-      barcode: b.barcode, product: b.productName, sku: b.sku, category: b.category, brand: b.brand,
+      barcode: b.barcode, product: b.productName, sku: b.sku, category: b.category, brand: b.brand, trayNo: b.trayNo,
       mrp: (b.mrp || 0) / 100, sellingPrice: (b.sellingPrice || 0) / 100, stock: b.stockQuantity, status: b.status,
       printedAt: b.barcodePrintedAt ? new Date(b.barcodePrintedAt).toLocaleDateString("en-IN") : "",
       confirmedAt: b.barcodeConfirmedAt ? new Date(b.barcodeConfirmedAt).toLocaleDateString("en-IN") : "",
@@ -175,7 +194,7 @@ export default function BarcodesDashboardPage() {
     if (rows.length === 0) return toast.info("Nothing to export");
     exportToCSV(rows, [
       { header: "Barcode", key: "barcode" }, { header: "Product", key: "product" }, { header: "SKU", key: "sku" },
-      { header: "Category", key: "category" }, { header: "Brand", key: "brand" }, { header: "MRP", key: "mrp" },
+      { header: "Category", key: "category" }, { header: "Brand", key: "brand" }, { header: "Tray No", key: "trayNo" }, { header: "MRP", key: "mrp" },
       { header: "Selling Price", key: "sellingPrice" }, { header: "Stock", key: "stock" }, { header: "Status", key: "status" },
       { header: "Printed", key: "printedAt" }, { header: "Confirmed", key: "confirmedAt" }, { header: "Previous Barcode", key: "previousBarcode" }, { header: "Edited", key: "editedAt" },
     ], `barcodes_${activeTab.toLowerCase()}_${new Date().toISOString().slice(0, 10)}`);
@@ -218,18 +237,30 @@ export default function BarcodesDashboardPage() {
         </div>
       </div>
 
-      <div className="flex flex-col sm:flex-row gap-2 mb-4">
-        <div className="relative flex-1 sm:max-w-sm">
+      <div className="flex flex-wrap items-center gap-2 mb-4">
+        <div className="relative w-full sm:w-80">
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input id="barcode-search" className="pl-8" placeholder="Barcode, product, SKU or brand" value={search} onChange={(e) => { setSearch(e.target.value); setCurrentPage(1); }} />
+          <Input id="barcode-search" className="pl-8" placeholder="Barcode, product, SKU, brand, tray or purchase bill" value={search} onChange={(e) => { setSearch(e.target.value); filtered(); }} />
         </div>
-        <Select value={categoryFilter} onValueChange={(v) => { setCategoryFilter(v || "all"); setCurrentPage(1); }}>
-          <SelectTrigger id="barcode-category" className="w-full sm:w-[200px]"><SelectValue placeholder="All categories" /></SelectTrigger>
+        <Select value={categoryFilter} onValueChange={(v) => { setCategoryFilter(v || "all"); filtered(); }}>
+          <SelectTrigger id="barcode-category" className="w-full sm:w-[180px]"><SelectValue>{categories.find((c) => String(c.id) === categoryFilter)?.name || "All categories"}</SelectValue></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All categories</SelectItem>
             {categories.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
           </SelectContent>
         </Select>
+        <Select value={vendorId} onValueChange={(v) => { setVendorId(v || "all"); filtered(); }}>
+          <SelectTrigger id="barcode-supplier" className="w-full sm:w-[180px]"><SelectValue>{vendors.find((v) => String(v.id) === vendorId)?.name || "All suppliers"}</SelectValue></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All suppliers</SelectItem>
+            {vendors.map((v) => <SelectItem key={v.id} value={String(v.id)}>{v.name}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Select value={sort} onValueChange={(v) => { setSort(v || "newest"); setCurrentPage(1); }}>
+          <SelectTrigger id="barcode-sort" className="w-full sm:w-[180px]"><SelectValue>{SORTS[sort]}</SelectValue></SelectTrigger>
+          <SelectContent>{Object.entries(SORTS).map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}</SelectContent>
+        </Select>
+        <DateRangeFields value={dates} onChange={(d) => { setDates(d); filtered(); }} allowAll />
       </div>
 
       <div className="border rounded-md shadow-sm overflow-x-auto">
@@ -260,7 +291,7 @@ export default function BarcodesDashboardPage() {
                   {b.barcode}
                   {b.previousBarcode && <div className="text-[11px] text-muted-foreground font-sans">was {b.previousBarcode}</div>}
                 </td>
-                <td className="px-4 py-3 text-sm"><div className="font-medium text-foreground">{b.productName}</div><div className="text-xs text-muted-foreground">{b.sku}{b.brand ? ` · ${b.brand}` : ""}{b.category ? ` · ${b.category}` : ""}</div></td>
+                <td className="px-4 py-3 text-sm"><div className="font-medium text-foreground">{b.productName}</div><div className="text-xs text-muted-foreground">{b.sku}{b.brand ? ` · ${b.brand}` : ""}{b.category ? ` · ${b.category}` : ""}{b.trayNo ? ` · Tray ${b.trayNo}` : ""}</div></td>
                 <td className="px-4 py-3 text-sm text-right whitespace-nowrap">{formatCurrency(b.sellingPrice)}{b.mrp && b.mrp !== b.sellingPrice ? <div className="text-[11px] text-muted-foreground">MRP {formatCurrency(b.mrp)}</div> : null}</td>
                 <td className={`px-4 py-3 text-sm text-right font-mono ${b.stockQuantity <= 0 ? "text-red-600" : ""}`}>{b.stockQuantity}</td>
                 <td className="px-4 py-3 whitespace-nowrap">{statusBadge(b.status)}</td>
