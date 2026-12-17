@@ -283,6 +283,7 @@ export const OPTICAL_MASTER_DATA: MasterCategory[] = [
       // demo's "Lens Number Range"). Leave blank for Rx (custom) lenses.
       { name: "sphere", label: "Sphere (SPH)", inputType: "SELECT", options: dioptreRange(-10, 10) },
       { name: "cylinder", label: "Cylinder (CYL)", inputType: "SELECT", options: dioptreRange(-6, 6) },
+      { name: "axis", label: "Axis", inputType: "SELECT", options: intRange(0, 180, 1) },
       { name: "addition", label: "Addition (ADD)", inputType: "SELECT", options: dioptreRange(0.75, 3.5) },
       { name: "diameter", label: "Diameter (mm)", inputType: "SELECT", options: ["65", "70", "75", "80"] },
     ],

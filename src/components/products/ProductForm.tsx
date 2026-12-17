@@ -38,7 +38,7 @@ const productSchema = z.object({
   categoryId: z.string({ required_error: "Category is required", invalid_type_error: "Category is required" }).min(1, "Category is required"),
   description: z.string().optional(),
   costPrice: z.number().min(0, "Must be >= 0"),
-  mrp: z.number().min(0, "Must be >= 0").optional(),
+  mrp: z.preprocess((v) => (Number.isNaN(v) ? undefined : v), z.number().min(0, "Must be >= 0").optional()),
   sellingPrice: z.number().min(0, "Must be >= 0"),
   gstPercent: z.number().min(0).max(100),
   minStockAlert: z.number().min(0),
