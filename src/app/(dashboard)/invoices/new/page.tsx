@@ -1,12 +1,6 @@
-import { PageContainer } from "@/components/layout/PageContainer";
-import { ProductHeader } from "@/components/products/ProductHeader";
-import { InvoiceForm } from "@/components/invoices/InvoiceForm";
+import { redirect } from "next/navigation";
 
+/** Bills are made on the New Invoice screen; this old address leads there. */
 export default function CreateInvoicePage() {
-  return (
-    <PageContainer title="Billing & POS" description="Create a new invoice and process payment.">
-      <ProductHeader title="New Sale" />
-      <InvoiceForm />
-    </PageContainer>
-  );
+  redirect("/orders/create");
 }
