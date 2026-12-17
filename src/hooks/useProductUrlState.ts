@@ -8,6 +8,9 @@ export interface ProductUrlState {
   status: string;      // "all", "active", "inactive"
   minPrice: string;
   maxPrice: string;
+  /** Purchase price, shown only to people who may see it. */
+  minCost: string;
+  maxCost: string;
   sort: string;
   page: number;
   size: number;
@@ -34,6 +37,8 @@ export function useProductUrlState() {
     status: searchParams.get("status") || "all",
     minPrice: searchParams.get("minPrice") || "",
     maxPrice: searchParams.get("maxPrice") || "",
+    minCost: searchParams.get("minCost") || "",
+    maxCost: searchParams.get("maxCost") || "",
     sort: searchParams.get("sort") || "newest",
     page: parseInt(searchParams.get("page") || "0", 10),
     size: parseInt(searchParams.get("size") || "10", 10),
@@ -77,6 +82,8 @@ export function useProductUrlState() {
       status: "all",
       minPrice: "",
       maxPrice: "",
+      minCost: "",
+      maxCost: "",
       page: 0
     };
 

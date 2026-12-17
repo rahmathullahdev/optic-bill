@@ -41,11 +41,19 @@ export function AppliedProductFilters({ state, updateState, clearFilters, catego
   }
 
   if (state.minPrice) {
-    activeFilters.push({ key: "minPrice", label: `Min Price: $${state.minPrice}` });
+    activeFilters.push({ key: "minPrice", label: `Min Price: ₹${state.minPrice}` });
   }
 
   if (state.maxPrice) {
-    activeFilters.push({ key: "maxPrice", label: `Max Price: $${state.maxPrice}` });
+    activeFilters.push({ key: "maxPrice", label: `Max Price: ₹${state.maxPrice}` });
+  }
+
+  if (state.minCost) {
+    activeFilters.push({ key: "minCost", label: `Min Purchase Price: ₹${state.minCost}` });
+  }
+
+  if (state.maxCost) {
+    activeFilters.push({ key: "maxCost", label: `Max Purchase Price: ₹${state.maxCost}` });
   }
 
   // Check dynamic custom fields

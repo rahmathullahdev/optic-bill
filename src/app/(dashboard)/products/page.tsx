@@ -49,6 +49,8 @@ export default function ProductsPage() {
     if (state.stockStatus !== "all") q.set("stockStatus", state.stockStatus);
     if (state.minPrice) q.set("minPrice", state.minPrice);
     if (state.maxPrice) q.set("maxPrice", state.maxPrice);
+    if (state.minCost) q.set("minCost", state.minCost);
+    if (state.maxCost) q.set("maxCost", state.maxCost);
     Object.keys(state).forEach((key) => {
       if (key.startsWith("custom_") && state[key] && state[key] !== "all") q.set(key, state[key]);
     });

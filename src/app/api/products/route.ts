@@ -18,8 +18,6 @@ export async function GET(req: Request) {
     const search = (searchParams.get('search') || '').trim();
     const isActive = searchParams.get('isActive');
     const stockStatus = searchParams.get('stockStatus');
-    const minPrice = searchParams.get('minPrice');
-    const maxPrice = searchParams.get('maxPrice');
 
     const filters: string[] = [];
     const params: Record<string, any> = {};
@@ -51,14 +49,12 @@ export async function GET(req: Request) {
     if (stockStatus === 'low-stock') filters.push(`${stockExpr} > 0 && ${stockExpr} <= ${minExpr}`);
     if (stockStatus === 'in-stock') filters.push(`${stockExpr} > ${minExpr}`);
 
-    // Prices arrive in rupees from the filter UI; stored sellingPrice is paise.
-    if (minPrice && !Number.isNaN(parseFloat(minPrice))) {
-      filters.push('coalesce(sellingPrice, 0) >= $minPrice');
-      params.minPrice = Math.round(parseFloat(minPrice) * 100);
-    }
-    if (maxPrice && !Number.isNaN(parseFloat(maxPrice))) {
-      filters.push('coalesce(sellingPrice, 0) <= $maxPrice');
-      params.maxPrice = Math.round(parseFloat(maxPrice) * 100);
+    // Prices arrive in rupees from the filter UI; stored prices are paise.
+    for (const [name, field, op] of [['minPrice', 'sellingPrice', '>='], ['maxPrice', 'sellingPrice', '<='], ['minCost', 'costPrice', '>='], ['maxCost', 'costPrice', '<=']]) {
+      const rupees = parseFloat(searchParams.get(name) || '');
+      if (Number.isNaN(rupees)) continue;
+      filters.push(`coalesce(${field}, 0) ${op} $${name}`);
+      params[name] = Math.round(rupees * 100);
     }
 
     // Attribute filters: custom_<key>=<value>. Keys are restricted to identifier

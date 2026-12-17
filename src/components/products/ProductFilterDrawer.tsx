@@ -9,6 +9,7 @@ import { Filter, SlidersHorizontal, RefreshCcw } from "lucide-react";
 import { ProductUrlState } from "@/hooks/useProductUrlState";
 import { ApiCategory } from "@/services/category.service";
 import { CustomField } from "@/types/custom-field";
+import { useAuth } from "@/lib/auth-context";
 
 interface ProductFilterDrawerProps {
   state: ProductUrlState;
@@ -19,6 +20,8 @@ interface ProductFilterDrawerProps {
 }
 
 export function ProductFilterDrawer({ state, updateState, clearFilters, categories, customFields }: ProductFilterDrawerProps) {
+  const { user } = useAuth();
+  const canSeeCost = user?.role === "ADMIN" || user?.role === "OPTOMETRIST";
   return (
     <Sheet>
       <SheetTrigger asChild>
@@ -88,7 +91,7 @@ export function ProductFilterDrawer({ state, updateState, clearFilters, categori
           </div>
 
           <div className="space-y-4">
-            <h4 className="font-medium leading-none text-sm border-b pb-2">Price Range</h4>
+            <h4 className="font-medium leading-none text-sm border-b pb-2">Selling Price Range</h4>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <Label className="text-xs text-muted-foreground">Min Price (₹)</Label>
@@ -112,6 +115,34 @@ export function ProductFilterDrawer({ state, updateState, clearFilters, categori
               </div>
             </div>
           </div>
+
+          {canSeeCost && (
+            <div className="space-y-4">
+              <h4 className="font-medium leading-none text-sm border-b pb-2">Purchase Price Range</h4>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <Label className="text-xs text-muted-foreground">Min Price (₹)</Label>
+                  <Input 
+                    type="number" 
+                    min="0"
+                    placeholder="0.00" 
+                    value={state.minCost}
+                    onChange={(e) => updateState({ minCost: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs text-muted-foreground">Max Price (₹)</Label>
+                  <Input 
+                    type="number" 
+                    min="0"
+                    placeholder="Any" 
+                    value={state.maxCost}
+                    onChange={(e) => updateState({ maxCost: e.target.value })}
+                  />
+                </div>
+              </div>
+            </div>
+          )}
 
           {customFields.length > 0 && (
             <div className="space-y-4 pt-2">
