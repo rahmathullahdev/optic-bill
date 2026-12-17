@@ -193,9 +193,10 @@ export async function POST(req: Request) {
     if (['PENDING', 'PARTIAL', 'PAID'].includes(String(invoice.status))) invoicePatch.status = derived;
     tx.patch(invoice._id || invoice.id, { set: invoicePatch });
 
-    if (customer && (adjustedAmount > 0 || points.takenBack || points.givenBack)) {
+    if (customer) {
       tx.patch(customer._id || customer.id, { set: {
-        balance: roundMoney(Math.max(0, (Number(customer.balance) || 0) - adjustedAmount)),
+        ...(adjustedAmount > 0 && { balance: roundMoney(Math.max(0, (Number(customer.balance) || 0) - adjustedAmount)) }),
+        totalPurchases: roundMoney(Math.max(0, (Number(customer.totalPurchases) || 0) - returnValue)),
         loyaltyPoints: Math.max(0, (Number(customer.loyaltyPoints) || 0) - points.takenBack + points.givenBack),
         updatedAt: now,
       } });
