@@ -113,6 +113,20 @@ const builders: Record<RegisterKey, Builder> = {
       }))),
     };
   },
+  /** Every time the prescription of a sold lens was changed, with the power before and after. */
+  'rx-changes': async (range, only) => {
+    const changed = 'defined(prescriptionHistory) && count(prescriptionHistory) > 0';
+    const [invoices, loose] = await Promise.all([SanityStore.fetchAll<any>('invoice', changed), SanityStore.fetchAll<any>('labJob', `${changed} && !defined(invoiceId)`)]);
+    const side = (s: any) => ({ rx: s?.prescriptionNumber, power: powerSnapshotLines(s?.power).join(' | ') });
+    return {
+      columns: [col('date', 'Changed on', 'datetime'), col('bill', 'Invoice No'), col('job', 'Job No'), col('customer', 'Customer'), col('mobile', 'Mobile'), col('product', 'Lens'), col('oldRx', 'Old Rx'), col('oldPower', 'Old power'), col('newRx', 'New Rx'), col('newPower', 'New power'), col('by', 'Changed by')],
+      rows: newestFirst([...invoices, ...loose].filter(only).flatMap((d) => (d.prescriptionHistory as any[]).filter((c) => within(c.changedAt, range)).map((c, n) => ({
+        id: `${d.id}-${n}`, href: d.jobTicketNumber ? '/lab-jobs' : `/orders/${d.id}`,
+        date: c.changedAt, bill: d.invoiceNumber, job: c.jobTicketNumber, customer: d.customerName || 'Walk-in Customer', mobile: d.customerPhone, product: c.productName,
+        oldRx: side(c.from).rx, oldPower: side(c.from).power, newRx: side(c.to).rx, newPower: side(c.to).power, by: c.changedByName,
+      })))),
+    };
+  },
   'pending-orders': async (_range, only) => ({
     columns: [col('date', 'Date', 'date'), col('bill', 'Order No'), col('customer', 'Customer'), col('mobile', 'Mobile'), col('total', 'Total', 'money', true), col('paid', 'Paid', 'money', true), col('balance', 'Balance', 'money', true), col('delivery', 'Delivery date', 'date'), col('status', 'Delivery status')],
     rows: newestFirst((await pendingOrders(only)).map((i) => ({

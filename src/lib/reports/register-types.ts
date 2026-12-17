@@ -8,6 +8,7 @@ export const REGISTERS = {
   expenses: { label: 'Expenses', dated: true },
   'eye-tests': { label: 'Eye testing records', dated: true },
   'order-forms': { label: 'Order forms (lab jobs)', dated: true },
+  'rx-changes': { label: 'Prescription changes', dated: true },
   'pending-orders': { label: 'Pending orders', dated: false },
   challans: { label: 'Pending challans', dated: false },
   barcodes: { label: 'Barcodes', dated: false },
