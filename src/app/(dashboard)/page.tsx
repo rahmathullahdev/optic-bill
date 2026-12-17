@@ -556,13 +556,13 @@ function Dashboard() {
                           {item.name || "Product"}
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          Stock: {item.stockQuantity ?? item.stock ?? 0} left (Min:{" "}
+                          Stock: {item.stock ?? 0} left (Min:{" "}
                           {item.minStockAlert ?? 5})
                         </p>
                       </div>
                     </div>
                     <span className="text-xs font-medium text-destructive bg-destructive/10 px-2 py-1 rounded shrink-0">
-                      {(item.stockQuantity ?? item.stock ?? 0) <= 0 ? "Out" : "Low"}
+                      {(item.stock ?? 0) <= 0 ? "Out" : "Low"}
                     </span>
                   </div>
                 ))

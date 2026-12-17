@@ -1,4 +1,6 @@
 import { NextResponse } from 'next/server';
+import { reportBranch } from '@/lib/branches';
+import { stockAt, stockOf } from '@/lib/inventory/stock';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 
@@ -7,13 +9,14 @@ export async function GET(req: Request) {
   if (isAuthResponse(authGuard)) return authGuard;
 
   try {
+    const at = await reportBranch(req);
     const products = (await SanityStore.fetchAll('product')) as any[];
     const categories = (await SanityStore.fetchAll('category')) as any[];
     const categoryName = new Map(categories.map((c: any) => [String(c.id), c.name]));
 
     const rows = products
       .map((p: any) => {
-        const stock = Number(p.stockQuantity ?? p.stock ?? 0);
+        const stock = at.branch ? stockAt(p, at) : stockOf(p);
         const threshold = Number(p.minStockAlert ?? 5);
         return {
           ...p,
