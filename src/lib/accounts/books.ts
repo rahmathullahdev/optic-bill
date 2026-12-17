@@ -2,7 +2,7 @@ import { everyBranch, type BranchOnly } from '@/lib/branches';
 import { SanityStore } from '@/lib/sanity/db';
 import { invoiceDate, invoiceTotal, isRevenueBearing, loadInvoices } from '@/lib/reports';
 import { loadCashBook } from '@/lib/reports/cash-book';
-import { billCosting, closingStockSummary, loadPurchases, lossDamageSummary, num, purchaseDate, purchaseTaxable, purchaseReturnValue } from '@/lib/reports/ledgers';
+import { billCosting, closingStockSummary, loadPurchases, lossDamageSummary, num, purchaseDate, purchaseTaxable, purchaseReturnValue, salesReturnValues } from '@/lib/reports/ledgers';
 import { LEDGER_TYPES, natureOf, type Ledger, type LedgerType, type SystemLedgerId, type Voucher, type VoucherLine } from '@/lib/accounts/groups';
 import { expenseLedgerId, loadLedgers, loadOwnVouchers, mergedLedger } from '@/lib/accounts/vouchers';
 import { methodLedgerIds } from '@/lib/accounts/methods';
@@ -53,7 +53,8 @@ export async function loadBooks(): Promise<Books> {
     if (lines.length) vouchers.push({ narration: '', own: false, ...head, date: iso(head.date), lines });
   };
 
-  const { goodsCost, returnCost, taxShare } = billCosting(products, legacyItems);
+  const { goodsCost, returnCost, linesOf } = billCosting(products, legacyItems);
+  const returnValues = salesReturnValues(salesReturns, invoices, linesOf);
   const invoiceById = new Map(invoices.map((i) => [bare(i.id), i]));
 
   for (const inv of invoices.filter(isRevenueBearing)) {
@@ -74,8 +75,8 @@ export async function loadBooks(): Promise<Books> {
     const inv = invoiceById.get(bare(r.invoiceId));
     // A voided bill is already out of sales altogether.
     if (inv && !isRevenueBearing(inv)) continue;
-    const value = num(r.returnValue ?? r.refundAmount ?? r.totalAmount);
-    const tax = inv ? Math.round(value * taxShare(inv)) : 0;
+    const { total: value, tax: exact } = returnValues.get(String(r.id))!;
+    const tax = Math.round(exact);
     const cost = Math.round(returnCost(r, inv));
     post(
       { id: `return:${r.id}`, number: r.returnNumber || String(r.id), type: 'SALES', date: r.returnDate || r.createdAt, narration: `Sales return${r.invoiceNumber ? ` against ${r.invoiceNumber}` : ''}`, href: '/sales/returns', branchId: r.branchId, branchName: r.branchName },

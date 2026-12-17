@@ -7,7 +7,7 @@ import { TRANSFER_STATUS } from '@/lib/inventory/transfers';
 import { isPendingChallan } from '@/lib/purchases/challan';
 import { barcodeStatus } from '@/lib/products/barcode';
 import { DateRange, invoiceDate, invoiceTotal, invoicesInRange, isRevenueBearing, loadInvoices } from '@/lib/reports';
-import { loadPurchaseReturns, loadPurchases, num, purchaseReturnValue, purchasesInRange, purchaseTaxable } from '@/lib/reports/ledgers';
+import { loadPurchaseReturns, loadPurchases, loadSalesReturns, num, purchaseReturnValue, purchasesInRange, purchaseTaxable } from '@/lib/reports/ledgers';
 import { everyBranch, type BranchOnly } from '@/lib/branches';
 import type { RegisterColumn, RegisterData, RegisterKey } from '@/lib/reports/register-types';
 
@@ -48,14 +48,21 @@ const builders: Record<RegisterKey, Builder> = {
       })))),
     };
   },
-  'gst-sales': async (range, only) => ({
-    columns: [col('date', 'Date', 'date'), col('bill', 'Invoice No'), col('party', 'Customer'), col('gstin', 'GSTIN'), ...taxColumns],
-    rows: newestFirst(invoicesInRange(await loadInvoices(only), range).filter(isRevenueBearing).map((i) => {
-      const tax = num(i.taxTotal ?? i.taxAmount);
-      const total = invoiceTotal(i);
-      return { id: i.id, href: `/orders/${i.id}`, date: invoiceDate(i)?.toISOString(), bill: i.invoiceNumber, party: i.customerName || 'Walk-in Customer', gstin: i.customerGstin || i.gstin, taxable: Math.max(0, total - num(i.roundOff) - tax), ...taxOf(i), total };
-    })),
-  }),
+  'gst-sales': async (range, only) => {
+    const [all, broughtBack] = await Promise.all([loadInvoices(only), loadSalesReturns(range, only)]);
+    return {
+      columns: [col('date', 'Date', 'date'), col('bill', 'Invoice No'), col('party', 'Customer'), col('gstin', 'GSTIN'), ...taxColumns],
+      rows: newestFirst([...invoicesInRange(all, range).map((i) => {
+        const tax = num(i.taxTotal ?? i.taxAmount);
+        const total = invoiceTotal(i);
+        return { id: i.id, href: `/orders/${i.id}`, date: invoiceDate(i)?.toISOString(), bill: i.invoiceNumber, party: i.customerName || 'Walk-in Customer', gstin: i.customerGstin || i.gstin, taxable: Math.max(0, total - num(i.roundOff) - tax), ...taxOf(i), total };
+      // Goods a customer brought back take their GST off again.
+      }), ...broughtBack.map(({ ret, inv, date, value: v }) => ({
+        id: ret.id, href: '/sales/returns', date: date.toISOString(), bill: `${ret.returnNumber} (return)`, party: ret.customerName || inv.customerName || 'Walk-in Customer', gstin: inv.customerGstin || inv.gstin,
+        taxable: -v.taxable, cgst: -v.cgst, sgst: -v.sgst, igst: -v.igst, gst: -v.tax, total: -v.total,
+      }))]),
+    };
+  },
   'gst-purchases': async (range, only) => {
     const [all, vendors, sentBack] = await Promise.all([loadPurchases(only), SanityStore.fetchAll<any>('vendor'), loadPurchaseReturns(range, only)]);
     const byId = new Map(vendors.map((v) => [String(v.id), v]));

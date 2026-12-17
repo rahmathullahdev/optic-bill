@@ -51,9 +51,71 @@ export function num(v: any): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-/** Output GST (sales) and input GST (purchases less purchase returns) per month over the range, in paise. */
+export interface SalesReturnValue { taxable: number; tax: number; cgst: number; sgst: number; igst: number; total: number }
+
+/**
+ * Goods value and GST of every sales return, by return id. Returns are stored
+ * at what the customer paid, GST included, so the tax is taken out at the rate
+ * of the returned lines. The return that takes back the last of a bill gets
+ * whatever tax is left on it, so a bill returned in full comes to nothing.
+ * Pass all returns of the bills, not only those of one period.
+ */
+export function salesReturnValues(returns: any[], invoices: any[], linesOf: (inv: any) => any[]): Map<string, SalesReturnValue> {
+  const invoiceById = new Map(invoices.map((i) => [bareId(i.id), i]));
+  const left = new Map<string, SalesReturnValue>();
+  const values = new Map<string, SalesReturnValue>();
+  for (const r of [...returns].sort((a, b) => String(salesReturnDate(a)).localeCompare(String(salesReturnDate(b))))) {
+    const total = num(r.returnValue ?? r.refundAmount ?? r.totalAmount);
+    const inv = invoiceById.get(bareId(r.invoiceId));
+    if (!inv) { values.set(String(r.id), { taxable: total, tax: 0, cgst: 0, sgst: 0, igst: 0, total }); continue; }
+
+    const key = bareId(inv.id);
+    const billTax = num(inv.taxTotal ?? inv.taxAmount);
+    const rest = left.get(key) || { taxable: Math.max(0, invoiceTotal(inv) - num(inv.roundOff) - billTax), tax: billTax, cgst: num(inv.cgst), sgst: num(inv.sgst), igst: num(inv.igst), total: invoiceTotal(inv) };
+    let value: SalesReturnValue = { ...rest, total };
+    if (total < rest.total) {
+      const lines = linesOf(inv);
+      let worth = 0, taxIn = 0;
+      for (const it of r.items || []) {
+        const amount = num(it.amount) || num(it.unitValue ?? it.unitPrice) * num(it.quantity);
+        worth += amount;
+        taxIn += amount * lineTaxShare(lines.find((l) => bareId(l.productId) === bareId(it.productId)), inv);
+      }
+      const tax = Math.min(rest.tax, Math.round(total * (worth > 0 ? taxIn / worth : billTaxShare(inv))));
+      // Older bills did not record how their GST was split.
+      const part = (k: 'cgst' | 'igst') => (billTax > 0 ? Math.min(rest[k], Math.round((tax * num(inv[k])) / billTax)) : 0);
+      const cgst = part('cgst'), igst = part('igst');
+      value = { taxable: total - tax, tax, cgst, igst, sgst: num(inv.sgst) ? Math.min(rest.sgst, tax - cgst - igst) : 0, total };
+    }
+    values.set(String(r.id), value);
+    left.set(key, { taxable: rest.taxable - value.taxable, tax: rest.tax - value.tax, cgst: rest.cgst - value.cgst, sgst: rest.sgst - value.sgst, igst: rest.igst - value.igst, total: rest.total - value.total });
+  }
+  return values;
+}
+
+const salesReturnDate = (r: any) => r.returnDate || r.createdAt;
+/** The part of a bill, or of one of its lines, that is GST. */
+const billTaxShare = (inv: any): number => { const total = invoiceTotal(inv); return total > 0 ? num(inv.taxTotal ?? inv.taxAmount) / total : 0; };
+function lineTaxShare(line: any, inv: any): number {
+  if (!line || num(inv.taxTotal ?? inv.taxAmount) <= 0) return billTaxShare(inv);
+  if (line.taxAmount != null && num(line.total) > 0) return num(line.taxAmount) / num(line.total);
+  const rate = line.snapshotTaxPercent ?? line.gstPercent;
+  return rate == null ? billTaxShare(inv) : num(rate) / (100 + num(rate));
+}
+
+/** Sales returns made in a period with their GST. Returns on voided bills are left out, as the bill itself is. */
+export async function loadSalesReturns(range: DateRange, only: BranchOnly = everyBranch): Promise<{ ret: any; inv: any; date: Date; value: SalesReturnValue }[]> {
+  const [returns, invoices, legacyItems] = await Promise.all([SanityStore.fetchAll<any>('salesReturn'), loadInvoices(), SanityStore.fetchAll<any>('invoiceItem')]);
+  const values = salesReturnValues(returns, invoices, billCosting([], legacyItems).linesOf);
+  const invoiceById = new Map(invoices.map((i) => [bareId(i.id), i]));
+  return returns.filter(only)
+    .map((ret) => ({ ret, inv: invoiceById.get(bareId(ret.invoiceId)), date: new Date(salesReturnDate(ret)), value: values.get(String(ret.id))! }))
+    .filter((r) => r.inv && isRevenueBearing(r.inv) && r.date >= range.start && r.date <= range.end);
+}
+
+/** Output GST (sales less sales returns) and input GST (purchases less purchase returns) per month over the range, in paise. */
 export async function gstSummary(range: DateRange, only: BranchOnly = everyBranch) {
-  const [invoices, purchases, sentBack] = await Promise.all([loadInvoices(only), loadPurchases(only), loadPurchaseReturns(range, only)]);
+  const [invoices, purchases, broughtBack, sentBack] = await Promise.all([loadInvoices(only), loadPurchases(only), loadSalesReturns(range, only), loadPurchaseReturns(range, only)]);
   const sales = invoicesInRange(invoices, range).filter(isRevenueBearing);
   const buys = purchasesInRange(purchases, range);
 
@@ -80,6 +142,15 @@ export async function gstSummary(range: DateRange, only: BranchOnly = everyBranc
     m.outputSgst += num(inv.sgst);
     m.outputIgst += num(inv.igst);
     m.outputTax += tax;
+  }
+  for (const { date, value } of broughtBack) {
+    const m = month(monthKey(date));
+    m.salesTotal -= value.total;
+    m.salesTaxable -= value.taxable;
+    m.outputCgst -= value.cgst;
+    m.outputSgst -= value.sgst;
+    m.outputIgst -= value.igst;
+    m.outputTax -= value.tax;
   }
   for (const p of buys) {
     const d = purchaseDate(p)!;
@@ -250,7 +321,7 @@ export async function lossDamageSummary(range: DateRange, only: BranchOnly = eve
 const bareId = (id: unknown) => String(id ?? '').replace(/^[a-zA-Z]+\./, '');
 
 /**
- * What sold goods cost and how much of a bill is tax.
+ * What sold goods cost.
  *
  * Goods are costed at the price recorded on the bill line when it was sold;
  * bills from before that was recorded use the product's current cost.
@@ -261,9 +332,8 @@ export function billCosting(products: any[], legacyItems: any[]) {
   for (const it of legacyItems) legacyByInvoice.set(bareId(it.invoiceId), [...(legacyByInvoice.get(bareId(it.invoiceId)) || []), it]);
   const linesOf = (inv: any): any[] => (inv.items?.length ? inv.items : legacyByInvoice.get(bareId(inv.id)) || []);
   const unitCost = (line: any, productId: unknown) => num(line?.costPrice ?? line?.snapshotCostPrice ?? productCost.get(bareId(productId)));
-  const taxShare = (inv: any) => { const total = invoiceTotal(inv); return total > 0 ? num(inv.taxTotal ?? inv.taxAmount) / total : 0; };
   return {
-    linesOf, unitCost, taxShare,
+    linesOf, unitCost,
     goodsCost: (inv: any) => linesOf(inv).reduce((s, line) => s + unitCost(line, line.productId) * num(line.quantity), 0),
     returnCost: (ret: any, inv: any) => (ret.items || []).reduce((s: number, it: any) => {
       const line = inv && linesOf(inv).find((l) => bareId(l.productId) === bareId(it.productId));
@@ -307,23 +377,25 @@ export async function profitLossSummary(range: DateRange, only: BranchOnly = eve
     voucherResult(range, only),
   ]);
   const inRange = (raw: unknown) => { const d = new Date(String(raw)); return d >= range.start && d <= range.end; };
-  const { linesOf, unitCost, taxShare, goodsCost: costOf, returnCost } = billCosting(products, legacyItems);
+  const { linesOf, unitCost, goodsCost: costOf, returnCost } = billCosting(products, legacyItems);
   let missingCost = 0;
 
   const sold = invoicesInRange(invoices.filter(only), range);
   let sales = 0, goodsCost = 0;
   for (const inv of sold) {
-    sales += invoiceTotal(inv) * (1 - taxShare(inv));
+    sales += invoiceTotal(inv) * (1 - billTaxShare(inv));
     goodsCost += costOf(inv);
     missingCost += linesOf(inv).filter((line) => !unitCost(line, line.productId)).length;
   }
   const invoiceById = new Map(invoices.map((i) => [bareId(i.id), i]));
+  const returnValues = salesReturnValues(returns, invoices, linesOf);
   let returned = 0;
   for (const r of returns.filter(only).filter((x) => inRange(x.returnDate || x.createdAt))) {
     const inv = invoiceById.get(bareId(r.invoiceId));
     // A voided bill is already out of sales altogether.
     if (inv && !isRevenueBearing(inv)) continue;
-    returned += num(r.returnValue ?? r.refundAmount ?? r.totalAmount) * (1 - (inv ? taxShare(inv) : 0));
+    const { total, tax } = returnValues.get(String(r.id))!;
+    returned += total - tax;
     goodsCost -= returnCost(r, inv);
   }
   const spent = expenses.filter(only).filter((e) => inRange(e.expenseDate));
