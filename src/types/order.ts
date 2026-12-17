@@ -70,6 +70,10 @@ export interface ApiInvoice {
   offerDiscountAmount?: number;
   couponDiscountAmount?: number;
   cartDiscountAmount?: number;
+  /** Loyalty points used on the bill, and the discount they gave before GST. */
+  loyaltyPointsRedeemed?: number;
+  loyaltyDiscountAmount?: number;
+  loyaltyPointsEarned?: number;
   couponCode?: string | null;
   offerName?: string | null;
   roundOff?: number;

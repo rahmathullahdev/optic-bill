@@ -6,7 +6,8 @@
  *   1. item discounts typed by staff (% and/or ₹ per line)
  *   2. combo offers (two items bought together, split discount on the pair)
  *   3. offer / coupon / cart discount, spread over the taxable base
- *   4. GST on what is left, then optional round-off to the rupee
+ *   4. loyalty points the customer spends
+ *   5. GST on what is left, then optional round-off to the rupee
  * All money is in paise.
  */
 import { computeInvoiceTotals, type BillingLineInput, type InvoiceTotals, type TaxMode } from './billing';
@@ -39,6 +40,19 @@ export interface DiscountRules {
   maxCartPercent?: number | null;
 }
 
+export interface LoyaltyInput {
+  /** Points the customer wants to use. */
+  points: number;
+  /** Points the customer has. */
+  balance: number;
+  /** What one point takes off the bill total, in paise. */
+  pointValue: number;
+  minPoints?: number;
+  maxPercent?: number;
+  /** Use fewer points instead of refusing when they no longer fit (bill edits). */
+  clamp?: boolean;
+}
+
 export interface PricingInput {
   lines: PricingLine[];
   /** DISCOUNT-kind offer chosen at checkout. */
@@ -49,6 +63,7 @@ export interface PricingInput {
   combos?: ComboApplication[];
   comboOffers?: Offer[];
   cartDiscount?: CartDiscountInput | null;
+  loyalty?: LoyaltyInput | null;
   roundToRupee?: boolean;
   /** GST on top of prices (default), inside them, or none at all. */
   taxMode?: TaxMode | null;
@@ -64,6 +79,8 @@ export interface PricingBreakdown {
   offerDiscount: number;
   couponDiscount: number;
   cartDiscount: number;
+  /** Loyalty points, before GST: the total falls by the full value of the points. */
+  pointsDiscount: number;
   totalDiscount: number;
   roundOff: number;
 }
@@ -71,6 +88,8 @@ export interface PricingBreakdown {
 export interface PricingResult {
   totals: InvoiceTotals;
   breakdown: PricingBreakdown;
+  /** Loyalty points used, and the most that could be. */
+  points: { used: number; max: number };
   /** Combo discount per product id, so the invoice can show it on the line. */
   comboByProduct: Record<string, number>;
   /** Hard problems: checkout must be refused while any exist. */
@@ -261,12 +280,46 @@ export function computePricing(input: PricingInput): PricingResult {
     }
   }
 
-  const invoiceDiscountAmount = roundMoney(offerDiscount + couponDiscount + cartDiscount);
-  const totals = computeInvoiceTotals(lines, {
+  const totalsAfter = (invoiceDiscountAmount: number) => computeInvoiceTotals(lines, {
     invoiceDiscountAmount,
     roundToRupee: !!input.roundToRupee,
     taxMode: input.taxMode || 'EXCLUSIVE',
   });
+  const otherDiscounts = roundMoney(offerDiscount + couponDiscount + cartDiscount);
+  let totals = totalsAfter(otherDiscounts);
+
+  // 3d. loyalty points: worth their full value off the total, so the part of it
+  // that is GST is left out of the discount on the taxable base.
+  let pointsDiscount = 0;
+  const points = { used: 0, max: 0 };
+  if (input.loyalty) {
+    const l = input.loyalty;
+    const asked = Math.max(0, Math.floor(Number(l.points) || 0));
+    const limit = Math.floor(Math.floor((totals.total * (l.maxPercent ?? 100)) / 100) / l.pointValue);
+    points.max = Math.max(0, Math.min(Math.floor(Number(l.balance) || 0), limit));
+    points.used = Math.min(asked, points.max);
+    if (asked && !l.clamp) {
+      if (asked > l.balance) errors.push(`The customer has only ${Math.max(0, Math.floor(l.balance))} loyalty points`);
+      else if (asked > limit) errors.push(`At most ${Math.max(0, limit)} loyalty points can be used on this bill`);
+      else if (asked < (l.minPoints || 0)) errors.push(`At least ${l.minPoints} loyalty points must be used at a time`);
+    }
+    if (points.used > 0) {
+      const left = Math.max(0, base - otherDiscounts);
+      const target = totals.total - points.used * l.pointValue;
+      const guess = roundMoney((points.used * l.pointValue * left) / totals.total);
+      // GST is rounded line by line, so the neighbouring amounts are tried for the exact total.
+      let miss = Infinity;
+      for (const step of [0, 1, -1, 2, -2, 3, -3]) {
+        const discount = Math.min(left, Math.max(0, guess + step));
+        const tried = totalsAfter(roundMoney(otherDiscounts + discount));
+        if (Math.abs(tried.total - target) >= miss) continue;
+        miss = Math.abs(tried.total - target);
+        pointsDiscount = discount;
+        totals = tried;
+        if (!miss) break;
+      }
+    }
+  }
 
   return {
     totals,
@@ -276,9 +329,11 @@ export function computePricing(input: PricingInput): PricingResult {
       offerDiscount,
       couponDiscount,
       cartDiscount,
+      pointsDiscount,
       totalDiscount: totals.discountAmount,
       roundOff: totals.roundOff,
     },
+    points,
     comboByProduct,
     errors,
   };

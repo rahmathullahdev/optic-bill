@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { messageSettingsSchema, type MessageSettings } from '@/lib/messages/events';
 import { logoSchema, printLayoutSchema, type PrintLayout } from '@/lib/settings/print-layout';
+import { loyaltyRulesSchema, type LoyaltyBalances, type LoyaltyRules } from '@/lib/offers/loyalty';
 import { PAYMENT_METHODS, type PaymentMethodCode } from '@/lib/payment-methods';
 
 /** Documents whose number prefix the shop can change. The running number itself always continues. */
@@ -48,6 +49,7 @@ export const shopSettingsSchema = z.object({
   printLayout: printLayoutSchema,
   logo: logoSchema,
   messages: messageSettingsSchema,
+  loyalty: loyaltyRulesSchema,
   methodLedgers: z.object(Object.fromEntries(PAYMENT_METHODS.map((m) => [m, z.string().min(1)])) as Record<PaymentMethodCode, z.ZodString>).partial(),
 }).partial().passthrough();
 
@@ -72,6 +74,10 @@ export interface ShopSettings {
   logo?: string | null;
   /** Messages sent by themselves, and who the owner is. */
   messages?: MessageSettings | null;
+  /** How customers earn and use loyalty points; set on Offers & Coupons. */
+  loyalty?: LoyaltyRules | null;
+  /** Written only by /api/offers/loyalty. */
+  loyaltyBalances?: LoyaltyBalances | null;
   /** Ledger each payment method is posted to; unset ones use Cash or Bank. */
   methodLedgers?: Partial<Record<PaymentMethodCode, string>> | null;
 }

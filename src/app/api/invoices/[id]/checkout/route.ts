@@ -12,6 +12,7 @@ import { movementDoc, powerChange, powerShortage, stockAt, stockPatch } from '@/
 import { cleanPowers, hasPowerStock, powerLabel, powersFromRx, powerTotal, type PowerQty } from '@/lib/inventory/powers';
 import { chooseUnits, findUnits, moveUnit, usesUnits, type StockUnit } from '@/lib/inventory/units';
 import { powerSnapshot, type RxPowerSnapshot } from '@/lib/prescriptions/power';
+import { canUsePoints, loyaltyRules, pointsFor, rateOf } from '@/lib/offers/loyalty';
 import { offerKind } from '@/types/offer';
 import type { Patch } from '@sanity/client';
 
@@ -43,7 +44,7 @@ const checkoutSchema = z.object({
   deliveryDate: z.string().nullish(),
   salespersonId: idString.nullish(),
   prescriptionId: idString.nullish(),
-  loyaltyPointsRedeemed: z.coerce.number().min(0).optional(),
+  loyaltyPointsRedeemed: z.coerce.number().int().min(0).optional(),
   notes: z.string().max(2000).nullish(),
   items: z.array(z.object({
     productId: idString.pipe(z.string().min(1)),
@@ -242,6 +243,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     // Offers, coupons, combos and the cart discount are resolved and priced
     // here with the same library the POS preview uses; the client's numbers
     // are never trusted.
+    const loyalty = loyaltyRules(settingsDoc);
+    const askedPoints = body.loyaltyPointsRedeemed || 0;
+    let wallet: { rev: string; loyaltyPoints?: number } | undefined;
+    if (askedPoints) {
+      if (!canUsePoints(settingsDoc)) return bad('Using loyalty points is switched off', 409);
+      if (!customer) return bad('Choose the customer whose loyalty points are used');
+      wallet = (await SanityStore.fetchPaged<any>('customer', '_id == $id', { id: customer.id }, 'order(_createdAt desc)', '[0...1]', '{ loyaltyPoints, "rev": _rev }')).data[0];
+    }
     const pricing = computePricing({
       lines,
       offer,
@@ -249,6 +258,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       combos: body.combos || [],
       comboOffers,
       cartDiscount: body.cartDiscount || null,
+      loyalty: askedPoints ? { points: askedPoints, balance: Number(wallet?.loyaltyPoints) || 0, pointValue: loyalty.pointValue, minPoints: loyalty.minPoints, maxPercent: loyalty.maxPercent } : null,
       roundToRupee: body.roundToRupee ?? false,
       taxMode,
       rules: settingsDoc?.discountRules || null,
@@ -266,6 +276,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
     const balanceAmount = Math.max(0, totals.grandTotal - paidAmount);
     const status = deriveInvoiceStatus(totals.grandTotal, paidAmount);
+    const loyaltyRate = rateOf(loyalty);
+    const earnedPoints = pointsFor(loyaltyRate, totals.grandTotal);
     const now = new Date().toISOString();
 
     // ---- Writes: two requests in all. Every Sanity mutation costs about a
@@ -358,8 +370,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         recordedAt: now, recordedBy: authGuard.id,
       })),
       labJobIds: labJobIds.length ? labJobIds : undefined,
-      // Kept so that cancelling the bill can give them back.
-      loyaltyPointsRedeemed: customer ? Number(body.loyaltyPointsRedeemed) || undefined : undefined,
+      // Kept so that cancelling, editing or returning the bill can put the points right.
+      ...(customer ? { loyaltyRate, loyaltyPointsEarned: earnedPoints } : {}),
+      ...(askedPoints ? { loyaltyPointsRedeemed: askedPoints, loyaltyDiscountAmount: pricing.breakdown.pointsDiscount } : {}),
       deliveryStatus: 'PENDING', invoiceDate: invoiceDate ? invoiceDate.toISOString() : now, createdBy: authGuard.id,
     });
     for (const job of labJobDocs) job.invoiceId = invoiceDoc._id;
@@ -379,19 +392,20 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       tx = tx.patch(coupon.id, (p: Patch) => p.setIfMissing({ usedCount: 0 }).inc({ usedCount: 1 }).set({ updatedAt: now }));
     }
     if (customer) {
-      // Loyalty points: 1 pt per ₹1 spent (totals.grandTotal / 100 paise)
-      const earnedPoints = Math.floor(totals.grandTotal / 100);
-      const redeemed = Number(body.loyaltyPointsRedeemed) || 0;
-      const currentLoyalty = Number(customer.loyaltyPoints) || 0;
-      tx = tx.patch(customer.id, (p: Patch) => p.set({
+      // Points being used must still be there: two counters cannot spend the same ones.
+      tx = tx.patch(customer.id, (p: Patch) => (wallet ? p.ifRevisionId(wallet.rev) : p).setIfMissing({ loyaltyPoints: 0 }).inc({ loyaltyPoints: earnedPoints - askedPoints }).set({
         totalPurchases: roundToSafe((Number(customer.totalPurchases) || 0) + totals.grandTotal),
         balance: roundToSafe((Number(customer.balance) || 0) + balanceAmount),
-        loyaltyPoints: Math.max(0, currentLoyalty - redeemed + earnedPoints),
         lastVisit: now,
         updatedAt: now,
       }));
     }
-    await tx.commit();
+    try {
+      await tx.commit();
+    } catch (e: any) {
+      if (wallet && e?.statusCode === 409) return bad("The customer's details or the stock changed meanwhile. Check the bill and try again.", 409);
+      throw e;
+    }
     const newInvoice: any = formatDoc(invoiceDoc);
     // An old bill typed in later is not news to the customer.
     if (!invoiceDate || Date.now() - invoiceDate.getTime() < 2 * 86_400_000) messageAboutBill(asOrder ? 'ORDER_BOOKED' : 'INVOICE', newInvoice.id);

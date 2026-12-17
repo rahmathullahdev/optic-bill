@@ -30,9 +30,10 @@ import { CustomerService } from "@/services/customer.service";
 import { ApiCustomer } from "@/types/customer";
 import { PaymentMethod, ApiInvoice } from "@/types/order";
 import { Offer, offerKind } from "@/types/offer";
+import { canUsePoints, describeUse, loyaltyRules } from "@/lib/offers/loyalty";
 import { computePricing, eligibleComboPairs, offerIsLive, type ComboApplication, type PricingLine } from "@/lib/pricing";
 import { toast } from "sonner";
-import { Loader2, Receipt, Save, CheckCircle2, ScanLine, Printer, ReceiptText, FileText, Calendar, UserCheck, Tag, TicketPercent, Layers, X } from "lucide-react";
+import { Loader2, Receipt, Save, CheckCircle2, ScanLine, Printer, ReceiptText, FileText, Calendar, UserCheck, Tag, Gift, TicketPercent, Layers, X } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
 import { toCents, TAX_MODES, normalizeTaxMode, type TaxMode } from "@/lib/billing";
 import { Textarea } from "@/components/ui/textarea";
@@ -118,6 +119,8 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
   const [cartDiscountType, setCartDiscountType] = useState<'PERCENT' | 'AMOUNT'>('PERCENT');
   const [cartDiscountValue, setCartDiscountValue] = useState<number>(0);
   const [roundToRupee, setRoundToRupee] = useState(false);
+  // Loyalty points to use, for the customer they were typed for.
+  const [pointsFor, setPointsFor] = useState<{ customerId: string; points: number } | null>(null);
 
 
   const [isLoaded, setIsLoaded] = useState(false);
@@ -136,7 +139,11 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
           const parsed = JSON.parse(saved);
           if (parsed.walkIn) setWalkIn({ ...EMPTY_WALK_IN, ...parsed.walkIn });
           else if (parsed.customerId) setWalkIn({ ...EMPTY_WALK_IN, customerId: String(parsed.customerId) });
-          if (parsed.customer) setCustomer(parsed.customer);
+          if (parsed.customer) {
+            setCustomer(parsed.customer);
+            // Points may have changed since the draft was kept.
+            CustomerService.getCustomerById(String(parsed.customer.id)).then(c => { if (c) setCustomer(now => (now?.id === c.id ? c : now)); }).catch(console.error);
+          }
           if (parsed.lineItems) setLineItems(parsed.lineItems);
           if (parsed.paymentMethod) setPaymentMethod(parsed.paymentMethod);
           if (parsed.amountPaid) setAmountPaid(parsed.amountPaid);
@@ -216,6 +223,10 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
   const comboOffers = useMemo(() => availableOffers.filter(o => offerKind(o) === 'COMBO'), [availableOffers]);
   const taxMode: TaxMode = taxModeOverride ?? normalizeTaxMode(settings?.taxMode);
 
+  const loyalty = useMemo(() => loyaltyRules(settings), [settings]);
+  const pointsHeld = customer && canUsePoints(settings) ? Math.max(0, Math.floor(Number(customer.loyaltyPoints) || 0)) : 0;
+  const pointsUsed = pointsHeld > 0 && pointsFor?.customerId === customer?.id ? pointsFor?.points || 0 : 0;
+
   const pricing = useMemo(() => computePricing({
     lines: pricingLines,
     taxMode,
@@ -226,10 +237,11 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
     cartDiscount: cartDiscountValue > 0
       ? { type: cartDiscountType, value: cartDiscountType === 'AMOUNT' ? toCents(cartDiscountValue) : cartDiscountValue }
       : null,
+    loyalty: pointsHeld > 0 ? { points: pointsUsed, balance: pointsHeld, pointValue: loyalty.pointValue, minPoints: loyalty.minPoints, maxPercent: loyalty.maxPercent } : null,
     roundToRupee,
     rules: settings?.discountRules || null,
     customerPhone: customer?.phone || walkIn.phone,
-  }), [pricingLines, taxMode, selectedOfferId, availableOffers, coupon, combos, comboOffers, cartDiscountType, cartDiscountValue, roundToRupee, settings, customer, walkIn.phone]);
+  }), [pricingLines, taxMode, selectedOfferId, availableOffers, coupon, combos, comboOffers, cartDiscountType, cartDiscountValue, pointsHeld, pointsUsed, loyalty, roundToRupee, settings, customer, walkIn.phone]);
 
   const totals = {
     subtotal: pricing.totals.grossAmount,
@@ -411,6 +423,7 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
     setCouponInput("");
     setCartDiscountValue(0);
     setCartDiscountType('PERCENT');
+    setPointsFor(null);
     setRoundToRupee(!!settings?.roundToRupeeDefault);
   };
 
@@ -488,6 +501,7 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
         cartDiscount: cartDiscountValue > 0
           ? { type: cartDiscountType, value: cartDiscountType === 'AMOUNT' ? toCents(cartDiscountValue) : cartDiscountValue }
           : undefined,
+        loyaltyPointsRedeemed: pointsUsed || undefined,
         roundToRupee,
         deliveryDate: deliveryDate || undefined,
         salespersonId: salespersonId || undefined,
@@ -1087,6 +1101,26 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
                 </div>
               </div>
 
+              {pointsHeld > 0 && customer && (
+                <div className="space-y-2" data-testid="loyalty-box">
+                  <Label htmlFor="pos-loyalty-points" className="text-sm font-medium flex items-center gap-2"><Gift className="h-4 w-4 text-primary" /> Loyalty points</Label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Input
+                      id="pos-loyalty-points"
+                      type="number" min={0} step={1}
+                      value={pointsUsed || ""}
+                      onChange={e => setPointsFor({ customerId: customer.id, points: Math.max(0, Math.floor(Number(e.target.value) || 0)) })}
+                      placeholder="0"
+                      className="hide-arrows w-32"
+                      disabled={isSubmitting}
+                    />
+                    <Button type="button" variant="outline" onClick={() => setPointsFor({ customerId: customer.id, points: pricing.points.max })} disabled={isSubmitting || pricing.points.max === 0 || pricing.points.max < loyalty.minPoints}>Use {pricing.points.max}</Button>
+                    {pricing.points.used > 0 && <span className="text-sm text-emerald-600">{formatCurrency(pricing.points.used * loyalty.pointValue)} off the total</span>}
+                  </div>
+                  <p className="text-xs text-muted-foreground">{customer.fullName} has {pointsHeld.toLocaleString("en-IN")} points. {describeUse(loyalty)}.</p>
+                </div>
+              )}
+
               {pricing.errors.length > 0 && (
                 <div className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive space-y-1" data-testid="pricing-errors">
                   {pricing.errors.map((e, i) => <div key={i}>{e}</div>)}
@@ -1157,6 +1191,7 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
                     [selectedOfferId ? `Offer: ${availableOffers.find(o => o.id === selectedOfferId)?.name || ''}` : "Offer", breakdown.offerDiscount],
                     [coupon ? `Coupon ${coupon.code}` : "Coupon", breakdown.couponDiscount],
                     ["Bill discount", breakdown.cartDiscount],
+                    [`${pricing.points.used} loyalty points${breakdown.pointsDiscount < pricing.points.used * loyalty.pointValue ? ' (before GST)' : ''}`, breakdown.pointsDiscount],
                   ] as [string, number][]).filter(([, v]) => v > 0).map(([label, v]) => (
                     <div key={label} className="flex justify-between text-sm">
                       <span className="text-muted-foreground">{label}</span>

@@ -33,7 +33,12 @@ export async function PUT(req: Request) {
     const parsed = shopSettingsSchema.safeParse(await req.json());
     if (!parsed.success) return NextResponse.json({ success: false, message: parsed.error.issues[0]?.message || 'Check the settings' }, { status: 400 });
     const body = parsed.data;
-    const all = await SanityStore.fetchAll('settings');
+    const all = await SanityStore.fetchAll<any>('settings');
+    // Decided once, together with the balances themselves, by /api/offers/loyalty.
+    delete body.loyaltyBalances;
+    if (body.loyalty?.redeemOn && !all[0]?.loyaltyBalances) {
+      return NextResponse.json({ success: false, message: 'First choose what happens to the points customers already have' }, { status: 409 });
+    }
 
     let updated;
     if (all.length > 0) {

@@ -8,12 +8,15 @@ export function InvoiceSummary({ invoice }: { invoice: ApiInvoice }) {
   const balanceDue = invoiceBalance(invoice);
   const inv = invoice as ApiInvoice & Record<string, any>;
   // Breakdown rows, only the ones that are non-zero on this invoice.
+  const points = Number(inv.loyaltyPointsRedeemed) || 0;
+  const pointsOff = Number(inv.loyaltyDiscountAmount) || 0;
   const parts: { label: string; amount: number }[] = [
     { label: "Item discounts", amount: Number(inv.lineDiscountAmount) || 0 },
     { label: "Combo offer", amount: Number(inv.comboDiscountAmount) || 0 },
     { label: inv.offerName ? `Offer: ${inv.offerName}` : "Offer", amount: Number(inv.offerDiscountAmount) || 0 },
     { label: inv.couponCode ? `Coupon ${inv.couponCode}` : "Coupon", amount: Number(inv.couponDiscountAmount) || 0 },
     { label: "Cart discount", amount: Number(inv.cartDiscountAmount) || 0 },
+    { label: `${points} loyalty points${pointsOff < points * (Number(inv.loyaltyRate?.value) || 0) ? " (before GST)" : ""}`, amount: pointsOff },
   ].filter((p) => p.amount > 0);
   const roundOff = Number(inv.roundOff) || 0;
 

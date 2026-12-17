@@ -5,6 +5,7 @@ import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { cancelLabJobs } from '@/lib/lab-jobs/sync';
 import { messageAboutBill } from '@/lib/messages/send';
 import { roundMoney } from '@/lib/billing';
+import { billPoints, pointsFor } from '@/lib/offers/loyalty';
 import { tracksInventory } from '@/lib/products/product-type';
 import { branchContext } from '@/lib/branches';
 import { linePieces, movementDoc, powerChange, stockFields } from '@/lib/inventory/stock';
@@ -92,15 +93,16 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
     // Reverse what checkout added to the customer: purchases, dues and loyalty points.
     if (invoice.customerId) {
-      const customer: any = await SanityStore.fetchOne('customer', String(invoice.customerId));
+      const [customer, settings] = await Promise.all([SanityStore.fetchOne<any>('customer', String(invoice.customerId)), SanityStore.fetchAll<any>('settings')]);
+      const points = billPoints(invoice, settings[0]?.loyaltyBalances);
       if (customer) {
         await SanityStore.update('customer', customer.id, {
           totalPurchases: roundMoney(
             Math.max(0, (Number(customer.totalPurchases) || 0) - grandTotal)
           ),
           balance: roundMoney(Math.max(0, (Number(customer.balance) || 0) - (Number(invoice.balanceAmount) || 0))),
-          // One point per rupee was earned; points spent on the bill come back.
-          loyaltyPoints: Math.max(0, (Number(customer.loyaltyPoints) || 0) - Math.floor(grandTotal / 100) + (Number(invoice.loyaltyPointsRedeemed) || 0)),
+          // Points earned on the bill go, points spent on it come back.
+          loyaltyPoints: Math.max(0, (Number(customer.loyaltyPoints) || 0) - pointsFor(points.rate, grandTotal) + points.redeemed),
         });
       }
     }

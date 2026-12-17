@@ -2,6 +2,7 @@ import type { Patch } from '@sanity/client';
 import { SanityStore, allocateDocumentNumbers } from '@/lib/sanity/db';
 import { computePricing, type PricingLine } from '@/lib/pricing';
 import { deriveInvoiceStatus, normalizeTaxMode, roundMoney } from '@/lib/billing';
+import { billPoints, pointsFor } from '@/lib/offers/loyalty';
 import { tracksInventory, allowsNegativeStock, needsLabJob } from '@/lib/products/product-type';
 import { invoiceDeliveryPatch } from '@/lib/lab-jobs/sync';
 import { branchContext } from '@/lib/branches';
@@ -98,6 +99,9 @@ export async function applyInvoiceEdit(
   // changed items comes off, and the caller is told which.
   const combos = (invoice.combos || []).filter((c: any) => newIds.includes(String(c.productIdA)) && newIds.includes(String(c.productIdB)));
   const ownCoupon = coupon ? { ...coupon, usedCount: Math.max(0, (Number(coupon.usedCount) || 0) - 1) } : null;
+  // Points keep the worth they were spent at; any that no longer fit go back to the customer.
+  const earned = billPoints(invoice, settings?.loyaltyBalances);
+  const pointsSpent = Number(invoice.loyaltyDiscountAmount) > 0 ? earned.redeemed : 0;
   const price = (use: { offer: boolean; coupon: boolean; combos: boolean }) => computePricing({
     lines,
     offer: use.offer ? offer : null,
@@ -105,6 +109,7 @@ export async function applyInvoiceEdit(
     combos: use.combos ? combos : [],
     comboOffers,
     cartDiscount: invoice.cartDiscount || null,
+    loyalty: pointsSpent ? { points: pointsSpent, balance: pointsSpent, pointValue: earned.rate.value, clamp: true } : null,
     roundToRupee: !!invoice.roundToRupee,
     taxMode: normalizeTaxMode(invoice.taxMode || settings?.taxMode),
     rules: settings?.discountRules || null,
@@ -128,10 +133,12 @@ export async function applyInvoiceEdit(
   const keptCombos = used.combos ? combos : [];
   const couponDropped = !!coupon && !used.coupon;
   const offerDropped = !!offer && !used.offer;
+  const pointsFreed = pointsSpent - pricing.points.used;
   const dropped = [
     ...(couponDropped ? [`Coupon ${coupon.code}`] : []),
     ...(offerDropped ? [`Offer "${offer.name}"`] : []),
     ...((invoice.combos?.length || 0) > keptCombos.length ? ['Combo offer'] : []),
+    ...(pointsFreed ? [`${pointsFreed} of the loyalty points`] : []),
   ];
 
   const { totals, breakdown } = pricing;
@@ -223,6 +230,8 @@ export async function applyInvoiceEdit(
     items, combos: keptCombos, comboByProduct: pricing.comboByProduct,
     lineDiscountAmount: breakdown.lineDiscount, comboDiscountAmount: breakdown.comboDiscount,
     offerDiscountAmount: breakdown.offerDiscount, couponDiscountAmount: breakdown.couponDiscount, cartDiscountAmount: breakdown.cartDiscount,
+    ...(pointsSpent ? { loyaltyDiscountAmount: breakdown.pointsDiscount, loyaltyPointsRedeemed: pricing.points.used } : {}),
+    ...(earned.recorded && customer ? { loyaltyPointsEarned: pointsFor(earned.rate, totals.grandTotal) } : {}),
     grossAmount: totals.grossAmount, totalAmount: totals.taxableAmount, discountAmount: totals.discountAmount, taxTotal: totals.taxAmount,
     cgst: totals.cgst, sgst: totals.sgst, igst: totals.igst, roundOff: totals.roundOff,
     finalAmount: totals.grandTotal, grandTotal: totals.grandTotal, balanceAmount, status,
@@ -265,7 +274,7 @@ export async function applyInvoiceEdit(
     tx = tx.patch(String(customer._id), (p: Patch) => p.set({
       totalPurchases: Math.max(0, roundMoney((Number(customer.totalPurchases) || 0) + totals.grandTotal - oldGrand)),
       balance: Math.max(0, roundMoney((Number(customer.balance) || 0) + balanceAmount - oldBalance)),
-      loyaltyPoints: Math.max(0, (Number(customer.loyaltyPoints) || 0) + Math.floor(totals.grandTotal / 100) - Math.floor(oldGrand / 100)),
+      loyaltyPoints: Math.max(0, (Number(customer.loyaltyPoints) || 0) + pointsFor(earned.rate, totals.grandTotal) - pointsFor(earned.rate, oldGrand) + pointsFreed),
       updatedAt: now,
     }));
   }

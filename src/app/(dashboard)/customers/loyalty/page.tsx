@@ -9,6 +9,10 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { StockPagination } from "@/components/inventory/StockPagination";
 import { PageContainer } from "@/components/layout/PageContainer";
+import { useAuth } from "@/lib/auth-context";
+import { canUsePoints, describeEarning, describeUse, loyaltyRules } from "@/lib/offers/loyalty";
+import type { ApiSettings } from "@/services/settings.service";
+import { formatCurrency } from "@/lib/utils";
 import { OpticsLoader } from "@/components/ui/optics-loader";
 
 interface Customer {
@@ -20,7 +24,10 @@ interface Customer {
 }
 
 export default function LoyaltyPage() {
-  const { data: res, isLoading, error } = useFetch<{ success: boolean; data: Customer[] }>("/customers/reports/loyalty?limit=100");
+  const { data: res, isLoading, error } = useFetch<{ success: boolean; data: Customer[]; meta?: { points: number } }>("/customers/reports/loyalty?limit=100");
+  const { data: settingsRes } = useFetch<{ data: ApiSettings }>("/settings");
+  const rules = loyaltyRules(settingsRes?.data);
+  const { user } = useAuth();
   const customers = res?.data || [];
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -43,7 +50,7 @@ export default function LoyaltyPage() {
     );
   }
 
-  const totalPointsInCirculation = customers.reduce((acc, c) => acc + c.loyaltyPoints, 0);
+  const totalPointsInCirculation = res?.meta?.points ?? 0;
 
   return (
     <PageContainer
@@ -130,7 +137,7 @@ export default function LoyaltyPage() {
             <CardContent>
               <div className="text-3xl font-bold text-indigo-600 dark:text-indigo-400">{totalPointsInCirculation.toLocaleString()}</div>
               <p className="text-xs text-muted-foreground mt-1">
-                Value: ₹{(totalPointsInCirculation).toLocaleString()} off future sales
+                Value: {formatCurrency(totalPointsInCirculation * rules.pointValue)} off future sales
               </p>
             </CardContent>
           </Card>
@@ -143,8 +150,9 @@ export default function LoyaltyPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="text-sm text-muted-foreground space-y-3">
-              <p><strong>Earning:</strong> The checkout engine automatically awards 1 point for every ₹100 spent on an invoice.</p>
-              <p><strong>Redeeming:</strong> During checkout, you can apply a customer&apos;s points balance as a flat discount to their bill. 1 point = ₹1 off.</p>
+              <p><strong>Earning:</strong> {describeEarning(rules)}. They are added when the bill is made.</p>
+              <p><strong>Using:</strong> {canUsePoints(settingsRes?.data) ? `Type the points under Offers & Discounts on New Invoice. ${describeUse(rules)}.` : "Customers cannot use points yet."}</p>
+              {user?.role === "ADMIN" && <p><Link href="/customers/offers" className="text-primary hover:underline">Change these rules</Link></p>}
             </CardContent>
           </Card>
 

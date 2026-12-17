@@ -9,6 +9,7 @@ import { branchTag, requestBranch } from '@/lib/branches';
 import { linePieces, movementDoc, powerChange, stockPatch } from '@/lib/inventory/stock';
 import { takePowers, type PowerQty } from '@/lib/inventory/powers';
 import { findUnits, moveUnit } from '@/lib/inventory/units';
+import { billPoints, loyaltyRules, returnPoints } from '@/lib/offers/loyalty';
 import { deriveInvoiceStatus, invoiceBalance, roundMoney } from '@/lib/billing';
 
 const CREATED = 'coalesce(createdAt, _createdAt)';
@@ -99,7 +100,8 @@ export async function POST(req: Request) {
     if (problem) return NextResponse.json({ success: false, message: problem }, { status: 400 });
 
     const remainingValue = Math.max(0, grandTotal - priorValue);
-    const returnValue = returnsEverything(returnable, requested) ? remainingValue : Math.min(returnTotal(requested), remainingValue);
+    const everything = returnsEverything(returnable, requested);
+    const returnValue = everything ? remainingValue : Math.min(returnTotal(requested), remainingValue);
     const paidAmount = Number(invoice.paidAmount ?? invoice.amountPaid ?? 0);
     const priorRefunded = Number(invoice.refundedAmount) || 0;
     const balanceDue = invoiceBalance({ grandTotal, paidAmount, returnedAmount: priorValue, refundedAmount: priorRefunded });
@@ -108,13 +110,18 @@ export async function POST(req: Request) {
     const returnNumber = await nextDocumentNumber('return', 'RET', 1000);
     const now = new Date().toISOString();
 
-    const [products, customer, at, soldUnits, earlier] = await Promise.all([
+    const [products, customer, at, soldUnits, earlier, settings] = await Promise.all([
       SanityStore.fetchMany('product', requested.map((r) => r.productId)),
-      adjustedAmount > 0 && invoice.customerId ? SanityStore.fetchOne('customer', String(invoice.customerId)) : Promise.resolve(null),
+      invoice.customerId ? SanityStore.fetchOne('customer', String(invoice.customerId)) : Promise.resolve(null),
       requestBranch(req),
       findUnits('invoiceId == $id && status == "SOLD"', { id: String(invoice.id) }),
       SanityStore.fetchAll<any>('salesReturn', 'invoiceId == $id', { id: invoice.id }),
+      SanityStore.fetchAll<any>('settings'),
     ]);
+    const bill = billPoints(invoice, settings[0]?.loyaltyBalances);
+    const points = customer
+      ? returnPoints(bill, { total: grandTotal, before: priorValue, after: priorValue + returnValue, everything }, loyaltyRules(settings[0]).takeBackOnReturn)
+      : { takenBack: 0, givenBack: 0 };
     const lineOf = (productId: string) => (invoice.items || []).find((l: any) => String(l.productId) === productId);
     // Powers sold on the line that earlier returns have not brought back yet.
     const powersLeft = (productId: string): PowerQty | undefined => {
@@ -145,6 +152,8 @@ export async function POST(req: Request) {
       returnValue,
       adjustedAmount,
       refundAmount,
+      loyaltyPointsTakenBack: points.takenBack || undefined,
+      loyaltyPointsGivenBack: points.givenBack || undefined,
       notes: String(body.notes || ''),
       createdBy: authGuard.id,
       createdAt: now,
@@ -177,14 +186,19 @@ export async function POST(req: Request) {
       paymentStatus: derived === 'PENDING' ? 'UNPAID' : derived,
       lastReturnAt: now,
       hasReturns: true,
+      ...(bill.recorded && points.takenBack ? { loyaltyPointsEarned: Math.max(0, (Number(invoice.loyaltyPointsEarned) || 0) - points.takenBack) } : {}),
       updatedAt: now,
     };
     // Bills created by the payments flow keep their payment state in `status`.
     if (['PENDING', 'PARTIAL', 'PAID'].includes(String(invoice.status))) invoicePatch.status = derived;
     tx.patch(invoice._id || invoice.id, { set: invoicePatch });
 
-    if (customer) {
-      tx.patch(customer._id || customer.id, { set: { balance: roundMoney(Math.max(0, (Number(customer.balance) || 0) - adjustedAmount)), updatedAt: now } });
+    if (customer && (adjustedAmount > 0 || points.takenBack || points.givenBack)) {
+      tx.patch(customer._id || customer.id, { set: {
+        balance: roundMoney(Math.max(0, (Number(customer.balance) || 0) - adjustedAmount)),
+        loyaltyPoints: Math.max(0, (Number(customer.loyaltyPoints) || 0) - points.takenBack + points.givenBack),
+        updatedAt: now,
+      } });
     }
     if (refundAmount > 0) {
       tx.create(SanityStore.newDoc('payment', {

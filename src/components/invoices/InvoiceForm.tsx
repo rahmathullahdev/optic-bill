@@ -48,7 +48,6 @@ export function InvoiceForm() {
   const [discountPercent, setDiscountPercent] = useState<number>(0);
   
   const [offerId, setOfferId] = useState<string>("none");
-  const [loyaltyPointsRedeemed, setLoyaltyPointsRedeemed] = useState<number>(0);
   
   // Payment State
   const [paymentAmount, setPaymentAmount] = useState<number>(0);
@@ -76,9 +75,8 @@ export function InvoiceForm() {
   }
   
   const manualDiscount = (subtotal + gstTotal) * (discountPercent / 100);
-  const pointsDiscount = loyaltyPointsRedeemed; // 1 pt = 1 rs
   
-  const discountTotal = manualDiscount + offerDiscountValue + pointsDiscount;
+  const discountTotal = manualDiscount + offerDiscountValue;
   const grandTotal = Math.max(0, subtotal + gstTotal - discountTotal);
 
   // Handlers
@@ -139,7 +137,6 @@ export function InvoiceForm() {
           quantity: i.quantity
         })),
         offerId: offerId !== "none" ? offerId : undefined,
-        loyaltyPointsRedeemed: loyaltyPointsRedeemed > 0 ? loyaltyPointsRedeemed : undefined,
         payments: paymentAmount > 0 ? [{
           method: paymentMethod,
           amount: Math.round(paymentAmount * 100),
@@ -236,30 +233,6 @@ export function InvoiceForm() {
                 </SelectContent>
               </Select>
             </div>
-
-            {selectedCustomer && selectedCustomer.loyaltyPoints > 0 && (
-              <div className="space-y-2 p-3 bg-muted rounded-md border">
-                <div className="flex justify-between items-center mb-2">
-                  <label className="text-sm font-medium text-primary">Redeem Loyalty Points</label>
-                  <span className="text-xs font-semibold bg-primary/10 text-primary px-2 py-1 rounded-full">
-                    {selectedCustomer.loyaltyPoints} pts available
-                  </span>
-                </div>
-                <Input 
-                  type="number" 
-                  min="0" 
-                  max={selectedCustomer.loyaltyPoints} 
-                  value={loyaltyPointsRedeemed || ""} 
-                  onChange={(e) => {
-                    let val = Number(e.target.value) || 0;
-                    if (val > selectedCustomer.loyaltyPoints) val = selectedCustomer.loyaltyPoints;
-                    setLoyaltyPointsRedeemed(val);
-                  }}
-                  placeholder={`Max ${selectedCustomer.loyaltyPoints}`}
-                />
-                <p className="text-[10px] text-muted-foreground">1 Point = ₹1 Discount</p>
-              </div>
-            )}
           </div>
         </div>
 

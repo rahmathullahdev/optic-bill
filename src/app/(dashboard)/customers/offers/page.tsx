@@ -24,6 +24,7 @@ import { fetchClient } from "@/lib/api-client";
 import { BirthdayOfferSettings, DEFAULT_BIRTHDAY_SETTINGS, normaliseBirthdaySettings, describeDiscount, renderBirthdayMessage } from "@/lib/offers/birthday-settings";
 import { Cake, Play } from "lucide-react";
 import { CouponRegister } from "@/components/customers/CouponRegister";
+import { LoyaltyRulesCard } from "@/components/customers/LoyaltyRulesCard";
 import { GenerateCouponsDialog } from "@/components/customers/GenerateCouponsDialog";
 
 /**
@@ -236,7 +237,7 @@ export default function OffersPage() {
   return (
     <PageContainer
       title="Offers & Coupons"
-      description="Sale offers, coupon codes and combo offers applied on the New Invoice screen. Staff discount limits are set under Settings → Discount Rules."
+      description="Sale offers, coupon codes, combo offers and loyalty points applied on the New Invoice screen. Staff discount limits are set under Settings → Discount Rules."
       action={
         <div className="flex gap-2">
           {KINDS.map(k => (
@@ -486,6 +487,8 @@ export default function OffersPage() {
           </CardContent>
         )}
       </Card>
+
+      <LoyaltyRulesCard />
 
       <div className="flex gap-2 flex-wrap">
         {(['ALL', 'DISCOUNT', 'COUPON', 'COMBO'] as const).map(k => (
