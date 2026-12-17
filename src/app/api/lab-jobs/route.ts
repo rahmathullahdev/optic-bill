@@ -26,6 +26,7 @@ async function enrich(jobs: any[]): Promise<any[]> {
             createdAt: invoice.createdAt,
             deliveryDate: invoice.deliveryDate ?? null,
             deliveryStatus: invoice.deliveryStatus ?? null,
+            saleStage: invoice.saleStage ?? null,
             grandTotal: Number(invoice.grandTotal ?? invoice.finalAmount ?? 0),
             balanceAmount: invoice.status === 'VOID' ? 0 : Number(invoice.balanceAmount ?? 0),
             customer: { name: invoice.customerName || job.customerName || 'Walk-in Customer', phone: invoice.customerPhone || job.customerPhone || null },

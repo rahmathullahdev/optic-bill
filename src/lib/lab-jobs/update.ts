@@ -21,7 +21,7 @@ export async function updateLabJob(id: string, body: Record<string, any>, userId
     const status = String(body.status || '').toUpperCase();
     if (!isLabJobStatus(status)) return { error: 'Invalid lab job status', status: 400 };
     if (status === 'CANCELLED') return { error: 'Cancel the bill to cancel its lab job', status: 400 };
-    Object.assign(patch, { status }, jobStatusStamps(status, body));
+    patch.status = status;
   }
   if (body.vendorId !== undefined) patch.vendorId = body.vendorId ? String(body.vendorId) : undefined;
   if (!Object.keys(patch).length) return { error: 'No editable fields supplied', status: 400 };
@@ -29,6 +29,7 @@ export async function updateLabJob(id: string, body: Record<string, any>, userId
   const job: any = await SanityStore.fetchOne('labJob', id);
   if (!job) return { error: 'Lab job not found', status: 404 };
   if (job.status === 'CANCELLED') return { error: 'The bill of this lab job was cancelled', status: 409 };
+  if (patch.status && patch.status !== job.status) Object.assign(patch, jobStatusStamps(job, patch.status, body));
 
   const now = new Date().toISOString();
   const jobId = String(job._id || job.id);

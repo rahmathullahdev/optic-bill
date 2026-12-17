@@ -1,17 +1,24 @@
 import type { Patch } from '@sanity/client';
 import { SanityStore } from '@/lib/sanity/db';
 import { messageAboutBill } from '@/lib/messages/send';
-import { deliveryStatusFromJobs, jobStatusForDelivery } from './status';
+import { LAB_JOB_STATUSES, deliveryStatusFromJobs, jobStatusForDelivery, type LabJobStatus } from './status';
 
 type DeliveryStatus = 'PENDING' | 'READY' | 'DELIVERED';
 
-/** Dates stamped on a job when it reaches a milestone status. */
-export function jobStatusStamps(status: string, body: Record<string, any> = {}): Record<string, string> {
-  const now = new Date().toISOString();
-  if (status === 'DELIVERED') return { deliveredDate: body.deliveredDate || now };
-  if (status === 'READY') return { readyDate: body.readyDate || now };
-  if (status === 'SENT_TO_LAB') return { sentToLabDate: body.sentToLabDate || now };
-  return {};
+const MILESTONES = [['SENT_TO_LAB', 'sentToLabDate'], ['READY', 'readyDate'], ['DELIVERED', 'deliveredDate']] as const;
+const step = (status: unknown) => LAB_JOB_STATUSES.indexOf(String(status) as LabJobStatus);
+
+/**
+ * Dates to write on a job that moves to a status: the date of that milestone, and nothing on the ones after it.
+ * A job moved back keeps the date it first reached the step, so an undo leaves no trace of the mistake.
+ */
+export function jobStatusStamps(job: any, status: string, body: Record<string, any> = {}): Record<string, string | null> {
+  const stamps: Record<string, string | null> = {};
+  for (const [milestone, field] of MILESTONES) {
+    if (milestone === status) stamps[field] = body[field] || (step(job?.status) > step(status) && job[field]) || new Date().toISOString();
+    else if (step(milestone) > step(status) && job?.[field]) stamps[field] = null;
+  }
+  return stamps;
 }
 
 /**
@@ -22,6 +29,7 @@ export function invoiceDeliveryPatch(invoice: any, jobs: any[], now = new Date()
   const deliveryStatus = deliveryStatusFromJobs(jobs.map((j) => String(j.status)));
   const patch: Record<string, any> = { deliveryStatus, labJobIds: jobs.map((j) => String(j._id || j.id)), updatedAt: now };
   if (deliveryStatus === 'DELIVERED' && !invoice?.deliveredAt) patch.deliveredAt = now;
+  if (deliveryStatus !== 'DELIVERED' && invoice?.deliveredAt) patch.deliveredAt = null;
   return patch;
 }
 
@@ -46,13 +54,14 @@ export async function setInvoiceDeliveryStatus(invoice: any, deliveryStatus: Del
   const now = new Date().toISOString();
   const invoicePatch: Record<string, any> = { deliveryStatus, updatedAt: now };
   if (deliveryStatus === 'DELIVERED') invoicePatch.deliveredAt = now;
+  else if (invoice.deliveredAt) invoicePatch.deliveredAt = null;
 
   const tx = SanityStore.transaction();
   tx.patch(invoiceId, (p: Patch) => p.set(invoicePatch));
   for (const job of jobs) {
     const next = jobStatusForDelivery(String(job.status), deliveryStatus);
     if (!next) continue;
-    tx.patch(String(job._id || job.id), (p: Patch) => p.set({ status: next, updatedAt: now, ...jobStatusStamps(next) }));
+    tx.patch(String(job._id || job.id), (p: Patch) => p.set({ status: next, updatedAt: now, ...jobStatusStamps(job, next) }));
   }
   await tx.commit();
   if (deliveryStatus === 'DELIVERED') messageAboutBill('FEEDBACK', String(invoice.id));

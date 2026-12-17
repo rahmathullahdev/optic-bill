@@ -24,6 +24,8 @@ export interface ApiLabJob {
     createdAt?: string;
     deliveryDate?: string | null;
     deliveryStatus?: string | null;
+    /** ORDER until the sale is confirmed. */
+    saleStage?: string | null;
     grandTotal?: number;
     balanceAmount?: number;
     customer?: { name?: string; phone?: string | null };

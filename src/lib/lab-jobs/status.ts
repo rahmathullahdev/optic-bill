@@ -1,19 +1,19 @@
 /**
  * Lab job workflow shared by the Lab Jobs page, the order detail page and the
  * API routes. A job walks Pending → Sent to Lab → Processing → Received →
- * Ready → Delivered; the invoice's delivery status is derived from its jobs
+ * Ready → Delivered, but staff may pick any step, also an earlier one; the invoice's delivery status is derived from its jobs
  * (see src/lib/lab-jobs/sync.ts).
  */
 export type LabJobStatus = "PENDING" | "SENT_TO_LAB" | "PROCESSING" | "RECEIVED" | "READY" | "DELIVERED" | "CANCELLED";
 
 export const LAB_JOB_STATUSES: LabJobStatus[] = ["PENDING", "SENT_TO_LAB", "PROCESSING", "RECEIVED", "READY", "DELIVERED", "CANCELLED"];
 
-export const LAB_JOB_STATUS_CONFIG: Record<LabJobStatus, { label: string; next?: LabJobStatus }> = {
-  PENDING:     { label: "Pending",     next: "SENT_TO_LAB" },
-  SENT_TO_LAB: { label: "Sent to Lab", next: "PROCESSING" },
-  PROCESSING:  { label: "Processing",  next: "RECEIVED" },
-  RECEIVED:    { label: "Received",    next: "READY" },
-  READY:       { label: "Ready",       next: "DELIVERED" },
+export const LAB_JOB_STATUS_CONFIG: Record<LabJobStatus, { label: string }> = {
+  PENDING:     { label: "Pending" },
+  SENT_TO_LAB: { label: "Sent to Lab" },
+  PROCESSING:  { label: "Processing" },
+  RECEIVED:    { label: "Received" },
+  READY:       { label: "Ready" },
   DELIVERED:   { label: "Delivered" },
   // Set when the bill is cancelled; never picked by hand.
   CANCELLED:   { label: "Cancelled" },
