@@ -14,6 +14,9 @@ export function roundMoney(value: number): number {
   return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
 }
 
+/** Amounts on a bill are whole paise: a fraction would stay due after a full payment. */
+const wholePaise = (paise: number): number => Math.round(Number(paise) + Number.EPSILON);
+
 /** Rupees (as typed by a human) -> paise. */
 export function toCents(rupees: number): number {
   return Math.round((Number(rupees) || 0) * 100);
@@ -120,17 +123,17 @@ export function computeInvoiceTotals(
 
   const items: BillingLine[] = lines.map((line) => {
     const quantity = Math.max(0, Math.floor(Number(line.quantity) || 0));
-    const price = Math.max(0, roundMoney(Number(line.price) || 0));
+    const price = Math.max(0, wholePaise(Number(line.price) || 0));
     const discountPercent = Math.min(100, Math.max(0, Number(line.discountPercent) || 0));
     const gstPercent = taxMode === 'NONE' ? 0 : Math.max(0, Number(line.gstPercent) || 0);
 
-    const grossAmount = roundMoney(price * quantity);
-    const flatLineDiscount = Math.max(0, roundMoney(Number(line.discountAmount) || 0));
+    const grossAmount = wholePaise(price * quantity);
+    const flatLineDiscount = Math.max(0, wholePaise(Number(line.discountAmount) || 0));
     const discountAmount = Math.min(
       grossAmount,
-      roundMoney(roundMoney((grossAmount * discountPercent) / 100) + flatLineDiscount)
+      wholePaise(wholePaise((grossAmount * discountPercent) / 100) + flatLineDiscount)
     );
-    const taxableAmount = Math.max(0, roundMoney(grossAmount - discountAmount));
+    const taxableAmount = Math.max(0, wholePaise(grossAmount - discountAmount));
     return {
       ...line,
       price,
@@ -146,7 +149,7 @@ export function computeInvoiceTotals(
   });
 
   const sum = (pick: (l: BillingLine) => number) =>
-    roundMoney(items.reduce((acc, item) => acc + pick(item), 0));
+    wholePaise(items.reduce((acc, item) => acc + pick(item), 0));
 
   const grossAmount = sum((l) => l.grossAmount);
   const lineDiscountAmount = sum((l) => l.discountAmount);
@@ -155,49 +158,49 @@ export function computeInvoiceTotals(
   // Apply invoice-level discount proportionally to each line's taxable base so
   // GST is recomputed on the reduced taxable value (compliant for flat/offer discounts).
   const pct = Math.min(100, Math.max(0, Number(invoiceDiscountPercent) || 0));
-  const pctDiscountAmount = roundMoney((baseTaxable * pct) / 100);
-  const flatDiscountAmount = Math.max(0, roundMoney(Number(invoiceDiscountAmount) || 0));
-  const requestedInvoiceDiscount = roundMoney(pctDiscountAmount + flatDiscountAmount);
+  const pctDiscountAmount = wholePaise((baseTaxable * pct) / 100);
+  const flatDiscountAmount = Math.max(0, wholePaise(Number(invoiceDiscountAmount) || 0));
+  const requestedInvoiceDiscount = wholePaise(pctDiscountAmount + flatDiscountAmount);
   const effectiveInvoiceDiscount = Math.min(baseTaxable, requestedInvoiceDiscount);
 
   let allocated = 0;
   items.forEach((item, idx) => {
     const share =
-      baseTaxable > 0 ? roundMoney((effectiveInvoiceDiscount * item.taxableAmount) / baseTaxable) : 0;
+      baseTaxable > 0 ? wholePaise((effectiveInvoiceDiscount * item.taxableAmount) / baseTaxable) : 0;
     const isLast = idx === items.length - 1;
     const allocation = isLast
-      ? roundMoney(effectiveInvoiceDiscount - allocated)
+      ? wholePaise(effectiveInvoiceDiscount - allocated)
       : Math.min(item.taxableAmount, share);
-    allocated = roundMoney(allocated + allocation);
-    const net = Math.max(0, roundMoney(item.taxableAmount - allocation));
+    allocated = wholePaise(allocated + allocation);
+    const net = Math.max(0, wholePaise(item.taxableAmount - allocation));
     const rate = Number(item.gstPercent) || 0;
     if (taxMode === 'INCLUSIVE') {
       // The discounted price already contains GST: back the tax out of it.
-      item.taxableAmount = roundMoney(net / (1 + rate / 100));
-      item.taxAmount = roundMoney(net - item.taxableAmount);
+      item.taxableAmount = wholePaise(net / (1 + rate / 100));
+      item.taxAmount = wholePaise(net - item.taxableAmount);
       item.total = net;
     } else {
       item.taxableAmount = net;
-      item.taxAmount = roundMoney((net * rate) / 100);
-      item.total = roundMoney(net + item.taxAmount);
+      item.taxAmount = wholePaise((net * rate) / 100);
+      item.total = wholePaise(net + item.taxAmount);
     }
   });
 
   const taxableAmount = sum((l) => l.taxableAmount);
   const taxAmount = sum((l) => l.taxAmount);
-  const totalDiscount = roundMoney(lineDiscountAmount + effectiveInvoiceDiscount);
-  const safeTotal = Math.max(0, roundMoney(taxableAmount + taxAmount));
+  const totalDiscount = wholePaise(lineDiscountAmount + effectiveInvoiceDiscount);
+  const safeTotal = Math.max(0, wholePaise(taxableAmount + taxAmount));
 
   let grandTotal = safeTotal;
   let roundOff = 0;
   if (roundToRupee) {
     const rounded = Math.round(safeTotal / 100) * 100;
-    roundOff = roundMoney(rounded - safeTotal);
+    roundOff = wholePaise(rounded - safeTotal);
     grandTotal = rounded;
   }
 
-  const cgst = intraState ? roundMoney(taxAmount / 2) : 0;
-  const sgst = intraState ? roundMoney(taxAmount - cgst) : 0;
+  const cgst = intraState ? wholePaise(taxAmount / 2) : 0;
+  const sgst = intraState ? wholePaise(taxAmount - cgst) : 0;
 
   return {
     items,
