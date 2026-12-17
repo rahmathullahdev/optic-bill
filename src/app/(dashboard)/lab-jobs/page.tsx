@@ -154,7 +154,7 @@ export default function LabJobsPage() {
                 const customerName = job.customerName || job.invoice?.customer?.name || "Walk-in Customer";
                 const phone = job.customerPhone || job.invoice?.customer?.phone;
                 const due = job.expectedDate || job.invoice?.deliveryDate;
-                const overdue = !!due && job.status !== "DELIVERED" && new Date(due).getTime() < now - 86_400_000;
+                const overdue = !!due && !["DELIVERED", "CANCELLED"].includes(job.status) && new Date(due).getTime() < now - 86_400_000;
                 const balance = Number(job.invoice?.balanceAmount ?? 0);
                 return (
                   <tr key={job.id} className="hover:bg-muted/30 transition-colors align-top" data-testid="lab-job-row">

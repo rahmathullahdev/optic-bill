@@ -4,9 +4,9 @@
  * Ready → Delivered; the invoice's delivery status is derived from its jobs
  * (see src/lib/lab-jobs/sync.ts).
  */
-export type LabJobStatus = "PENDING" | "SENT_TO_LAB" | "PROCESSING" | "RECEIVED" | "READY" | "DELIVERED";
+export type LabJobStatus = "PENDING" | "SENT_TO_LAB" | "PROCESSING" | "RECEIVED" | "READY" | "DELIVERED" | "CANCELLED";
 
-export const LAB_JOB_STATUSES: LabJobStatus[] = ["PENDING", "SENT_TO_LAB", "PROCESSING", "RECEIVED", "READY", "DELIVERED"];
+export const LAB_JOB_STATUSES: LabJobStatus[] = ["PENDING", "SENT_TO_LAB", "PROCESSING", "RECEIVED", "READY", "DELIVERED", "CANCELLED"];
 
 export const LAB_JOB_STATUS_CONFIG: Record<LabJobStatus, { label: string; next?: LabJobStatus }> = {
   PENDING:     { label: "Pending",     next: "SENT_TO_LAB" },
@@ -15,6 +15,8 @@ export const LAB_JOB_STATUS_CONFIG: Record<LabJobStatus, { label: string; next?:
   RECEIVED:    { label: "Received",    next: "READY" },
   READY:       { label: "Ready",       next: "DELIVERED" },
   DELIVERED:   { label: "Delivered" },
+  // Set when the bill is cancelled; never picked by hand.
+  CANCELLED:   { label: "Cancelled" },
 };
 
 export const LAB_JOB_STATUS_COLORS: Record<LabJobStatus, string> = {
@@ -24,6 +26,7 @@ export const LAB_JOB_STATUS_COLORS: Record<LabJobStatus, string> = {
   RECEIVED:    "bg-teal-500/10 text-teal-600 border-teal-500/30",
   READY:       "bg-green-500/10 text-green-600 border-green-500/30",
   DELIVERED:   "bg-muted text-muted-foreground border-border",
+  CANCELLED:   "bg-red-500/10 text-red-600 border-red-500/30",
 };
 
 export function labJobStatusLabel(status: string | null | undefined): string {
@@ -35,7 +38,8 @@ export function isLabJobStatus(value: unknown): value is LabJobStatus {
 }
 
 /** Order delivery status implied by a set of job statuses (all delivered → DELIVERED, all at least ready → READY). */
-export function deliveryStatusFromJobs(statuses: string[]): "PENDING" | "READY" | "DELIVERED" {
+export function deliveryStatusFromJobs(all: string[]): "PENDING" | "READY" | "DELIVERED" {
+  const statuses = all.filter((s) => s !== "CANCELLED");
   if (!statuses.length) return "PENDING";
   if (statuses.every((s) => s === "DELIVERED")) return "DELIVERED";
   if (statuses.every((s) => s === "READY" || s === "DELIVERED")) return "READY";
@@ -47,6 +51,7 @@ export function deliveryStatusFromJobs(statuses: string[]): "PENDING" | "READY" 
  * (from the Pending Orders menu). Jobs already further along are left alone.
  */
 export function jobStatusForDelivery(current: string, delivery: "PENDING" | "READY" | "DELIVERED"): LabJobStatus | null {
+  if (current === "CANCELLED") return null;
   if (delivery === "DELIVERED") return current === "DELIVERED" ? null : "DELIVERED";
   if (delivery === "READY") return current === "READY" || current === "DELIVERED" ? null : "READY";
   // Back to pending: only undo a ready/delivered mark, keep lab progress.

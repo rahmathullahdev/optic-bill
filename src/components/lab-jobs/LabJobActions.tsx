@@ -30,6 +30,7 @@ export function LabJobActions({ job, shopName, shopPhone, hideViewOrder, onChang
   const invoiceNumber = job.invoiceNumber || job.invoice?.invoiceNumber;
   const waHref = whatsappLink(phone, orderReadyMessage({ customerName, invoiceNumber, shopName, shopPhone, balanceDue: job.invoice?.balanceAmount }));
   const delivered = job.status === "DELIVERED";
+  const cancelled = job.status === "CANCELLED";
 
   const handleWhatsApp = () => {
     // The link opens in a new tab; we only count that a reminder went out.
@@ -57,14 +58,14 @@ export function LabJobActions({ job, shopName, shopPhone, hideViewOrder, onChang
           <Link href={`/orders/${job.invoiceId}/order-form?print=1`} target="_blank" data-testid="job-print-form"><FileText className="h-4 w-4" /></Link>
         </Button>
       )}
-      {waHref ? (
+      {cancelled ? null : waHref ? (
         <Button variant="ghost" size="icon" className="h-8 w-8 text-green-600" asChild title={`WhatsApp "order ready" to ${phone}${job.reminderCount ? ` (sent ${job.reminderCount}×)` : ""}`}>
           <a href={waHref} target="_blank" rel="noopener noreferrer" onClick={handleWhatsApp} data-testid="job-whatsapp"><MessageCircle className="h-4 w-4" /></a>
         </Button>
       ) : (
         <Button variant="ghost" size="icon" className="h-8 w-8" disabled title="No customer mobile number"><MessageCircle className="h-4 w-4" /></Button>
       )}
-      <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setRxOpen(true)} disabled={delivered} title={delivered ? "Delivered jobs cannot change prescription" : "Change prescription"} data-testid="job-change-rx">
+      <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setRxOpen(true)} disabled={delivered || cancelled} title={delivered ? "Delivered jobs cannot change prescription" : cancelled ? "The bill was cancelled" : "Change prescription"} data-testid="job-change-rx">
         <Stethoscope className="h-4 w-4" />
       </Button>
       {!hideViewOrder && job.invoiceId && (

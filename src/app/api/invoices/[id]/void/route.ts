@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
+import { cancelLabJobs } from '@/lib/lab-jobs/sync';
 import { messageAboutBill } from '@/lib/messages/send';
 import { roundMoney } from '@/lib/billing';
 import { tracksInventory } from '@/lib/products/product-type';
@@ -87,7 +88,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       refundAmount: paidAmount,
     });
 
-    // Reverse the customer ledger that checkout incremented.
+    await cancelLabJobs(String(invoice.id));
+
+    // Reverse what checkout added to the customer: purchases, dues and loyalty points.
     if (invoice.customerId) {
       const customer: any = await SanityStore.fetchOne('customer', String(invoice.customerId));
       if (customer) {
@@ -96,6 +99,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
             Math.max(0, (Number(customer.totalPurchases) || 0) - grandTotal)
           ),
           balance: roundMoney(Math.max(0, (Number(customer.balance) || 0) - (Number(invoice.balanceAmount) || 0))),
+          // One point per rupee was earned; points spent on the bill come back.
+          loyaltyPoints: Math.max(0, (Number(customer.loyaltyPoints) || 0) - Math.floor(grandTotal / 100) + (Number(invoice.loyaltyPointsRedeemed) || 0)),
         });
       }
     }

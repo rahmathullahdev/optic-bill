@@ -28,6 +28,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
     const job: any = await SanityStore.fetchOne('labJob', id);
     if (!job) return NextResponse.json({ success: false, message: 'Lab job not found' }, { status: 404 });
+    if (job.status === 'CANCELLED') return NextResponse.json({ success: false, message: 'The bill of this lab job was cancelled' }, { status: 409 });
     if (job.status === 'DELIVERED') return NextResponse.json({ success: false, message: 'This job is already delivered' }, { status: 409 });
 
     const [rx, invoice] = await Promise.all([

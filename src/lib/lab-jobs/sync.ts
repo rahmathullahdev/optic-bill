@@ -25,6 +25,17 @@ export function invoiceDeliveryPatch(invoice: any, jobs: any[], now = new Date()
   return patch;
 }
 
+/** Closes the jobs of a cancelled bill. A job already handed over stays delivered. */
+export async function cancelLabJobs(invoiceId: string): Promise<number> {
+  const jobs = await SanityStore.fetchAll<any>('labJob', 'invoiceId == $invoiceId && !(status in ["DELIVERED", "CANCELLED"])', { invoiceId });
+  if (!jobs.length) return 0;
+  const now = new Date().toISOString();
+  const tx = SanityStore.transaction();
+  for (const job of jobs) tx.patch(String(job._id || job.id), (p: Patch) => p.set({ status: 'CANCELLED', cancelledAt: now, updatedAt: now }));
+  await tx.commit();
+  return jobs.length;
+}
+
 /**
  * Applies a delivery status set directly on the order to all of its lab jobs,
  * in one transaction with the invoice patch, so the two never disagree.

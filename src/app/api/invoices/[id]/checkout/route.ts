@@ -358,6 +358,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         recordedAt: now, recordedBy: authGuard.id,
       })),
       labJobIds: labJobIds.length ? labJobIds : undefined,
+      // Kept so that cancelling the bill can give them back.
+      loyaltyPointsRedeemed: customer ? Number(body.loyaltyPointsRedeemed) || undefined : undefined,
       deliveryStatus: 'PENDING', invoiceDate: invoiceDate ? invoiceDate.toISOString() : now, createdBy: authGuard.id,
     });
     for (const job of labJobDocs) job.invoiceId = invoiceDoc._id;
