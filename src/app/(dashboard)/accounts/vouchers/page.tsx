@@ -1,11 +1,13 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { useReactToPrint } from "react-to-print";
 import { toast } from "sonner";
-import { Download, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { Download, Pencil, Plus, Printer, Search, Trash2 } from "lucide-react";
 import { DateRangeFields, datesFor } from "@/components/accounts/DateRange";
+import { PrintableVoucher } from "@/components/accounts/PrintableVoucher";
 import { VoucherDialog } from "@/components/accounts/VoucherDialog";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { StockPagination } from "@/components/inventory/StockPagination";
@@ -21,6 +23,7 @@ import { VOUCHER_TYPES, type Voucher, type VoucherLine } from "@/lib/accounts/gr
 import { fetchClient } from "@/lib/api-client";
 import { exportToXLSX } from "@/lib/export";
 import { formatCurrency } from "@/lib/utils";
+import type { ApiSettings } from "@/services/settings.service";
 
 type Row = Omit<Voucher, "lines"> & { lines: (VoucherLine & { ledger: string })[] };
 const TYPES: Record<string, string> = { all: "All types", own: "Entered by hand", ...VOUCHER_TYPES };
@@ -35,6 +38,10 @@ function Vouchers() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [editing, setEditing] = useState<Row | "new" | null>(null);
+  const [printing, setPrinting] = useState<Row | null>(null);
+  const printRef = useRef<HTMLDivElement>(null);
+  const print = useReactToPrint({ contentRef: printRef, documentTitle: printing?.number || "voucher" });
+  const { data: settingsRes } = useFetch<{ data: ApiSettings }>("/settings");
 
   const filters = new URLSearchParams({ search: useDebounce(search, 300), startDate: dates.startDate, endDate: dates.endDate, ...(type === "own" ? { own: "1" } : { type }) });
   const { data: res, isLoading, error, refetch } = useFetch<{ data: Row[]; meta: { total: number; pageCount: number } }>(`/accounts/vouchers?${filters}&page=${page - 1}&limit=${pageSize}`);
@@ -86,6 +93,7 @@ function Vouchers() {
                 <TableCell className="text-right">{v.lines.map((l, i) => <div key={i}>{l.debit ? formatCurrency(l.debit) : " "}</div>)}</TableCell>
                 <TableCell className="text-right">{v.lines.map((l, i) => <div key={i}>{l.credit ? formatCurrency(l.credit) : " "}</div>)}</TableCell>
                 <TableCell className="text-right whitespace-nowrap">
+                  <Button variant="ghost" size="icon" className="h-8 w-8" title="Print voucher" data-testid="voucher-print" onClick={() => { setPrinting(v); setTimeout(print, 50); }}><Printer className="h-4 w-4" /></Button>
                   {v.own && <><Button variant="ghost" size="icon" className="h-8 w-8" title="Edit" onClick={() => setEditing(v)}><Pencil className="h-4 w-4" /></Button><Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" title="Delete" onClick={() => remove(v)}><Trash2 className="h-4 w-4" /></Button></>}
                 </TableCell>
               </TableRow>
@@ -94,6 +102,7 @@ function Vouchers() {
         </Table>
         <StockPagination currentPage={page} totalPages={res?.meta.pageCount || 1} pageSize={pageSize} totalItems={res?.meta.total || 0} onPageChange={setPage} onPageSizeChange={(s) => { setPageSize(s); setPage(1); }} />
       </div>
+      <div className="hidden"><PrintableVoucher ref={printRef} voucher={printing} shop={settingsRes?.data} /></div>
       {editing && <VoucherDialog key={editing === "new" ? "new" : editing.id} voucher={editing === "new" ? null : editing} ledgers={ledgers} onClose={() => setEditing(null)} onSaved={() => { refetch(); reloadLedgers(); }} />}
     </PageContainer>
   );
