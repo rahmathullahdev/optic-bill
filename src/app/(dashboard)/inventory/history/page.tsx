@@ -10,6 +10,10 @@ import { InventoryService, InventoryLedgerRecord } from "@/services/inventory.se
 import { toast } from "sonner";
 import { exportToCSV } from "@/lib/export";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { DateRangeFields, datesFor } from "@/components/accounts/DateRange";
+import { useBranches } from "@/hooks/useBranches";
+import { PRODUCT_TYPES } from "@/lib/products/product-type";
 import { Download } from "lucide-react";
 
 export default function StockHistoryPage() {
@@ -21,6 +25,12 @@ export default function StockHistoryPage() {
   // Filters and Pagination
   const [searchQuery, setSearchQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
+  const [types, setTypes] = useState<string[]>([]);
+  const [productType, setProductType] = useState("all");
+  const [branchId, setBranchId] = useState("all");
+  const [dates, setDates] = useState(() => datesFor("all"));
+  const { branches, several } = useBranches();
+  const mainBranchId = branches.find((b) => !b.stockKey)?.id;
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
 
@@ -35,9 +45,15 @@ export default function StockHistoryPage() {
           limit: pageSize,
           search: searchQuery,
           movementType: typeFilter === "all" ? undefined : typeFilter,
+          productType,
+          branchId,
+          mainBranchId: mainBranchId === undefined ? undefined : String(mainBranchId),
+          startDate: dates.startDate,
+          endDate: dates.endDate,
         });
         if (isMounted) {
           setMovements(response.records);
+          setTypes(response.types);
           setTotalItems(response.pagination.totalRecords);
         }
       } catch (err) {
@@ -56,7 +72,7 @@ export default function StockHistoryPage() {
       isMounted = false;
       clearTimeout(timer);
     };
-  }, [currentPage, pageSize, searchQuery, typeFilter]);
+  }, [currentPage, pageSize, searchQuery, typeFilter, productType, branchId, mainBranchId, dates]);
 
   const totalPages = Math.ceil(totalItems / pageSize);
 
@@ -112,7 +128,27 @@ export default function StockHistoryPage() {
           onSearchChange={updateSearch}
           typeFilter={typeFilter}
           onTypeFilterChange={updateTypeFilter}
+          types={types}
         />
+        <div className="-mt-2 mb-6 flex flex-wrap items-center gap-2">
+          <Select value={productType} onValueChange={(v) => { setProductType(v || "all"); setCurrentPage(1); }}>
+            <SelectTrigger id="movement-product-type" className="w-[180px]"><SelectValue>{PRODUCT_TYPES.find((t) => t.value === productType)?.label || "All product types"}</SelectValue></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All product types</SelectItem>
+              {PRODUCT_TYPES.map((t) => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          {several && (
+            <Select value={branchId} onValueChange={(v) => { setBranchId(v || "all"); setCurrentPage(1); }}>
+              <SelectTrigger id="movement-branch" className="w-[180px]"><SelectValue>{branches.find((b) => String(b.id) === branchId)?.name || "All branches"}</SelectValue></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All branches</SelectItem>
+                {branches.map((b) => <SelectItem key={b.id} value={String(b.id)}>{b.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          )}
+          <DateRangeFields value={dates} onChange={(d) => { setDates(d); setCurrentPage(1); }} allowAll />
+        </div>
 
         {error ? (
           <div className="p-4 rounded bg-destructive/10 text-destructive border border-destructive/20 mb-4">

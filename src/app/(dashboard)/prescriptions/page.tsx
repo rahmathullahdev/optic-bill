@@ -13,6 +13,7 @@ import { powerSummary, primaryTest } from "@/lib/prescriptions/power";
 import { PrescriptionService } from "@/services/prescription.service";
 import { Prescription } from "@/types/prescription";
 import { useFetch } from "@/hooks/useApi";
+import { endOfDay, parseDay, startOfDay } from "@/lib/dates";
 import { toast } from "sonner";
 
 const RANGES: { value: string; label: string; months?: number }[] = [
@@ -21,6 +22,7 @@ const RANGES: { value: string; label: string; months?: number }[] = [
   { value: "3m", label: "Last 3 months", months: 3 },
   { value: "6m", label: "Last 6 months", months: 6 },
   { value: "12m", label: "Last 1 year", months: 12 },
+  { value: "custom", label: "Custom dates" },
 ];
 
 function fromFor(range: string): string | undefined {
@@ -39,6 +41,8 @@ export default function PrescriptionListPage() {
   const [debounced, setDebounced] = useState("");
   const [doctor, setDoctor] = useState("all");
   const [range, setRange] = useState("all");
+  const [customFrom, setCustomFrom] = useState("");
+  const [customTo, setCustomTo] = useState("");
   const { data: doctorsRes } = useFetch<{ success: boolean; data: { id: string; name: string }[] }>("/doctors");
   const doctors = doctorsRes?.data || [];
 
@@ -54,7 +58,8 @@ export default function PrescriptionListPage() {
       limit: 1000,
       search: debounced || undefined,
       doctor: doctor === "all" ? undefined : doctor,
-      from: fromFor(range),
+      from: range === "custom" ? (customFrom ? startOfDay(parseDay(customFrom)).toISOString() : undefined) : fromFor(range),
+      to: range === "custom" && customTo ? endOfDay(parseDay(customTo)).toISOString() : undefined,
     })
       .then((res) => { if (active) setPrescriptions(res.data); })
       .catch((error) => {
@@ -63,7 +68,7 @@ export default function PrescriptionListPage() {
       })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [debounced, doctor, range]);
+  }, [debounced, doctor, range, customFrom, customTo]);
 
   const exportExcel = () => {
     exportToXLSX(
@@ -118,6 +123,13 @@ export default function PrescriptionListPage() {
             {RANGES.map((r) => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}
           </SelectContent>
         </Select>
+        {range === "custom" && (
+          <>
+            <Input type="date" aria-label="From date" className="w-40" value={customFrom} max={customTo || undefined} onChange={(e) => setCustomFrom(e.target.value)} />
+            <span className="text-sm text-muted-foreground">to</span>
+            <Input type="date" aria-label="To date" className="w-40" value={customTo} min={customFrom || undefined} onChange={(e) => setCustomTo(e.target.value)} />
+          </>
+        )}
         <Button variant="outline" id="rx-export" onClick={exportExcel} disabled={!prescriptions.length}><Download className="mr-2 h-4 w-4" />Excel</Button>
         <span className="ml-auto text-sm text-muted-foreground">{loading ? "Loading..." : `${prescriptions.length} record${prescriptions.length === 1 ? "" : "s"}`}</span>
       </div>
