@@ -3,6 +3,7 @@ import type { ApiInvoice, ApiInvoiceLine } from "@/types/order";
 import type { ApiCustomer } from "@/types/customer";
 import type { Prescription } from "@/types/prescription";
 import { powerSnapshot, type RxEye, type RxEyePower, type RxPowerSnapshot } from "@/lib/prescriptions/power";
+import { WEARING_EYE_FIELDS, WEARING_FRAME_FIELDS, type Wearing } from "@/lib/prescriptions/wearing";
 import { formatCurrency } from "@/lib/utils";
 
 export interface PrintableOrderFormProps {
@@ -94,6 +95,25 @@ function RxGrid({ snap }: { snap: RxPowerSnapshot }) {
   );
 }
 
+/** Frame fitting measurements, so the lab can centre the lenses. */
+function WearingGrid({ wearing }: { wearing: Wearing }) {
+  const eyeFields = WEARING_EYE_FIELDS.filter((f) => wearing.right?.[f.key] || wearing.left?.[f.key]);
+  const frameFields = WEARING_FRAME_FIELDS.filter((f) => wearing[f.key]);
+  return (
+    <div className="mt-2 text-[11px]" data-testid="order-form-wearing">
+      <div className="font-semibold">Fitting measurements</div>
+      {eyeFields.length > 0 && (
+        <table className="mt-1 border-collapse">
+          <thead><tr><th className="w-8 border border-black px-1" />{eyeFields.map((f) => <th key={f.key} className="border border-black px-2">{f.label} ({f.unit})</th>)}</tr></thead>
+          <tbody>{(["right", "left"] as const).map((side) => <tr key={side}><td className="border border-black px-1 font-semibold">{side === "right" ? "R" : "L"}</td>{eyeFields.map((f) => <td key={f.key} className="border border-black px-2 text-center">{cell(wearing[side]?.[f.key])}</td>)}</tr>)}</tbody>
+        </table>
+      )}
+      {frameFields.length > 0 && <div className="mt-1">{frameFields.map((f) => `${f.label}: ${wearing[f.key]}${f.unit === "°" ? "°" : ` ${f.unit}`}`).join("   ")}</div>}
+      {wearing.note && <div className="mt-1">Note: {wearing.note}</div>}
+    </div>
+  );
+}
+
 /**
  * The workshop sheet for an order: who it is for, when it is due, and every
  * line with its full prescription grid and lens type. Mirrors the reference
@@ -162,6 +182,7 @@ export const PrintableOrderForm = forwardRef<HTMLDivElement, PrintableOrderFormP
                         )}
                       </>
                     )}
+                    {line.wearing && <WearingGrid wearing={line.wearing} />}
                   </td>
                 </tr>
               );

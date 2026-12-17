@@ -88,6 +88,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       prescriptionNumber: item.prescriptionNumber || undefined,
       rxEyes: item.rxEyes || undefined,
       rxPower: item.rxPower || undefined,
+      wearing: item.wearing || undefined,
       hsnCode: item.hsnCode || undefined,
       saleUnit: item.saleUnit || undefined,
       unitFactor: item.unitFactor || undefined,

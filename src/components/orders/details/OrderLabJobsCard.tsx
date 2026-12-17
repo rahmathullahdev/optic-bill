@@ -8,6 +8,7 @@ import { LabJobStatusBadge } from "@/components/lab-jobs/LabJobStatusBadge";
 import { LabJobActions } from "@/components/lab-jobs/LabJobActions";
 import { LabJobService, type ApiLabJob } from "@/services/lab-job.service";
 import { powerSnapshotLines } from "@/lib/prescriptions/power";
+import { wearingLines } from "@/lib/prescriptions/wearing";
 import type { ApiInvoice } from "@/types/order";
 
 interface OrderLabJobsCardProps {
@@ -82,6 +83,7 @@ export function OrderLabJobsCard({ invoice, shopName, shopPhone, onChanged }: Or
                 {job.rxPower && (
                   <div className="text-xs text-muted-foreground mt-0.5">{powerSnapshotLines(job.rxPower).join("  ·  ")}</div>
                 )}
+                {job.wearing && <div className="text-xs text-muted-foreground mt-0.5" data-testid="job-wearing-text">Fitting: {wearingLines(job.wearing).join("  ·  ")}</div>}
               </div>
               <div className="flex items-center gap-2 sm:justify-end">
                 <LabJobStatusBadge job={job} onUpdated={refresh} />

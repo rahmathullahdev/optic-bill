@@ -6,6 +6,7 @@ import { deriveInvoiceStatus, normalizeTaxMode } from '@/lib/billing';
 import { messageAboutBill } from '@/lib/messages/send';
 import { findOrCreateCustomer } from '@/lib/customers/duplicates';
 import { computePricing, type PricingLine } from '@/lib/pricing';
+import { tidyWearing, wearingSchema } from '@/lib/prescriptions/wearing';
 import { needsLabJob, tracksInventory, allowsNegativeStock } from '@/lib/products/product-type';
 import { branchTag, requestBranch } from '@/lib/branches';
 import { movementDoc, powerChange, powerShortage, stockAt, stockPatch } from '@/lib/inventory/stock';
@@ -55,6 +56,8 @@ const checkoutSchema = z.object({
     /** Prescription the lens on this line is made to, and for which eye(s). */
     prescriptionId: idString.nullish(),
     eyes: z.array(z.enum(['R', 'L'])).optional(),
+    /** Frame fitting measurements for the lab. */
+    wearing: wearingSchema.nullish(),
     /** Given free with the order (case, cloth, solution): billed at zero. */
     nonChargeable: z.boolean().optional(),
     /** Contact lenses sold by the box or the single piece. */
@@ -285,7 +288,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     // (stock, movements, invoice, lab jobs, coupon, customer) in a second,
     // atomic one: either the whole sale is recorded or nothing is.
     const labLines = totals.items
-      .map((line, idx) => ({ line, product: lineProducts[idx], power: linePowers[idx] }))
+      .map((line, idx) => ({ line, product: lineProducts[idx], power: linePowers[idx], wearing: tidyWearing(body.items[idx].wearing) }))
       .filter(({ product }) => needsLabJob(product));
     const stockLines = totals.items
       .map((line, idx) => ({ line, product: lineProducts[idx], pieces: line.quantity * lineFactors[idx], powers: lineStockPowers[idx], units: lineUnits[idx] }))
@@ -297,7 +300,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     ]);
     const invoiceNumber = manualNumber || allocatedNumber;
 
-    const labJobDocs = labLines.map(({ line, product, power }, i) =>
+    const labJobDocs = labLines.map(({ line, product, power, wearing }, i) =>
       SanityStore.newDoc('labJob', {
         jobTicketNumber: jobNumbers[i],
         jobTitle: `Lab Job - ${line.name}`,
@@ -312,6 +315,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         prescriptionNumber: power?.prescriptionNumber || undefined,
         rxEyes: power?.eyes,
         rxPower: power || undefined,
+        wearing: wearing || undefined,
         status: 'PENDING',
         ...branchTag(at.branch),
         expectedDate: body.deliveryDate,
@@ -347,6 +351,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
           prescriptionNumber: power?.prescriptionNumber || undefined,
           rxEyes: power?.eyes,
           rxPower: power || undefined,
+          wearing: tidyWearing(body.items[idx].wearing) || undefined,
         };
       }),
       offerId: offer?.id, offerName: offer?.name, offerDiscountAmount,

@@ -1,3 +1,4 @@
+import type { Wearing } from "@/lib/prescriptions/wearing";
 import { fetchClient } from "@/lib/api-client";
 import type { LabJobStatus } from "@/lib/lab-jobs/status";
 import type { RxEye, RxPowerSnapshot } from "@/lib/prescriptions/power";
@@ -31,6 +32,7 @@ export interface ApiLabJob {
   prescriptionNumber?: string | null;
   rxEyes?: RxEye[];
   rxPower?: RxPowerSnapshot | null;
+  wearing?: Wearing | null;
   expectedDate?: string | null;
   sentToLabDate?: string | null;
   readyDate?: string | null;
@@ -90,6 +92,11 @@ export class LabJobService {
   static async recordReminder(id: string): Promise<{ reminderCount: number; lastReminderAt: string }> {
     const res = await fetchClient<{ success: boolean; data: { reminderCount: number; lastReminderAt: string } }>(`/lab-jobs/${encodeURIComponent(id)}/reminder`, { method: "POST", data: {} });
     return res.data;
+  }
+
+  /** Saves the frame fitting measurements of a sold lens; updates the invoice line as well. */
+  static async saveWearing(id: string, wearing: Wearing | null): Promise<void> {
+    await fetchClient(`/lab-jobs/${encodeURIComponent(id)}/wearing`, { method: "POST", data: { wearing } });
   }
 
   /** Changes the prescription a sold lens is made to; updates the invoice line as well. */

@@ -1,10 +1,11 @@
-import { Minus, Plus, Trash2, AlertCircle, Stethoscope } from "lucide-react";
+import { Minus, Plus, Trash2, AlertCircle, Ruler, Stethoscope } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiProduct } from "@/services/product.service";
 import { needsLabJob } from "@/lib/products/product-type";
 import { hasPowerStock, powerLabel, powersFromRx, type PowerQty } from "@/lib/inventory/powers";
+import { wearingLines, type Wearing } from "@/lib/prescriptions/wearing";
 import { powerSnapshotLines, type RxEye, type RxPowerSnapshot } from "@/lib/prescriptions/power";
 
 export interface InvoiceLineItem {
@@ -21,6 +22,8 @@ export interface InvoiceLineItem {
   rxEyes?: RxEye[];
   /** Power copied from that prescription, for the live preview and prints. */
   rxPower?: RxPowerSnapshot | null;
+  /** Frame fitting measurements for the lab. */
+  wearing?: Wearing | null;
   /** Contact lenses sold by the whole box. */
   saleUnit?: "BOX";
   /** Lens powers to take from stock, when there is no prescription. */
@@ -45,6 +48,8 @@ interface InvoiceLineItemsProps {
   comboDiscounts?: Record<string, number>;
   /** Opens the prescription picker for a lens line; the button only shows when provided. */
   onPickPrescription?: (productId: string) => void;
+  /** Opens the frame fitting measurements of a lens line. */
+  onEditWearing?: (productId: string) => void;
   onRemove: (productId: string) => void;
   /** Shows a "Free" tick on each line for items given with the order at no charge. */
   onToggleFree?: (productId: string, free: boolean) => void;
@@ -89,9 +94,11 @@ function LineStock({ item, onChangeLine, onPickPower, disabled }: { item: Invoic
 }
 
 /** The "Rx" button and the chosen power, shown under a lens line. */
-function LinePrescription({ item, onPick, disabled }: { item: InvoiceLineItem; onPick?: (productId: string) => void; disabled?: boolean }) {
+function LinePrescription({ item, onPick, onEditWearing, disabled }: { item: InvoiceLineItem; onPick?: (productId: string) => void; onEditWearing?: (productId: string) => void; disabled?: boolean }) {
   if (!onPick || !needsLabJob(item.product as any)) return null;
   const lines = powerSnapshotLines(item.rxPower);
+  const fitting = wearingLines(item.wearing);
+  const forSpectacles = String(item.product.productType || "").toUpperCase() !== "CONTACT_LENS";
   return (
     <div className="mt-1 flex flex-wrap items-start gap-x-2 gap-y-0.5 text-xs">
       <Button
@@ -106,16 +113,22 @@ function LinePrescription({ item, onPick, disabled }: { item: InvoiceLineItem; o
         <Stethoscope className="h-3 w-3 mr-1" />
         {item.prescriptionId ? `Rx ${item.rxPower?.prescriptionNumber || ""} (${(item.rxEyes || []).join("+") || "R+L"})` : "Add prescription"}
       </Button>
+      {onEditWearing && forSpectacles && (
+        <Button type="button" variant={fitting.length ? "secondary" : "outline"} size="sm" className="h-6 px-2 text-xs" disabled={disabled} onClick={() => onEditWearing(item.product.id)} data-testid={`line-wearing-${item.product.id}`}>
+          <Ruler className="h-3 w-3 mr-1" />{fitting.length ? "Fitting added" : "Add fitting"}
+        </Button>
+      )}
       {lines.length > 0 && (
         <div className="text-muted-foreground font-mono" data-testid={`line-rx-power-${item.product.id}`}>
           {lines.map((t) => <div key={t}>{t}</div>)}
         </div>
       )}
+      {fitting.length > 0 && <div className="basis-full text-muted-foreground">{fitting.map((t) => <div key={t}>{t}</div>)}</div>}
     </div>
   );
 }
 
-export function InvoiceLineItems({ items, onChangeQuantity, onChangeDiscount, onChangeDiscountAmount, comboDiscounts = {}, onPickPrescription, onRemove, onToggleFree, onChangeLine, onPickPower, disabled }: InvoiceLineItemsProps) {
+export function InvoiceLineItems({ items, onChangeQuantity, onChangeDiscount, onChangeDiscountAmount, comboDiscounts = {}, onPickPrescription, onEditWearing, onRemove, onToggleFree, onChangeLine, onPickPower, disabled }: InvoiceLineItemsProps) {
   if (items.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-12 px-4 text-center border border-dashed rounded-md bg-muted/20">
@@ -151,7 +164,7 @@ export function InvoiceLineItems({ items, onChangeQuantity, onChangeDiscount, on
               <div className="flex justify-between items-start sm:hidden mb-2">
                 <div>
                   <div className="font-medium text-sm">{product.name}</div>
-                  <LinePrescription item={item} onPick={onPickPrescription} disabled={disabled} />
+                  <LinePrescription item={item} onPick={onPickPrescription} onEditWearing={onEditWearing} disabled={disabled} />
                   <LineStock item={item} onChangeLine={onChangeLine} onPickPower={onPickPower} disabled={disabled} />
                 </div>
                 <Button 
@@ -170,7 +183,7 @@ export function InvoiceLineItems({ items, onChangeQuantity, onChangeDiscount, on
                 <div className="flex flex-col min-w-0 pr-2">
                   <span className="font-medium text-sm truncate">{product.name}</span>
                   <span className="text-xs text-muted-foreground">SKU: {product.sku}</span>
-                  <LinePrescription item={item} onPick={onPickPrescription} disabled={disabled} />
+                  <LinePrescription item={item} onPick={onPickPrescription} onEditWearing={onEditWearing} disabled={disabled} />
                   <LineStock item={item} onChangeLine={onChangeLine} onPickPower={onPickPower} disabled={disabled} />
                 </div>
               </div>

@@ -37,6 +37,7 @@ import { Loader2, Receipt, Save, CheckCircle2, ScanLine, Printer, ReceiptText, F
 import { formatCurrency } from "@/lib/utils";
 import { toCents, TAX_MODES, normalizeTaxMode, type TaxMode } from "@/lib/billing";
 import { Textarea } from "@/components/ui/textarea";
+import { WearingDialog } from "@/components/lab-jobs/WearingDialog";
 import { PrescriptionPickerDialog } from "@/components/orders/PrescriptionPickerDialog";
 import Link from "next/link";
 import { useBarcodeScanner } from "@/hooks/useBarcodeScanner";
@@ -98,6 +99,7 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
   const [rxPickFor, setRxPickFor] = useState<string | null>(null);
   // Line whose power is being chosen from stock.
   const [powerPickFor, setPowerPickFor] = useState<string | null>(null);
+  const [wearingFor, setWearingFor] = useState<string | null>(null);
   const { stockHere } = useBranches();
   
   // Load users for salesperson dropdown
@@ -487,6 +489,7 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
           discountAmount: i.discountAmount || 0,
           prescriptionId: i.prescriptionId || undefined,
           eyes: i.prescriptionId ? i.rxEyes : undefined,
+          wearing: i.wearing || undefined,
           nonChargeable: i.nonChargeable || undefined,
           saleUnit: i.saleUnit,
           powers: i.powers,
@@ -905,6 +908,7 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
                   onChangeDiscountAmount={handleUpdateDiscountAmount}
                   comboDiscounts={pricing.comboByProduct}
                   onPickPrescription={handlePickPrescription}
+                  onEditWearing={setWearingFor}
                   onRemove={handleRemoveProduct}
                   onToggleFree={handleToggleFree}
                   onChangeLine={handleChangeLine}
@@ -922,6 +926,10 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
               if (pieces % perUnit) { toast.error(`A box has ${perUnit} pieces. Choose ${perUnit}, ${perUnit * 2} and so on, or sell by the piece.`); return; }
               handleChangeLine(i.product.id, { powers, quantity: pieces / perUnit });
             }} />
+          ))}
+
+          {lineItems.filter((i) => i.product.id === wearingFor).map((i) => (
+            <WearingDialog key={i.product.id} productName={i.product.name} value={i.wearing} onClose={() => setWearingFor(null)} onSave={(wearing) => { handleChangeLine(i.product.id, { wearing }); setWearingFor(null); }} />
           ))}
 
           <PrescriptionPickerDialog

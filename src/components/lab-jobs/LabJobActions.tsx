@@ -2,10 +2,12 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Eye, FileText, MessageCircle, Stethoscope } from "lucide-react";
+import { Eye, FileText, MessageCircle, Ruler, Stethoscope } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { PrescriptionPickerDialog, type PrescriptionPick } from "@/components/orders/PrescriptionPickerDialog";
+import { WearingDialog } from "@/components/lab-jobs/WearingDialog";
+import type { Wearing } from "@/lib/prescriptions/wearing";
 import { LabJobService, type ApiLabJob } from "@/services/lab-job.service";
 import { orderReadyMessage, whatsappLink } from "@/lib/whatsapp";
 
@@ -25,6 +27,7 @@ interface LabJobActionsProps {
  */
 export function LabJobActions({ job, shopName, shopPhone, hideViewOrder, onChanged }: LabJobActionsProps) {
   const [rxOpen, setRxOpen] = useState(false);
+  const [wearingOpen, setWearingOpen] = useState(false);
   const phone = job.customerPhone || job.invoice?.customer?.phone;
   const customerName = job.customerName || job.invoice?.customer?.name;
   const invoiceNumber = job.invoiceNumber || job.invoice?.invoiceNumber;
@@ -49,6 +52,17 @@ export function LabJobActions({ job, shopName, shopPhone, hideViewOrder, onChang
     }
   };
 
+  const saveWearing = async (wearing: Wearing | null) => {
+    try {
+      await LabJobService.saveWearing(job.id, wearing);
+      toast.success(wearing ? "Fitting measurements saved" : "Fitting measurements removed");
+      setWearingOpen(false);
+      onChanged?.();
+    } catch (err: any) {
+      toast.error(err?.data?.message || err?.message || "Could not save the measurements");
+    }
+  };
+
   const stop = (e: React.MouseEvent) => e.stopPropagation();
 
   return (
@@ -68,6 +82,10 @@ export function LabJobActions({ job, shopName, shopPhone, hideViewOrder, onChang
       <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setRxOpen(true)} disabled={delivered || cancelled} title={delivered ? "Delivered jobs cannot change prescription" : cancelled ? "The bill was cancelled" : "Change prescription"} data-testid="job-change-rx">
         <Stethoscope className="h-4 w-4" />
       </Button>
+      <Button variant="ghost" size="icon" className={`h-8 w-8 ${job.wearing ? "text-primary" : ""}`} onClick={() => setWearingOpen(true)} disabled={delivered || cancelled} title={delivered ? "Already delivered" : cancelled ? "The bill was cancelled" : "Frame fitting measurements"} data-testid="job-wearing">
+        <Ruler className="h-4 w-4" />
+      </Button>
+      {wearingOpen && <WearingDialog productName={job.productName} value={job.wearing} onClose={() => setWearingOpen(false)} onSave={saveWearing} />}
       {!hideViewOrder && job.invoiceId && (
         <Button variant="ghost" size="icon" className="h-8 w-8" asChild title="View order">
           <Link href={`/orders/${job.invoiceId}`}><Eye className="h-4 w-4" /></Link>

@@ -1,9 +1,10 @@
-﻿export type PaymentStatus = "UNPAID" | "PARTIAL" | "PAID";
+export type PaymentStatus = "UNPAID" | "PARTIAL" | "PAID";
 export type PaymentMethod = "CASH" | "CARD" | "UPI" | "BANK_TRANSFER";
 export type OrderStatus = "DRAFT" | "COMPLETED" | "CANCELLED" | "REFUNDED" | "VOID";
 export type DeliveryStatus = "PENDING" | "READY" | "DELIVERED";
 
 import type { RxEye, RxPowerSnapshot } from "@/lib/prescriptions/power";
+import type { Wearing } from "@/lib/prescriptions/wearing";
 import type { TaxMode } from "@/lib/billing";
 
 export interface ApiInvoiceLine {
@@ -25,6 +26,8 @@ export interface ApiInvoiceLine {
   prescriptionNumber?: string;
   rxEyes?: RxEye[];
   rxPower?: RxPowerSnapshot;
+  /** Frame fitting measurements for the lab. */
+  wearing?: Wearing | null;
   hsnCode?: string;
   /** Sold by the box: pieces in it. */
   saleUnit?: "BOX";
