@@ -8,12 +8,12 @@ import { useGstRates } from "@/hooks/useGstRates";
 import { DEFAULT_PRODUCT_GST, PRODUCT_TYPES } from "@/lib/products/product-type";
 import type { ApiSettings } from "@/services/settings.service";
 
-/** GST filled in on a new product of each type; saved products keep the rate they have. */
+/** GST filled in on a new product of each type (saved products keep theirs), and who may change GST while billing. */
 export function ProductGstSettings({ settings, onChange, onSave }: { settings: ApiSettings; onChange: (patch: Partial<ApiSettings>) => void; onSave: () => void }) {
   const { ratesWith } = useGstRates();
 
   return (
-    <SettingsSection title="GST on new products" description="The rate filled in when a product is added. Products already saved keep their own rate. Please confirm the rates with your accountant." onSave={onSave}>
+    <SettingsSection title="GST" description="Filled in when a product is added. Products already saved keep their own; change many at once from Products → Bulk Actions → Change GST. Please confirm the rates with your accountant." onSave={onSave}>
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
         {PRODUCT_TYPES.map((t) => {
           const value = settings.productGst?.[t.value] ?? DEFAULT_PRODUCT_GST[t.value];
@@ -27,6 +27,14 @@ export function ProductGstSettings({ settings, onChange, onSave }: { settings: A
             </div>
           );
         })}
+      </div>
+      <div className="mt-6 max-w-sm space-y-2">
+        <Label htmlFor="line-gst-by">Who can change GST while billing</Label>
+        <Select value={settings.lineGstBy ?? "ADMIN"} onValueChange={(v) => v && onChange({ lineGstBy: v as "ADMIN" | "ALL" })}>
+          <SelectTrigger id="line-gst-by" className="w-full"><SelectValue /></SelectTrigger>
+          <SelectContent><SelectItem value="ADMIN">Only admin</SelectItem><SelectItem value="ALL">All staff</SelectItem></SelectContent>
+        </Select>
+        <p className="text-xs text-muted-foreground">On New Invoice, for one item on one bill. The product keeps its own rate.</p>
       </div>
       <p className="mt-4 text-xs text-muted-foreground">To add or remove a rate, open <Link href="/settings/masters?type=tax" className="text-primary hover:underline">Masters → Tax</Link>.</p>
     </SettingsSection>

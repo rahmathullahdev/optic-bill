@@ -42,6 +42,7 @@ export const shopSettingsSchema = z.object({
   roundToRupeeDefault: z.boolean(),
   orderStage: z.boolean(),
   productGst: z.record(z.string(), z.number().min(0).max(100)),
+  lineGstBy: z.enum(['ADMIN', 'ALL']),
   lowStockAlerts: z.boolean(),
   customerRequiredFields: z.array(z.enum(CUSTOMER_REQUIRED_FIELDS.map((f) => f.key) as [string, ...string[]])),
   invoiceTerms: z.string().max(1000).nullable(),
@@ -63,6 +64,8 @@ export interface ShopSettings {
   orderStage?: boolean | null;
   /** GST % filled in on a new product, by product type. */
   productGst?: Record<string, number> | null;
+  /** Who may change the GST % of a line on New Invoice; only an admin unless opened to all staff. */
+  lineGstBy?: 'ADMIN' | 'ALL' | null;
   /** The dashboard lists products at or below their minimum stock; on unless switched off. */
   lowStockAlerts?: boolean | null;
   customerRequiredFields?: string[] | null;
@@ -84,3 +87,7 @@ export interface ShopSettings {
   /** Ledger each payment method is posted to; unset ones use Cash or Bank. */
   methodLedgers?: Partial<Record<PaymentMethodCode, string>> | null;
 }
+
+/** Whether this person may bill a line at a GST % other than the product's. */
+export const canChangeLineGst = (settings: Pick<ShopSettings, 'lineGstBy'> | null | undefined, role: string | null | undefined) =>
+  role === 'ADMIN' || settings?.lineGstBy === 'ALL';

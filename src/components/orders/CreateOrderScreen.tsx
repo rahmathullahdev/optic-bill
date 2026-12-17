@@ -17,9 +17,12 @@ import {
 } from "@/components/ui/select";
 import { WalkInCustomerFields, WalkInCustomerValue, EMPTY_WALK_IN, hasWalkInDetails, toInlineCustomerPayload, phoneKey } from "@/components/customers/WalkInCustomerFields";
 import { ProductOrderSelector, isSellable } from "@/components/orders/ProductOrderSelector";
-import { InvoiceLineItems, InvoiceLineItem, linePrice, piecesOf } from "@/components/orders/InvoiceLineItems";
+import { InvoiceLineItems, InvoiceLineItem, lineGst, linePrice, piecesOf } from "@/components/orders/InvoiceLineItems";
 import { PowerPickerDialog } from "@/components/orders/PowerPickerDialog";
 import { useBranches } from "@/hooks/useBranches";
+import { useGstRates } from "@/hooks/useGstRates";
+import { useAuth } from "@/lib/auth-context";
+import { canChangeLineGst } from "@/lib/settings/shop";
 import { hasPowerStock, powerTotal } from "@/lib/inventory/powers";
 import { printableLines } from "@/lib/invoices/line-detail";
 import { PaymentSection } from "@/components/orders/PaymentSection";
@@ -101,6 +104,9 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
   const [powerPickFor, setPowerPickFor] = useState<string | null>(null);
   const [wearingFor, setWearingFor] = useState<string | null>(null);
   const { stockHere } = useBranches();
+  const { user } = useAuth();
+  const mayChangeGst = canChangeLineGst(settings, user?.role);
+  const { ratesWith } = useGstRates(mayChangeGst);
   
   // Load users for salesperson dropdown
   const { data: usersResponse } = useFetch<{ success: boolean; data: StaffName[] }>('/users/staff');
@@ -216,10 +222,10 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
     quantity: item.quantity,
     discountPercent: item.nonChargeable ? 0 : item.discountPercent || 0,
     discountAmount: item.nonChargeable ? 0 : item.discountAmount || 0,
-    gstPercent: item.product.gstPercent || 0,
+    gstPercent: mayChangeGst ? lineGst(item) : item.product.gstPercent || 0,
     categoryId: item.product.categoryId != null ? String(item.product.categoryId) : null,
     brand: (item.product as { brand?: string | null }).brand || null,
-  })), [lineItems]);
+  })), [lineItems, mayChangeGst]);
 
   const saleOffers = useMemo(() => availableOffers.filter(o => offerKind(o) === 'DISCOUNT'), [availableOffers]);
   const comboOffers = useMemo(() => availableOffers.filter(o => offerKind(o) === 'COMBO'), [availableOffers]);
@@ -491,6 +497,7 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
           eyes: i.prescriptionId ? i.rxEyes : undefined,
           wearing: i.wearing || undefined,
           nonChargeable: i.nonChargeable || undefined,
+          gstPercent: mayChangeGst ? i.gstPercent : undefined,
           saleUnit: i.saleUnit,
           powers: i.powers,
           unitBarcodes: i.unitBarcodes?.length ? i.unitBarcodes : undefined,
@@ -912,6 +919,8 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
                   onRemove={handleRemoveProduct}
                   onToggleFree={handleToggleFree}
                   onChangeLine={handleChangeLine}
+                  gstRates={mayChangeGst ? ratesWith : undefined}
+                  noGst={taxMode === "NONE"}
                   onPickPower={setPowerPickFor}
                   disabled={isSubmitting}
                 />

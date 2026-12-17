@@ -3,6 +3,7 @@ import { formatCurrency } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiProduct } from "@/services/product.service";
+import type { GstRate } from "@/hooks/useGstRates";
 import { needsLabJob } from "@/lib/products/product-type";
 import { hasPowerStock, powerLabel, powersFromRx, type PowerQty } from "@/lib/inventory/powers";
 import { wearingLines, type Wearing } from "@/lib/prescriptions/wearing";
@@ -15,6 +16,8 @@ export interface InvoiceLineItem {
   nonChargeable?: boolean;
   /** Discount percentage on this line (0–100) */
   discountPercent?: number;
+  /** GST % of this line on this bill, when it is not the product's. */
+  gstPercent?: number;
   /** Flat discount on this line, in paise, applied after the percentage */
   discountAmount?: number;
   /** Prescription a lens line is made to, and for which eye(s). */
@@ -36,6 +39,7 @@ export interface InvoiceLineItem {
 
 /** Price of one unit sold: a box or a piece. */
 export const linePrice = (item: InvoiceLineItem) => (item.saleUnit === "BOX" ? Number(item.product.boxPrice) || 0 : item.product.sellingPrice);
+export const lineGst = (item: InvoiceLineItem) => item.gstPercent ?? (Number(item.product.gstPercent) || 0);
 /** Pieces the line takes from stock. */
 export const piecesOf = (item: InvoiceLineItem) => item.quantity * (item.saleUnit === "BOX" ? Number(item.product.piecesPerBox) || 1 : 1);
 
@@ -55,9 +59,28 @@ interface InvoiceLineItemsProps {
   onToggleFree?: (productId: string, free: boolean) => void;
   /** Sale choices of one line: box or piece, powers, scanned pieces. Their controls only show when provided. */
   onChangeLine?: (productId: string, patch: Partial<InvoiceLineItem>) => void;
+  /** Rates to choose the line's GST from. Without it the rate is only shown. */
+  gstRates?: (current: number) => GstRate[];
+  /** The bill charges no GST, so no rate is shown. */
+  noGst?: boolean;
   /** Opens the list of powers in stock. */
   onPickPower?: (productId: string) => void;
   disabled?: boolean;
+}
+
+/** The GST % billed on a line; a list to pick from when this person may change it. */
+function LineGst({ item, rates, onChangeLine, disabled }: { item: InvoiceLineItem; rates?: InvoiceLineItemsProps["gstRates"]; onChangeLine?: InvoiceLineItemsProps["onChangeLine"]; disabled?: boolean }) {
+  const own = Number(item.product.gstPercent) || 0;
+  const rate = lineGst(item);
+  if (!rates || !onChangeLine) return item.product.gstPercent === undefined ? null : <div className="mt-1 text-xs" data-testid="line-gst">GST {rate}%</div>;
+  const options = rates(own).some((r) => r.value === rate) ? rates(own) : [...rates(own), { value: rate, label: "" }];
+  return (
+    <label className="mt-1 flex items-center justify-end gap-1 text-xs">GST
+      <select aria-label={`GST on ${item.product.name}`} data-testid="line-gst" disabled={disabled} value={rate} className="h-7 rounded-md border border-input bg-background px-1 text-xs text-foreground" onChange={(e) => onChangeLine(item.product.id, { gstPercent: Number(e.target.value) === own ? undefined : Number(e.target.value) })}>
+        {options.map((r) => <option key={r.value} value={r.value}>{r.value}%</option>)}
+      </select>
+    </label>
+  );
 }
 
 /** Box or piece, the power taken from stock, and scanned pieces. */
@@ -128,7 +151,7 @@ function LinePrescription({ item, onPick, onEditWearing, disabled }: { item: Inv
   );
 }
 
-export function InvoiceLineItems({ items, onChangeQuantity, onChangeDiscount, onChangeDiscountAmount, comboDiscounts = {}, onPickPrescription, onEditWearing, onRemove, onToggleFree, onChangeLine, onPickPower, disabled }: InvoiceLineItemsProps) {
+export function InvoiceLineItems({ items, onChangeQuantity, onChangeDiscount, onChangeDiscountAmount, comboDiscounts = {}, onPickPrescription, onEditWearing, onRemove, onToggleFree, onChangeLine, gstRates, noGst, onPickPower, disabled }: InvoiceLineItemsProps) {
   if (items.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-12 px-4 text-center border border-dashed rounded-md bg-muted/20">
@@ -191,13 +214,14 @@ export function InvoiceLineItems({ items, onChangeQuantity, onChangeDiscount, on
               {/* Unit Price */}
               <div className="flex justify-between items-center sm:block sm:col-span-2 sm:text-right sm:p-3 text-sm text-muted-foreground mb-2 sm:mb-0">
                 <span className="sm:hidden text-xs">Unit Price:</span>
-                <div>
+                <div className="text-right">
                   <span className={item.nonChargeable ? "line-through" : undefined}>{formatCurrency(linePrice(item))}</span>
                   {onToggleFree ? (
                     <label className="flex items-center justify-end gap-1 text-xs mt-1">
                       <input type="checkbox" checked={!!item.nonChargeable} disabled={disabled} onChange={(e) => onToggleFree(product.id, e.target.checked)} data-testid="line-free" /> Free
                     </label>
                   ) : item.nonChargeable ? <div className="text-xs text-emerald-600">Free</div> : null}
+                  {!noGst && !item.nonChargeable && <LineGst item={item} rates={gstRates} onChangeLine={onChangeLine} disabled={disabled} />}
                 </div>
               </div>
 

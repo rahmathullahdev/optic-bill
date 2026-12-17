@@ -17,6 +17,8 @@ interface EditableOrderFormProps {
   onCustomerChange: (id: string | undefined, c: ApiCustomer | null) => void;
   
   lineItems: InvoiceLineItem[];
+  /** The bill was made without GST. */
+  noGst?: boolean;
   onAddProduct: (p: ApiProduct) => void;
   onUpdateQuantity: (productId: string, qty: number) => void;
   onRemoveProduct: (productId: string) => void;
@@ -43,6 +45,7 @@ export function EditableOrderForm({
   customer,
   onCustomerChange,
   lineItems,
+  noGst,
   onAddProduct,
   onUpdateQuantity,
   onRemoveProduct,
@@ -116,6 +119,7 @@ export function EditableOrderForm({
           <div className="pt-2">
             <InvoiceLineItems 
               items={lineItems} 
+              noGst={noGst}
               onChangeQuantity={onUpdateQuantity}
               onRemove={onRemoveProduct}
               onChangeDiscount={(id, discountPercent) => onChangeLine(id, { discountPercent })}

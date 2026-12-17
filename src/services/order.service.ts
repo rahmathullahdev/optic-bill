@@ -13,6 +13,8 @@ export interface CheckoutPayload {
     quantity: number;
     discountPercent?: number;
     discountAmount?: number;
+    /** GST % of this line when it is not the product's. */
+    gstPercent?: number;
     /** Prescription a lens line is made to, and for which eye(s). */
     prescriptionId?: string;
     eyes?: RxEye[];

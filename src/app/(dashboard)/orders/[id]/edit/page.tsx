@@ -106,6 +106,7 @@ export default function EditOrderPage() {
                     name: line.productName || `Item ${line.productId}`,
                     sku: line.productSku || "",
                     sellingPrice: line.unitPrice,
+                    gstPercent: line.gstPercent,
                   } as any, 
                   quantity: line.quantity,
                   discountPercent: line.discountPercent || 0,
@@ -269,6 +270,7 @@ export default function EditOrderPage() {
                 setCustomer(c);
               }}
               lineItems={lineItems}
+              noGst={originalInvoice?.taxMode === "NONE"}
               onAddProduct={(product) => {
                 setLineItems((prev) => {
                   const existing = prev.find(i => i.product.id === product.id);

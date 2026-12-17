@@ -15,6 +15,7 @@ import { chooseUnits, findUnits, moveUnit, usesUnits, type StockUnit } from '@/l
 import { powerSnapshot, type RxPowerSnapshot } from '@/lib/prescriptions/power';
 import { canUsePoints, loyaltyRules, pointsFor, rateOf } from '@/lib/offers/loyalty';
 import { offerKind } from '@/types/offer';
+import { canChangeLineGst } from '@/lib/settings/shop';
 import type { Patch } from '@sanity/client';
 
 const idString = z.union([z.string(), z.number()]).transform(v => String(v));
@@ -60,6 +61,8 @@ const checkoutSchema = z.object({
     wearing: wearingSchema.nullish(),
     /** Given free with the order (case, cloth, solution): billed at zero. */
     nonChargeable: z.boolean().optional(),
+    /** GST % for this line when it is not the product's; see the "who can change GST while billing" setting. */
+    gstPercent: z.number().min(0).max(100).optional(),
     /** Contact lenses sold by the box or the single piece. */
     saleUnit: z.enum(['BOX', 'PIECE']).optional(),
     /** Powers taken from stock, for lenses stocked by power and sold without a prescription. */
@@ -165,7 +168,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (body.offerId && !offer) return bad('Selected offer is no longer available');
     if (couponCode && (!coupon || offerKind(coupon) !== 'COUPON')) return bad(`Coupon ${couponCode} not found`);
 
-    // Prices and tax come from the product record, never from the client.
+    // Prices come from the product record, never from the client; so does GST,
+    // unless this person may change it on the bill.
     const lines: PricingLine[] = [];
     const lineProducts: any[] = [];
     const linePowers: (RxPowerSnapshot | null)[] = [];
@@ -178,6 +182,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       const product = byId(products, item.productId);
       if (!product) return bad(`Product ${item.productId} not found`);
       if (product.isActive === false) return bad(`${product.name} is not available for sale`);
+      if (item.gstPercent !== undefined && item.gstPercent !== (Number(product.gstPercent) || 0) && !canChangeLineGst(settingsDoc, authGuard.role)) {
+        return bad(`Only an admin can change the GST on a bill (${product.name})`, 403);
+      }
 
       // Made-to-order / service items (trackInventory=false) are billed without stock.
       const stock = stockAt(product, at);
@@ -230,7 +237,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         quantity: item.quantity,
         discountPercent: item.nonChargeable ? 0 : item.discountPercent || 0,
         discountAmount: item.nonChargeable ? 0 : item.discountAmount || 0,
-        gstPercent: Number(product.gstPercent) || 0,
+        gstPercent: item.gstPercent ?? (Number(product.gstPercent) || 0),
         hsnCode: product.hsnCode,
         categoryId: product.categoryId != null ? String(product.categoryId) : null,
         brand: product.brand || null,
