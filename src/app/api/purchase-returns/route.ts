@@ -6,7 +6,7 @@ import { branchContext, branchTag } from '@/lib/branches';
 import { linePieces, movementDoc, powerChange, stockFields, stockOf } from '@/lib/inventory/stock';
 import { takePowers } from '@/lib/inventory/powers';
 import { findUnits, moveUnit } from '@/lib/inventory/units';
-import { buildReturnableLines, returnTotal, validateReturnLines, purchaseItemsToLines, ReturnLineInput } from '@/lib/returns/lines';
+import { buildReturnableLines, returnLineTax, returnTotal, validateReturnLines, purchaseItemsToLines, ReturnLineInput } from '@/lib/returns/lines';
 
 export async function GET(req: Request) {
   const authGuard = await requireAuth(req);
@@ -53,7 +53,7 @@ export async function GET(req: Request) {
 /**
  * Records goods sent back to a supplier: validates against the bill (less
  * earlier returns), takes the items out of stock, and reduces the supplier's
- * purchase total.
+ * purchase total and the GST claimed on the purchase.
  */
 export async function POST(req: Request) {
   const authGuard = await requireAuth(req, ['ADMIN', 'OPTOMETRIST']);
@@ -83,12 +83,19 @@ export async function POST(req: Request) {
         quantity: Math.floor(Number(it.quantity) || 0),
         unitValue: src ? src.unitValue : 0,
         trackInventory: src?.trackInventory,
+        gstPercent: src?.gstPercent || 0,
       };
     });
     const problem = validateReturnLines(requested, returnable);
     if (problem) return NextResponse.json({ success: false, message: problem }, { status: 400 });
 
-    const returnAmount = returnTotal(requested);
+    // The supplier gives back the goods value and the GST charged on it, so the
+    // GST claimed on the purchase comes down by the same amount.
+    const taxableAmount = returnTotal(requested);
+    const taxTotal = requested.reduce((sum, r) => sum + returnLineTax(r), 0);
+    const igst = purchase.taxRule === 'IGST' ? taxTotal : 0;
+    const cgst = igst ? 0 : Math.round(taxTotal / 2);
+    const returnAmount = taxableAmount + taxTotal;
     const returnNumber = await nextDocumentNumber('purchase-return', 'PR', 1000);
     const now = new Date().toISOString();
     const vendorId = purchase.vendorId || purchase.supplierId;
@@ -114,9 +121,14 @@ export async function POST(req: Request) {
       billNumber: purchase.billNumber,
       vendorId,
       vendorName: purchase.vendorName,
-      items: requested.map((r) => ({ ...r, amount: r.unitValue * r.quantity, powers: moves.get(r.productId)?.powers })),
+      items: requested.map((r) => ({ ...r, amount: r.unitValue * r.quantity, taxAmount: returnLineTax(r), powers: moves.get(r.productId)?.powers })),
       reason: String(body.reason || 'OTHER'),
       debitNoteNumber: String(body.debitNoteNumber || ''),
+      taxableAmount,
+      taxTotal,
+      cgst,
+      sgst: taxTotal - igst - cgst,
+      igst,
       returnAmount,
       notes: String(body.notes || ''),
       createdBy: authGuard.id,

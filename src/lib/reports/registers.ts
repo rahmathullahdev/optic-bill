@@ -7,7 +7,7 @@ import { TRANSFER_STATUS } from '@/lib/inventory/transfers';
 import { isPendingChallan } from '@/lib/purchases/challan';
 import { barcodeStatus } from '@/lib/products/barcode';
 import { DateRange, invoiceDate, invoiceTotal, invoicesInRange, isRevenueBearing, loadInvoices } from '@/lib/reports';
-import { loadPurchases, num, purchasesInRange, purchaseTaxable } from '@/lib/reports/ledgers';
+import { loadPurchaseReturns, loadPurchases, num, purchaseReturnValue, purchasesInRange, purchaseTaxable } from '@/lib/reports/ledgers';
 import { everyBranch, type BranchOnly } from '@/lib/branches';
 import type { RegisterColumn, RegisterData, RegisterKey } from '@/lib/reports/register-types';
 
@@ -57,14 +57,19 @@ const builders: Record<RegisterKey, Builder> = {
     })),
   }),
   'gst-purchases': async (range, only) => {
-    const [all, vendors] = await Promise.all([loadPurchases(only), SanityStore.fetchAll<any>('vendor')]);
+    const [all, vendors, sentBack] = await Promise.all([loadPurchases(only), SanityStore.fetchAll<any>('vendor'), loadPurchaseReturns(range, only)]);
     const byId = new Map(vendors.map((v) => [String(v.id), v]));
     return {
       columns: [col('date', 'Date', 'date'), col('bill', 'Bill No'), col('party', 'Supplier'), col('gstin', 'GSTIN'), ...taxColumns],
-      rows: newestFirst(purchasesInRange(all, range).map((p) => {
+      rows: newestFirst([...purchasesInRange(all, range).map((p) => {
         const v = byId.get(String(p.vendorId || p.supplierId || ''));
         return { id: p.id, href: `/purchases/${p.id}`, date: p.purchaseDate || p.createdAt, bill: p.billNumber || p.purchaseOrderNumber, party: p.vendorName || v?.name, gstin: v?.gstNumber || v?.gstin, taxable: purchaseTaxable(p), ...taxOf(p), total: num(p.netAmount ?? p.totalAmount) };
-      })),
+      // Goods sent back take their GST off again.
+      }), ...sentBack.map((r) => {
+        const v = byId.get(String(r.vendorId || ''));
+        const value = purchaseReturnValue(r);
+        return { id: r.id, href: '/purchases/returns', date: r.createdAt, bill: `${r.returnNumber} (return)`, party: r.vendorName || v?.name, gstin: v?.gstNumber || v?.gstin, taxable: -value.taxable, cgst: -num(r.cgst), sgst: -num(r.sgst), igst: -num(r.igst), gst: -value.tax, total: -value.total };
+      })]),
     };
   },
   transfers: async (range, only) => ({

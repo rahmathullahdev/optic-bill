@@ -43,7 +43,7 @@ export function TaxesTab() {
         <>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
             <ReportCard title="Output GST (on sales)" value={formatCurrency(totals.outputTax || 0)} icon={ArrowUpFromLine} description={`${totals.invoices || 0} invoices · taxable ${formatCurrency(totals.salesTaxable || 0)}`} />
-            <ReportCard title="Input GST (on purchases)" value={formatCurrency(totals.inputTax || 0)} icon={ArrowDownToLine} description={`${totals.purchases || 0} purchase bills · taxable ${formatCurrency(totals.purchaseTaxable || 0)}`} />
+            <ReportCard title="Input GST (on purchases)" value={formatCurrency(totals.inputTax || 0)} icon={ArrowDownToLine} description={`${totals.purchases || 0} purchase bills, less returns · taxable ${formatCurrency(totals.purchaseTaxable || 0)}`} />
             <ReportCard title={(totals.netPayable || 0) >= 0 ? "Net GST payable" : "Net GST credit"} value={formatCurrency(Math.abs(totals.netPayable || 0))} icon={Scale} description="Output minus input" />
             <ReportCard title="Payments received" value={formatCurrency(totalPayments)} icon={Receipt} description="All payment methods" />
           </div>

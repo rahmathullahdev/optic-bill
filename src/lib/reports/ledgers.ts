@@ -29,6 +29,16 @@ export async function loadPurchases(only: BranchOnly = everyBranch): Promise<any
 export const purchaseTaxable = (p: any): number =>
   num(p.taxableTotal) || Math.max(0, num(p.netAmount ?? p.totalAmount) - num(p.taxTotal) - num(p.otherCost));
 
+/**
+ * Goods value and GST of a purchase return. Returns entered before GST was
+ * recorded on them have only the goods value, and change no GST.
+ */
+export const purchaseReturnValue = (r: any) => ({ taxable: num(r.taxableAmount ?? r.returnAmount), tax: num(r.taxTotal), total: num(r.returnAmount) });
+
+export async function loadPurchaseReturns(range: DateRange, only: BranchOnly = everyBranch): Promise<any[]> {
+  return (await SanityStore.fetchAll<any>('purchaseReturn')).filter(only).filter((r) => { const d = new Date(r.createdAt); return d >= range.start && d <= range.end; });
+}
+
 export function purchasesInRange(purchases: any[], range: DateRange): any[] {
   return purchases.filter((p) => {
     const d = purchaseDate(p);
@@ -41,9 +51,9 @@ export function num(v: any): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-/** Output GST (sales) and input GST (purchases) per month over the range, in paise. */
+/** Output GST (sales) and input GST (purchases less purchase returns) per month over the range, in paise. */
 export async function gstSummary(range: DateRange, only: BranchOnly = everyBranch) {
-  const [invoices, purchases] = await Promise.all([loadInvoices(only), loadPurchases(only)]);
+  const [invoices, purchases, sentBack] = await Promise.all([loadInvoices(only), loadPurchases(only), loadPurchaseReturns(range, only)]);
   const sales = invoicesInRange(invoices, range).filter(isRevenueBearing);
   const buys = purchasesInRange(purchases, range);
 
@@ -82,6 +92,16 @@ export async function gstSummary(range: DateRange, only: BranchOnly = everyBranc
     m.inputSgst += num(p.sgst);
     m.inputIgst += num(p.igst);
     m.inputTax += tax;
+  }
+  for (const r of sentBack) {
+    const m = month(monthKey(new Date(r.createdAt)));
+    const v = purchaseReturnValue(r);
+    m.purchaseTotal -= v.total;
+    m.purchaseTaxable -= v.taxable;
+    m.inputCgst -= num(r.cgst);
+    m.inputSgst -= num(r.sgst);
+    m.inputIgst -= num(r.igst);
+    m.inputTax -= v.tax;
   }
 
   const rows = [...months.values()].sort((a, b) => a.month.localeCompare(b.month));

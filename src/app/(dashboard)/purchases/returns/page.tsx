@@ -57,7 +57,7 @@ function PurchaseReturnsPageContent() {
     partyHref: r.vendorId ? `/vendors/${encodeURIComponent(r.vendorId)}` : undefined,
     date: r.createdAt,
     reason: r.reason,
-    items: (Array.isArray(r.items) ? r.items : []).map((i: any) => ({ name: i.productName || i.productId, quantity: Number(i.quantity) || 0, amount: Number(i.amount) || 0 })),
+    items: (Array.isArray(r.items) ? r.items : []).map((i: any) => ({ name: i.productName || i.productId, quantity: Number(i.quantity) || 0, amount: (Number(i.amount) || 0) + (Number(i.taxAmount) || 0) })),
     amount: Number(r.returnAmount) || 0,
     extra: r.debitNoteNumber,
     notes: r.notes,
@@ -82,6 +82,7 @@ function PurchaseReturnsPageContent() {
             product: i.productName || i.productId || "",
             quantity: Number(i.quantity) || 0,
             amount: ((Number(i.amount) || 0) / 100).toFixed(2),
+            gst: ((Number(i.taxAmount) || 0) / 100).toFixed(2),
             returnTotal: ((Number(r.returnAmount) || 0) / 100).toFixed(2),
             reason: reasonLabel(r.reason),
             debitNote: r.debitNoteNumber || "",
@@ -95,7 +96,8 @@ function PurchaseReturnsPageContent() {
           { header: "Supplier", key: "supplier" },
           { header: "Product", key: "product" },
           { header: "Qty", key: "quantity" },
-          { header: "Line Amount (INR)", key: "amount" },
+          { header: "Goods Value (INR)", key: "amount" },
+          { header: "GST (INR)", key: "gst" },
           { header: "Return Total (INR)", key: "returnTotal" },
           { header: "Reason", key: "reason" },
           { header: "Debit Note", key: "debitNote" },
@@ -130,7 +132,7 @@ function PurchaseReturnsPageContent() {
   return (
     <PageContainer
       title="Purchase Returns"
-      description="Send goods back to a supplier against a purchase bill. Stock is reduced and the supplier balance adjusted."
+      description="Send goods back to a supplier against a purchase bill. Stock, the supplier balance and the GST you claimed all come down."
       action={
         <>
           <Button variant="outline" onClick={handleExport} id="purchase-return-export">

@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { SearchPicker } from "@/components/shared/SearchPicker";
 import { ReturnLinesEditor, ReturnSelection } from "@/components/returns/ReturnLinesEditor";
 import { formatCurrency } from "@/lib/utils";
-import { RETURN_REASONS, ReturnableLine } from "@/lib/returns/lines";
+import { RETURN_REASONS, ReturnableLine, returnLineTax } from "@/lib/returns/lines";
 
 export interface ReturnBill {
   id: string;
@@ -114,10 +114,12 @@ export function NewReturnDialog<B extends ReturnBill>({
     () =>
       lines
         .filter((l) => (selection[l.key] || 0) > 0)
-        .map((l) => ({ productId: l.productId, productName: l.productName, quantity: selection[l.key], unitValue: l.unitValue })),
+        .map((l) => ({ productId: l.productId, productName: l.productName, quantity: selection[l.key], unitValue: l.unitValue, gstPercent: l.gstPercent })),
     [lines, selection]
   );
-  const total = chosen.reduce((s, c) => s + c.quantity * c.unitValue, 0);
+  const goods = chosen.reduce((s, c) => s + c.quantity * c.unitValue, 0);
+  const gst = chosen.reduce((s, c) => s + returnLineTax(c), 0);
+  const total = goods + gst;
 
   const handleSave = async () => {
     if (!bill) return toast.error(`Select the ${billLabel.toLowerCase()} first.`);
@@ -222,6 +224,7 @@ export function NewReturnDialog<B extends ReturnBill>({
           <div className="text-sm">
             <span className="text-muted-foreground">Return value </span>
             <span className="font-bold font-mono" id={`${idPrefix}-total`}>{formatCurrency(total)}</span>
+            {gst > 0 && <span className="block text-xs text-muted-foreground" id={`${idPrefix}-gst`}>Goods {formatCurrency(goods)} + GST {formatCurrency(gst)}</span>}
           </div>
           <div className="flex gap-2">
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} disabled={isSaving}>

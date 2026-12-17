@@ -2,7 +2,7 @@ import { everyBranch, type BranchOnly } from '@/lib/branches';
 import { SanityStore } from '@/lib/sanity/db';
 import { invoiceDate, invoiceTotal, isRevenueBearing, loadInvoices } from '@/lib/reports';
 import { loadCashBook } from '@/lib/reports/cash-book';
-import { billCosting, closingStockSummary, loadPurchases, lossDamageSummary, num, purchaseDate, purchaseTaxable } from '@/lib/reports/ledgers';
+import { billCosting, closingStockSummary, loadPurchases, lossDamageSummary, num, purchaseDate, purchaseTaxable, purchaseReturnValue } from '@/lib/reports/ledgers';
 import { LEDGER_TYPES, natureOf, type Ledger, type LedgerType, type SystemLedgerId, type Voucher, type VoucherLine } from '@/lib/accounts/groups';
 import { expenseLedgerId, loadLedgers, loadOwnVouchers, mergedLedger } from '@/lib/accounts/vouchers';
 import { methodLedgerIds } from '@/lib/accounts/methods';
@@ -89,11 +89,13 @@ export async function loadBooks(): Promise<Books> {
       [[party('supplier', p.vendorId || p.supplierId, p.vendorName || 'Supplier'), -net], [ledgers.has(p.taxLedgerId) ? p.taxLedgerId : sys('input-gst'), tax], [sys('stock'), goods], [sys('purchase-charges'), net - tax - goods]],
     );
   }
+  const purchaseById = new Map(purchases.map((p) => [bare(p.id), p]));
   for (const r of purchaseReturns) {
-    const value = num(r.returnAmount);
+    const { taxable, tax, total } = purchaseReturnValue(r);
+    const taxLedger = purchaseById.get(bare(r.purchaseId))?.taxLedgerId;
     post(
       { id: `purchase-return:${r.id}`, number: r.returnNumber || String(r.id), type: 'PURCHASE', date: r.createdAt, narration: `Purchase return${r.billNumber ? ` against ${r.billNumber}` : ''}`, href: '/purchases/returns', branchId: r.branchId, branchName: r.branchName },
-      [[party('supplier', r.vendorId, r.vendorName || 'Supplier'), value], [sys('stock'), -value]],
+      [[party('supplier', r.vendorId, r.vendorName || 'Supplier'), total], [ledgers.has(taxLedger) ? taxLedger : sys('input-gst'), -tax], [sys('stock'), -taxable]],
     );
   }
   for (const v of vendors) {

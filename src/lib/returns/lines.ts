@@ -16,6 +16,8 @@ export interface ReturnableLine {
   /** Effective unit value (after line discount), paise */
   unitValue: number;
   trackInventory?: boolean;
+  /** GST to add to the unit value; only purchase lines have it, sale values include GST. */
+  gstPercent?: number;
 }
 
 export interface ReturnLineInput {
@@ -24,6 +26,7 @@ export interface ReturnLineInput {
   quantity: number;
   unitValue: number;
   trackInventory?: boolean;
+  gstPercent?: number;
 }
 
 export const RETURN_REASONS = [
@@ -49,12 +52,16 @@ export function returnTotal(lines: ReturnLineInput[]): number {
   return lines.reduce((sum, l) => sum + Math.max(0, Math.round(l.unitValue)) * Math.max(0, Math.floor(l.quantity)), 0);
 }
 
+/** GST of one returned purchase line, in paise. */
+export const returnLineTax = (l: Pick<ReturnLineInput, "unitValue" | "quantity" | "gstPercent">): number =>
+  Math.round((Math.max(0, Math.round(l.unitValue)) * Math.max(0, Math.floor(l.quantity)) * Math.max(0, Number(l.gstPercent) || 0)) / 100);
+
 /**
  * Builds the returnable lines of a bill from its stored items and the
  * previously recorded returns against it.
  */
 export function buildReturnableLines(
-  items: Array<{ productId?: string; productName?: string; name?: string; sku?: string; quantity?: number; unitValue?: number; trackInventory?: boolean }>,
+  items: Array<{ productId?: string; productName?: string; name?: string; sku?: string; quantity?: number; unitValue?: number; trackInventory?: boolean; gstPercent?: number }>,
   priorReturns: Array<{ items?: Array<{ productId?: string; quantity?: number }> }>
 ): ReturnableLine[] {
   const returnedByProduct: Record<string, number> = {};
@@ -82,6 +89,7 @@ export function buildReturnableLines(
       returnedQty: already,
       unitValue: Math.max(0, Math.round(Number(it.unitValue) || 0)),
       trackInventory: it.trackInventory,
+      gstPercent: it.gstPercent,
     });
   });
   return lines;
@@ -109,6 +117,7 @@ export interface SourceLine {
   quantity: number;
   unitValue: number;
   trackInventory?: boolean;
+  gstPercent?: number;
 }
 
 /**
@@ -144,7 +153,7 @@ export function invoiceItemsToLines(items: any[], taxMode?: string): SourceLine[
   });
 }
 
-/** Purchase bill items → returnable source lines valued at the discounted, pre-tax cost. */
+/** Purchase bill items → returnable source lines valued at the discounted, pre-tax cost, with the GST paid on them. */
 export function purchaseItemsToLines(items: any[], taxRule?: PurchaseTaxRule): SourceLine[] {
   return (items || []).map((it: any) => {
     const qty = Number(it.quantity) || 0;
@@ -155,6 +164,7 @@ export function purchaseItemsToLines(items: any[], taxRule?: PurchaseTaxRule): S
       quantity: qty,
       unitValue: qty > 0 ? Math.round(t.taxable / qty) : 0,
       trackInventory: it.trackInventory,
+      gstPercent: taxRule === "NONE" ? 0 : Number(it.gstPercent) || 0,
     };
   });
 }
