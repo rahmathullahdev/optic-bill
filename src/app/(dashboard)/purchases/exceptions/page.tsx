@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -14,20 +14,24 @@ import { ProductPriceFixList } from "@/components/purchases/ProductPriceFixList"
 import { PendingChallanList } from "@/components/purchases/PendingChallanList";
 import { isPendingChallan } from "@/lib/purchases/challan";
 import { PendingPurchaseList } from "@/components/purchases/PendingPurchaseList";
+import type { ApiCategory } from "@/services/category.service";
 import { toast } from "sonner";
 
 export default function PurchasesExceptionsPage() {
   const { data: productsRes, refetch: refetchProducts } = useFetch<{ success: boolean; data: any[] }>("/products");
   const { data: purchasesRes, refetch: refetchPurchases } = useFetch<{ success: boolean; data: any[] }>("/purchases");
   const { data: vendorsRes } = useFetch<{ success: boolean; data: any[] }>("/vendors");
+  const { data: returnsRes } = useFetch<{ success: boolean; data: any[] }>("/purchase-returns");
+  const { data: categoriesRes } = useFetch<{ success: boolean; data: ApiCategory[] }>("/categories");
 
   const [fixedIds, setFixedIds] = useState<Set<string>>(new Set());
   const markFixed = (id: string) => { setFixedIds((s) => new Set(s).add(id)); refetchProducts(); };
   const activeProducts = (productsRes?.data || []).filter((p: any) => p.isActive !== false && !fixedIds.has(p.id));
   const missingCostProducts = activeProducts.filter((p: any) => !p.costPrice || Number(p.costPrice) <= 0);
   const missingSellingProducts = activeProducts.filter((p: any) => !(Number(p.sellingPrice) > 0));
-  const purchases = purchasesRes?.data || [];
-  const pendingChallans = purchases.filter(isPendingChallan);
+  const purchases = useMemo(() => purchasesRes?.data || [], [purchasesRes]);
+  const pendingChallans = useMemo(() => purchases.filter(isPendingChallan), [purchases]);
+  const stock = useMemo(() => ({ purchases, returns: returnsRes?.data || [], products: productsRes?.data || [] }), [purchases, returnsRes, productsRes]);
   const pendingPurchases = purchases.filter((p: any) => String(p.status || "").toUpperCase() === "DRAFT");
   const vendorNameMap = Object.fromEntries((vendorsRes?.data || []).map((v: any) => [String(v.id), v.name || v.companyName || String(v.id)]));
 
@@ -94,7 +98,7 @@ export default function PurchasesExceptionsPage() {
             <CardDescription>Goods received on a delivery challan; the supplier&apos;s tax invoice is still to come.</CardDescription>
           </CardHeader>
           <CardContent>
-            <PendingChallanList purchases={pendingChallans} vendorNameMap={vendorNameMap} onUpdated={refetchPurchases} />
+            <PendingChallanList purchases={pendingChallans} stock={stock} categories={categoriesRes?.data || []} vendorNameMap={vendorNameMap} onUpdated={refetchPurchases} />
           </CardContent>
         </Card>
 

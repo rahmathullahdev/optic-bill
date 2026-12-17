@@ -11,14 +11,32 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { fetchClient } from "@/lib/api-client";
 import { formatCurrency } from "@/lib/utils";
 import { Pencil, Trash2, X } from "lucide-react";
+import { challanLines, type ChallanLine } from "@/lib/purchases/challan";
+import { sameCategoryId } from "@/lib/category-id";
+import type { ApiCategory } from "@/services/category.service";
+
+type View = "challan" | "product" | "item";
+const VIEWS: Record<View, string> = { challan: "Challans", product: "Products", item: "Items" };
+const SALE = { all: "Any", done: "All sold", part: "Partly sold", none: "Not sold yet" } as const;
+type Sale = keyof typeof SALE;
+
+const total = (lines: ChallanLine[], key: "quantity" | "sold" | "value") => lines.reduce((s, l) => s + l[key], 0);
+function saleOf(lines: ChallanLine[]): Sale {
+  const sold = total(lines, "sold");
+  return sold <= 0 ? "none" : sold >= total(lines, "quantity") ? "done" : "part";
+}
 
 interface PendingChallanListProps {
+  /** The pending challans. */
   purchases: any[];
+  /** Everything needed to tell how much of a challan is sold. */
+  stock: { purchases: any[]; returns: any[]; products: any[] };
+  categories: ApiCategory[];
   vendorNameMap: Record<string, string>;
   onUpdated: () => void;
 }
 
-export function PendingChallanList({ purchases, vendorNameMap, onUpdated }: PendingChallanListProps) {
+export function PendingChallanList({ purchases, stock, categories, vendorNameMap, onUpdated }: PendingChallanListProps) {
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
   const [doneIds, setDoneIds] = useState<Set<string>>(new Set());
@@ -26,17 +44,25 @@ export function PendingChallanList({ purchases, vendorNameMap, onUpdated }: Pend
   const [supplier, setSupplier] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  const [category, setCategory] = useState("all");
+  const [sale, setSale] = useState<Sale>("all");
+  const [view, setView] = useState<View>("challan");
   const [toDelete, setToDelete] = useState<any | null>(null);
   const [deleting, setDeleting] = useState(false);
 
   const nameOf = (p: any) => p.vendorName || vendorNameMap[String(p.vendorId || p.supplierId || "")] || "Supplier";
   const suppliers = useMemo(() => [...new Set(purchases.map(nameOf))].sort(), [purchases]); // eslint-disable-line react-hooks/exhaustive-deps
+  const lines = useMemo(() => challanLines(purchases, stock), [purchases, stock]);
+  /** The lines of a challan that are of the chosen product type. */
+  const linesOf = (p: any) => (lines.get(String(p.id)) || []).filter((l) => category === "all" || sameCategoryId(l.categoryId, category));
   const pending = purchases.filter((p) => {
     if (doneIds.has(p.id)) return false;
     if (supplier && nameOf(p) !== supplier) return false;
     const d = String(p.purchaseDate || p.createdAt || "").slice(0, 10);
     if (dateFrom && d < dateFrom) return false;
     if (dateTo && d > dateTo) return false;
+    if (category !== "all" && !linesOf(p).length) return false;
+    if (sale !== "all" && saleOf(linesOf(p)) !== sale) return false;
     if (search.trim()) {
       const q = search.trim().toLowerCase();
       const items: any[] = Array.isArray(p.items) ? p.items : [];
@@ -45,7 +71,11 @@ export function PendingChallanList({ purchases, vendorNameMap, onUpdated }: Pend
     }
     return true;
   });
-  const hasFilter = !!(search || supplier || dateFrom || dateTo);
+  const hasFilter = !!(search || supplier || dateFrom || dateTo || category !== "all" || sale !== "all");
+  const items = pending.flatMap((p) => linesOf(p).map((l) => ({ ...l, p })));
+  const products = [...items.reduce((m, l) => m.set(l.productId, [...(m.get(l.productId) || []), l]), new Map<string, typeof items>()).values()]
+    .sort((a, b) => a[0].name.localeCompare(b[0].name));
+  const soldText = (ls: ChallanLine[]) => ({ all: "", done: " · all sold", part: ` · ${total(ls, "sold")} of ${total(ls, "quantity")} sold`, none: "" })[saleOf(ls)];
 
   const save = async (p: any) => {
     const billNumber = (drafts[p.id] || "").trim();
@@ -106,9 +136,26 @@ export function PendingChallanList({ purchases, vendorNameMap, onUpdated }: Pend
           <Label className="text-xs text-muted-foreground" htmlFor="challan-to">to</Label>
           <Input id="challan-to" type="date" className="h-8" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
         </div>
+        <div className="space-y-1">
+          <Label className="text-xs text-muted-foreground">Product type</Label>
+          <Select value={category} onValueChange={(v) => setCategory(v || "all")}>
+            <SelectTrigger id="challan-category" className="h-8 w-full"><SelectValue>{category === "all" ? "All types" : categories.find((c) => sameCategoryId(c.id, category))?.name}</SelectValue></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All types</SelectItem>
+              {categories.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-1">
+          <Label className="text-xs text-muted-foreground" title="Worked out from the stock left, taking the oldest goods as sold first.">Sold already?</Label>
+          <Select value={sale} onValueChange={(v) => setSale((v as Sale) || "all")}>
+            <SelectTrigger id="challan-sale" className="h-8 w-full"><SelectValue>{SALE[sale]}</SelectValue></SelectTrigger>
+            <SelectContent>{(Object.keys(SALE) as Sale[]).map((k) => <SelectItem key={k} value={k}>{SALE[k]}</SelectItem>)}</SelectContent>
+          </Select>
+        </div>
       </div>
       {hasFilter && (
-        <Button variant="ghost" size="sm" className="h-7" onClick={() => { setSearch(""); setSupplier(""); setDateFrom(""); setDateTo(""); }}><X className="h-3.5 w-3.5 mr-1" />Clear filters</Button>
+        <Button variant="ghost" size="sm" className="h-7" onClick={() => { setSearch(""); setSupplier(""); setDateFrom(""); setDateTo(""); setCategory("all"); setSale("all"); }}><X className="h-3.5 w-3.5 mr-1" />Clear filters</Button>
       )}
 
       {pending.length === 0 ? (
@@ -117,8 +164,26 @@ export function PendingChallanList({ purchases, vendorNameMap, onUpdated }: Pend
         </div>
       ) : (
         <>
+          <div className="flex gap-1">
+            {(Object.keys(VIEWS) as View[]).map((v) => <Button key={v} size="sm" className="h-7" variant={view === v ? "default" : "outline"} onClick={() => setView(v)} data-testid={`challan-view-${v}`}>{VIEWS[v]}</Button>)}
+          </div>
           <p className="text-sm text-muted-foreground">{pending.length} challan(s) received without a tax invoice. Enter the bill number once it arrives, or open the challan to change its items.</p>
-          <div className="divide-y divide-border border rounded-lg">
+          {view !== "challan" && (
+            <div className="divide-y divide-border border rounded-lg">
+              {view === "product" ? products.map((ls) => (
+                <div key={ls[0].productId} className="px-3 py-2 text-sm" data-testid="challan-product-row">
+                  <div className="font-medium truncate">{ls[0].name}</div>
+                  <div className="text-xs text-muted-foreground">{total(ls, "quantity")} unit(s){soldText(ls)} · {formatCurrency(total(ls, "value"))} · challan {[...new Set(ls.map((l) => l.p.challanNumber))].join(", ")}</div>
+                </div>
+              )) : items.map((l) => (
+                <div key={`${l.p.id}-${l.productId}`} className="px-3 py-2 text-sm" data-testid="challan-item-row">
+                  <div className="font-medium truncate">{l.name}</div>
+                  <div className="text-xs text-muted-foreground">Challan {l.p.challanNumber} · {nameOf(l.p)} · {new Date(l.p.purchaseDate || l.p.createdAt).toLocaleDateString("en-IN")} · {l.quantity} unit(s){soldText([l])} · {formatCurrency(l.value)}</div>
+                </div>
+              ))}
+            </div>
+          )}
+          {view === "challan" && <div className="divide-y divide-border border rounded-lg">
             {pending.map((p: any) => (
               <div key={p.id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm" data-testid="pending-challan-row">
                 <div className="min-w-0 flex-1">
@@ -126,7 +191,7 @@ export function PendingChallanList({ purchases, vendorNameMap, onUpdated }: Pend
                     Challan {p.challanNumber} · {nameOf(p)}
                   </div>
                   <div className="text-xs text-muted-foreground">
-                    {new Date(p.purchaseDate || p.createdAt).toLocaleDateString("en-IN")} · {qtyOf(p)} unit(s) · {formatCurrency(Number(p.netAmount ?? p.totalAmount ?? 0))}
+                    {new Date(p.purchaseDate || p.createdAt).toLocaleDateString("en-IN")} · {qtyOf(p)} unit(s){soldText(linesOf(p))} · {formatCurrency(Number(p.netAmount ?? p.totalAmount ?? 0))}
                     {p.createdAt && p.purchaseDate && String(p.createdAt).slice(0, 10) !== String(p.purchaseDate).slice(0, 10) ? ` · added ${new Date(p.createdAt).toLocaleDateString("en-IN")}` : ""}
                   </div>
                 </div>
@@ -149,7 +214,7 @@ export function PendingChallanList({ purchases, vendorNameMap, onUpdated }: Pend
                 </Button>
               </div>
             ))}
-          </div>
+          </div>}
         </>
       )}
 
