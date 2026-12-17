@@ -150,3 +150,6 @@ export function buildPurchaseFields(body: any) {
     totalAmount: totals.netAmount,
   };
 }
+
+/** What can be added to a purchase bill after it was entered. */
+export const PURCHASE_ADJUSTMENTS = { FREIGHT: "Freight / shipping", FITTING: "Fitting / handling", REBATE: "Supplier rebate / credit" } as const;

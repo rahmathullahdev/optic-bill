@@ -8,7 +8,10 @@ import { isPendingChallan } from '@/lib/purchases/challan';
 import { barcodeStatus } from '@/lib/products/barcode';
 import { DateRange, invoiceDate, invoiceTotal, invoicesInRange, isRevenueBearing, loadInvoices } from '@/lib/reports';
 import { loadPurchaseReturns, loadPurchases, loadSalesReturns, num, purchaseReturnValue, purchasesInRange, purchaseTaxable } from '@/lib/reports/ledgers';
-import { everyBranch, type BranchOnly } from '@/lib/branches';
+import { belongsTo, everyBranch, loadBranches, type BranchOnly } from '@/lib/branches';
+import { stockAt } from '@/lib/inventory/places';
+import { tracksInventory } from '@/lib/products/product-type';
+import { PURCHASE_ADJUSTMENTS } from '@/lib/purchases/totals';
 import type { RegisterColumn, RegisterData, RegisterKey } from '@/lib/reports/register-types';
 
 const col = (key: string, header: string, kind?: RegisterColumn['kind'], sum?: boolean): RegisterColumn => ({ key, header, kind, sum });
@@ -24,6 +27,11 @@ const sumQty = (items: any[]) => (items || []).reduce((s, i) => s + num(i.quanti
 const taxColumns = [col('taxable', 'Taxable value', 'money', true), col('cgst', 'CGST', 'money', true), col('sgst', 'SGST', 'money', true), col('igst', 'IGST', 'money', true), col('gst', 'Total GST', 'money', true), col('total', 'Bill total', 'money', true)];
 const taxOf = (d: any) => ({ cgst: num(d.cgst), sgst: num(d.sgst), igst: num(d.igst), gst: num(d.taxTotal ?? d.taxAmount) });
 
+/** Opens the purchase list on this one bill. */
+const purchaseLink = (p: any) => `/purchases?search=${encodeURIComponent(p.billNumber || p.challanNumber || p.purchaseOrderNumber || '')}`;
+
+const brandOf = (p: any) => p?.brand || p?.attributes?.brand;
+
 type Builder = (range: DateRange, only: BranchOnly) => Promise<RegisterData>;
 
 const builders: Record<RegisterKey, Builder> = {
@@ -32,7 +40,7 @@ const builders: Record<RegisterKey, Builder> = {
     return {
       columns: [col('date', 'Date', 'date'), col('bill', 'Bill No'), col('challan', 'Challan No'), col('supplier', 'Supplier'), col('quantity', 'Qty', 'number', true), col('taxable', 'Taxable value', 'money', true), col('gst', 'GST', 'money', true), col('total', 'Bill total', 'money', true), col('status', 'Status')],
       rows: newestFirst(purchasesInRange(all, range).map((p) => ({
-        id: p.id, href: `/purchases/${p.id}`, date: p.purchaseDate || p.createdAt, bill: p.billNumber || p.purchaseOrderNumber, challan: p.challanNumber, supplier: vendor(p),
+        id: p.id, href: purchaseLink(p), date: p.purchaseDate || p.createdAt, bill: p.billNumber || p.purchaseOrderNumber, challan: p.challanNumber, supplier: vendor(p),
         quantity: sumQty(p.items), taxable: purchaseTaxable(p), gst: num(p.taxTotal), total: num(p.netAmount ?? p.totalAmount), status: p.status || 'COMPLETED',
       }))),
     };
@@ -43,9 +51,25 @@ const builders: Record<RegisterKey, Builder> = {
     return {
       columns: [col('date', 'Date', 'date'), col('bill', 'Bill No'), col('supplier', 'Supplier'), col('code', 'Product code'), col('product', 'Product'), col('quantity', 'Qty', 'number', true), col('cost', 'Unit cost', 'money'), col('gst', 'GST %', 'number'), col('total', 'Amount', 'money', true)],
       rows: newestFirst(purchasesInRange(all, range).flatMap((p) => (p.items || []).map((i: any, n: number) => ({
-        id: `${p.id}-${n}`, href: `/purchases/${p.id}`, date: p.purchaseDate || p.createdAt, bill: p.billNumber || p.purchaseOrderNumber, supplier: vendor(p),
+        id: `${p.id}-${n}`, href: purchaseLink(p), date: p.purchaseDate || p.createdAt, bill: p.billNumber || p.purchaseOrderNumber, supplier: vendor(p),
         code: byId.get(String(i.productId))?.sku, product: i.productName || byId.get(String(i.productId))?.name, quantity: num(i.quantity), cost: num(i.unitCost), gst: num(i.gstPercent), total: num(i.totalCost),
       })))),
+    };
+  },
+  /** Discounts and costs on a whole purchase bill: those on the bill itself, and those added to it later. */
+  'purchase-adjustments': async (range, only) => {
+    const [all, vendor, users] = await Promise.all([loadPurchases(only), vendorNames(), SanityStore.fetchAll<any>('user')]);
+    const staff = new Map(users.map((u) => [String(u.id), u.fullName || u.name || u.email]));
+    return {
+      columns: [col('date', 'Date', 'date'), col('bill', 'Bill No'), col('supplier', 'Supplier'), col('kind', 'What for'), col('amount', 'Amount', 'money', true), col('note', 'Remarks'), col('by', 'Added by'), col('total', 'Bill total now', 'money')],
+      rows: newestFirst(all.flatMap((p) => {
+        const bill = { href: purchaseLink(p), bill: p.billNumber || p.purchaseOrderNumber || p.challanNumber, supplier: vendor(p), total: num(p.netAmount ?? p.totalAmount) };
+        const onBill = [['Discount on the bill', -num(p.additionalDiscount)], ['Other cost on the bill', num(p.otherCost)]] as const;
+        return [
+          ...onBill.filter(([, amount]) => amount).map(([kind, amount]) => ({ id: `${p.id}-${kind}`, ...bill, date: p.purchaseDate || p.createdAt, kind, amount, by: staff.get(String(p.createdBy)) })),
+          ...((p.adjustments || []) as any[]).map((a, n) => ({ id: `${p.id}-${n}`, ...bill, date: a.recordedAt || p.createdAt, kind: PURCHASE_ADJUSTMENTS[a.type as keyof typeof PURCHASE_ADJUSTMENTS] || a.type, amount: num(a.amount), note: a.notes, by: staff.get(String(a.recordedBy)) })),
+        ];
+      }).filter((r) => within(r.date, range))),
     };
   },
   'gst-sales': async (range, only) => {
@@ -70,7 +94,7 @@ const builders: Record<RegisterKey, Builder> = {
       columns: [col('date', 'Date', 'date'), col('bill', 'Bill No'), col('party', 'Supplier'), col('gstin', 'GSTIN'), ...taxColumns],
       rows: newestFirst([...purchasesInRange(all, range).map((p) => {
         const v = byId.get(String(p.vendorId || p.supplierId || ''));
-        return { id: p.id, href: `/purchases/${p.id}`, date: p.purchaseDate || p.createdAt, bill: p.billNumber || p.purchaseOrderNumber, party: p.vendorName || v?.name, gstin: v?.gstNumber || v?.gstin, taxable: purchaseTaxable(p), ...taxOf(p), total: num(p.netAmount ?? p.totalAmount) };
+        return { id: p.id, href: purchaseLink(p), date: p.purchaseDate || p.createdAt, bill: p.billNumber || p.purchaseOrderNumber, party: p.vendorName || v?.name, gstin: v?.gstNumber || v?.gstin, taxable: purchaseTaxable(p), ...taxOf(p), total: num(p.netAmount ?? p.totalAmount) };
       // Goods sent back take their GST off again.
       }), ...sentBack.map((r) => {
         const v = byId.get(String(r.vendorId || ''));
@@ -134,12 +158,53 @@ const builders: Record<RegisterKey, Builder> = {
       total: invoiceTotal(i), paid: num(i.paidAmount), balance: i.balance, delivery: i.deliveryDate, status: String(i.deliveryStatus || 'PENDING').replace(/_/g, ' '),
     }))),
   }),
+  /** Stock below zero means goods were sold that no purchase has brought in yet; the newest sales are the ones still short. */
+  'sold-before-bought': async (_range, only) => {
+    const [products, invoices, branches, returns] = await Promise.all([SanityStore.fetchAll<any>('product'), loadInvoices(), loadBranches(), SanityStore.fetchAll<any>('salesReturn')]);
+    const broughtBack = (invoiceId: string, productId: string) => returns.filter((r) => String(r.invoiceId) === invoiceId).flatMap((r) => r.items || []).filter((l: any) => String(l.productId) === productId).reduce((s: number, l: any) => s + num(l.quantity), 0);
+    const places = branches.length ? branches.filter((b) => only({ branchId: b.id })) : [null];
+    const sales = invoices.filter(isRevenueBearing).filter((i) => !['CANCELLED', 'REFUNDED'].includes(String(i.status || '').toUpperCase()))
+      .sort((a, b) => String(b.invoiceDate || b.createdAt).localeCompare(String(a.invoiceDate || a.createdAt)));
+    const rows: RegisterData['rows'] = [];
+    for (const p of products.filter(tracksInventory)) {
+      for (const branch of places) {
+        let short = -stockAt(p, { branch, all: branches });
+        if (short <= 0) continue;
+        const item = { code: p.sku, product: p.name, brand: brandOf(p), type: String(p.productType || '').replace(/_/g, ' ').toLowerCase(), branch: branch?.name };
+        for (const i of sales.filter(belongsTo(branches, branch?.id))) {
+          const sold = ((i.items || []) as any[]).filter((l) => String(l.productId) === String(p.id)).reduce((s, l) => s + (num(l.quantity) - broughtBack(String(i.id), String(p.id))) * (num(l.unitFactor) || 1), 0);
+          const quantity = Math.min(short, sold);
+          if (quantity <= 0) continue;
+          rows.push({ id: `${i.id}-${p.id}`, href: `/orders/${i.id}`, date: i.invoiceDate || i.createdAt, bill: i.invoiceNumber, customer: i.customerName || 'Walk-in Customer', mobile: i.customerPhone, ...item, quantity });
+          short -= quantity;
+          if (short <= 0) break;
+        }
+        // Below zero for another reason, such as a stock correction.
+        if (short > 0) rows.push({ id: `${p.id}-${branch?.id || ''}`, href: `/products/${p.id}`, bill: 'No bill found', ...item, quantity: short });
+      }
+    }
+    return {
+      columns: [col('date', 'Sold on', 'date'), col('bill', 'Order / Bill No'), col('customer', 'Customer'), col('mobile', 'Mobile'), col('code', 'Product code'), col('product', 'Product'), col('brand', 'Brand'), col('type', 'Type'), ...(branches.length > 1 ? [col('branch', 'Branch')] : []), col('quantity', 'Still to buy', 'number', true)],
+      rows: newestFirst(rows),
+    };
+  },
+  /** Bill lines whose cost was not known at the sale and is still missing on the product, so their profit is wrong. */
+  'sold-without-cost': async (range, only) => {
+    const [products, invoices] = await Promise.all([SanityStore.fetchAll<any>('product'), loadInvoices(only)]);
+    const byId = new Map(products.map((p) => [String(p.id), p]));
+    return {
+      columns: [col('date', 'Sold on', 'date'), col('bill', 'Invoice No'), col('customer', 'Customer'), col('code', 'Product code'), col('product', 'Product'), col('brand', 'Brand'), col('quantity', 'Qty', 'number', true), col('total', 'Sold for', 'money', true)],
+      rows: newestFirst(invoicesInRange(invoices, range).flatMap((i) => ((i.items || []) as any[]).map((l, n) => ({ l, n, p: byId.get(String(l.productId)) })).filter(({ l, p }) => p && !num(p.costPrice) && !num(l.costPrice)).map(({ l, n, p }) => ({
+        id: `${i.id}-${n}`, href: `/products/${p.id}/edit`, date: invoiceDate(i)?.toISOString(), bill: i.invoiceNumber, customer: i.customerName || 'Walk-in Customer', code: p.sku, product: p.name, brand: brandOf(p), quantity: num(l.quantity), total: num(l.total),
+      })))),
+    };
+  },
   challans: async (_range, only) => {
     const [all, vendor] = await Promise.all([loadPurchases(only), vendorNames()]);
     return {
       columns: [col('date', 'Date', 'date'), col('challan', 'Challan No'), col('supplier', 'Supplier'), col('quantity', 'Qty', 'number', true), col('total', 'Value', 'money', true), col('items', 'Items')],
       rows: newestFirst(all.filter(isPendingChallan).map((p) => ({
-        id: p.id, href: `/purchases/${p.id}`, date: p.purchaseDate || p.createdAt, challan: p.challanNumber, supplier: vendor(p), quantity: sumQty(p.items), total: num(p.netAmount ?? p.totalAmount), items: (p.items || []).map((i: any) => i.productName).join(', '),
+        id: p.id, href: purchaseLink(p), date: p.purchaseDate || p.createdAt, challan: p.challanNumber, supplier: vendor(p), quantity: sumQty(p.items), total: num(p.netAmount ?? p.totalAmount), items: (p.items || []).map((i: any) => i.productName).join(', '),
       }))),
     };
   },

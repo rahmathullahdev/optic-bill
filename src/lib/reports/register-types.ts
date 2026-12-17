@@ -2,6 +2,7 @@
 export const REGISTERS = {
   purchases: { label: 'Purchase bills', dated: true },
   'purchase-items': { label: 'Purchase items', dated: true },
+  'purchase-adjustments': { label: 'Purchase discounts and other costs', dated: true },
   'gst-sales': { label: 'GST output, bill by bill', dated: true },
   'gst-purchases': { label: 'GST input, bill by bill', dated: true },
   transfers: { label: 'Stock transfers', dated: true },
@@ -10,6 +11,8 @@ export const REGISTERS = {
   'order-forms': { label: 'Order forms (lab jobs)', dated: true },
   'rx-changes': { label: 'Prescription changes', dated: true },
   'pending-orders': { label: 'Pending orders', dated: false },
+  'sold-before-bought': { label: 'Sold before bought', dated: false },
+  'sold-without-cost': { label: 'Sold without a purchase price', dated: true },
   challans: { label: 'Pending challans', dated: false },
   barcodes: { label: 'Barcodes', dated: false },
   products: { label: 'Product codes', dated: false },

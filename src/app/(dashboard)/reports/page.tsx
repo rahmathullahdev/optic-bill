@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { ProductHeader } from "@/components/products/ProductHeader";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -23,8 +24,9 @@ import { RegistersTab } from "@/components/reports/tabs/RegistersTab";
 import { useAuth } from "@/lib/auth-context";
 import Link from "next/link";
 
-export default function ReportsDashboardPage() {
+function ReportsDashboard() {
   const { user } = useAuth();
+  const tab = useSearchParams().get("tab") || "sales";
   const isAdmin = user?.role === "ADMIN";
   const [exporting, setExporting] = useState(false);
 
@@ -55,7 +57,7 @@ export default function ReportsDashboardPage() {
           </Button>
         </ProductHeader>
 
-        <Tabs defaultValue="sales" className="space-y-6">
+        <Tabs defaultValue={tab} className="space-y-6">
           <TabsList className="w-full justify-start overflow-x-auto bg-muted/50 border border-border h-12 p-1 [scrollbar-width:none]">
             <TabsTrigger value="sales" className="flex-none data-[state=active]:bg-background px-3 sm:px-6">Sales & Revenue</TabsTrigger>
             <TabsTrigger value="inventory" className="flex-none data-[state=active]:bg-background px-3 sm:px-6">Inventory</TabsTrigger>
@@ -108,4 +110,8 @@ export default function ReportsDashboardPage() {
       </PageContainer>
     </ProtectedRoute>
   );
+}
+
+export default function ReportsDashboardPage() {
+  return <Suspense><ReportsDashboard /></Suspense>;
 }

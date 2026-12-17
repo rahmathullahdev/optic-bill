@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StockPagination } from "@/components/inventory/StockPagination";
+import { DateRangeFields, datesFor, inDates } from "@/components/accounts/DateRange";
 import { fetchClient } from "@/lib/api-client";
 
 interface ProductPriceFixListProps {
@@ -17,6 +18,8 @@ interface ProductPriceFixListProps {
   /** Heading line; defaults to the "needs attention" wording. */
   intro?: string;
   onFixed: (productId: string) => void;
+  /** Offers a search and the date the product was added, for long lists. */
+  searchable?: boolean;
 }
 
 /**
@@ -24,7 +27,11 @@ interface ProductPriceFixListProps {
  * entered right here instead of opening the product editor. Saving a selling
  * price also fills an empty MRP so the item becomes billable at once.
  */
-export function ProductPriceFixList({ products, field, idPrefix, emptyText, intro, onFixed }: ProductPriceFixListProps) {
+export function ProductPriceFixList({ products: all, field, idPrefix, emptyText, intro, onFixed, searchable }: ProductPriceFixListProps) {
+  const [search, setSearch] = useState("");
+  const [dates, setDates] = useState(() => datesFor("all"));
+  const words = search.trim().toLowerCase();
+  const products = all.filter((p) => inDates(p.createdAt, dates) && (!words || [p.name, p.sku, p.barcode, p.brand || p.attributes?.brand, p.trayNo].some((v) => String(v || "").toLowerCase().includes(words))));
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -52,7 +59,7 @@ export function ProductPriceFixList({ products, field, idPrefix, emptyText, intr
     }
   };
 
-  if (products.length === 0) {
+  if (all.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center p-8 border border-dashed rounded-lg bg-muted/30">
         <p className="text-muted-foreground text-sm text-center">{emptyText}</p>
@@ -62,8 +69,15 @@ export function ProductPriceFixList({ products, field, idPrefix, emptyText, intr
 
   return (
     <div className="space-y-3">
-      <p className="text-sm text-muted-foreground">{intro || `${products.length} product(s) need attention. Type the price and press Enter.`}</p>
-      <div className="divide-y divide-border border rounded-lg">
+      {searchable && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Input id={`${idPrefix}-search`} className="w-full sm:w-64" placeholder="Product, code, barcode or brand" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
+          <DateRangeFields value={dates} onChange={(d) => { setDates(d); setPage(1); }} allowAll />
+        </div>
+      )}
+      <p className="text-sm text-muted-foreground">{intro || `${products.length} product(s) need attention. Type the price and press Enter.${dates.startDate || dates.endDate ? " Dates are when the product was added." : ""}`}</p>
+      {products.length === 0 && <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">No product matches this search.</p>}
+      <div className={products.length ? "divide-y divide-border border rounded-lg" : "hidden"}>
         {paged.map((p: any) => (
           <div key={p.id} className="flex items-center gap-2 px-3 py-2 text-sm" data-testid={`${idPrefix}-row`}>
             <div className="min-w-0 flex-1">

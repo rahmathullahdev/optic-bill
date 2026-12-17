@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Download, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,7 +29,9 @@ function show(c: RegisterColumn, value: any): string {
 export function RegistersTab() {
   const { user } = useAuth();
   const router = useRouter();
-  const [type, setType] = useState<RegisterKey>("purchases");
+  // A link such as /reports?tab=registers&list=challans opens that list.
+  const asked = useSearchParams().get("list") || "";
+  const [type, setType] = useState<RegisterKey>(asked in REGISTERS ? (asked as RegisterKey) : "purchases");
   const [from, setFrom] = useState(() => presetRange("month").startDate);
   const [to, setTo] = useState(() => presetRange("month").endDate);
   const [search, setSearch] = useState("");

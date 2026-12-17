@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -13,6 +14,7 @@ import { fetchClient } from "@/lib/api-client";
 import { ProductPriceFixList } from "@/components/purchases/ProductPriceFixList";
 import { PendingChallanList } from "@/components/purchases/PendingChallanList";
 import { isPendingChallan } from "@/lib/purchases/challan";
+import { PurchaseAdjustmentList } from "@/components/purchases/PurchaseAdjustmentList";
 import { PendingPurchaseList } from "@/components/purchases/PendingPurchaseList";
 import type { ApiCategory } from "@/services/category.service";
 import { toast } from "sonner";
@@ -85,7 +87,7 @@ export default function PurchasesExceptionsPage() {
         <Card>
           <CardHeader>
             <CardTitle>Pending Purchases</CardTitle>
-            <CardDescription>Bills started but not yet received into stock. Resume to finish, or discard.</CardDescription>
+            <CardDescription>Bills started but not yet received into stock. Resume to finish, or discard. <Link href="/reports?tab=registers&list=sold-before-bought" className="text-primary hover:underline">See items sold before they were bought</Link></CardDescription>
           </CardHeader>
           <CardContent>
             <PendingPurchaseList purchases={pendingPurchases} vendorNameMap={vendorNameMap} onUpdated={refetchPurchases} />
@@ -114,6 +116,7 @@ export default function PurchasesExceptionsPage() {
               idPrefix="missing-selling"
               emptyText="Every active product has a selling price."
               onFixed={markFixed}
+              searchable
             />
           </CardContent>
         </Card>
@@ -121,7 +124,7 @@ export default function PurchasesExceptionsPage() {
         <Card>
           <CardHeader>
             <CardTitle>Missing Purchase Prices</CardTitle>
-            <CardDescription>Items received into inventory without a defined cost.</CardDescription>
+            <CardDescription>Items received into inventory without a defined cost. <Link href="/reports?tab=registers&list=sold-without-cost" className="text-primary hover:underline">See the bills they were sold on</Link></CardDescription>
           </CardHeader>
           <CardContent>
             <ProductPriceFixList
@@ -130,6 +133,7 @@ export default function PurchasesExceptionsPage() {
               idPrefix="missing-cost"
               emptyText="No items are currently missing purchase prices."
               onFixed={markFixed}
+              searchable
             />
           </CardContent>
         </Card>
@@ -140,14 +144,11 @@ export default function PurchasesExceptionsPage() {
             <CardDescription>Log freight, fitting charges, or vendor rebates post-bill.</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="flex flex-col items-center justify-center p-8 border border-dashed rounded-lg bg-muted/30">
-              <p className="text-muted-foreground text-sm text-center mb-4">
-                Add manual adjustments to existing purchase bills to keep accounting accurate.
-              </p>
-              <Button onClick={() => setIsAdjustmentOpen(true)} disabled={purchases.length === 0}>
-                Add New Adjustment
-              </Button>
+            <div className="mb-4 flex flex-wrap items-center gap-2">
+              <Button onClick={() => setIsAdjustmentOpen(true)} disabled={purchases.length === 0}>Add New Adjustment</Button>
+              <Button variant="outline" asChild><Link href="/reports?tab=registers&list=purchase-adjustments">Full list with dates and Excel</Link></Button>
             </div>
+            <PurchaseAdjustmentList purchases={purchases} vendorNameMap={vendorNameMap} />
           </CardContent>
         </Card>
       </div>
