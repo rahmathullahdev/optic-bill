@@ -31,7 +31,7 @@ export async function GET(req: Request) {
       params.catLong = long;
     }
     if (search) {
-      filters.push(`(name match $search || sku match $search || barcode match $search || brand match $search || attributes.brand match $search)`);
+      filters.push(`(name match $search || sku match $search || barcode match $search || brand match $search || attributes.brand match $search || trayNo match $search)`);
       params.search = `*${search}*`;
       // A piece's own barcode finds its product, and says which piece it was.
       if (/^[\w-]{4,}$/.test(search)) {
@@ -68,10 +68,21 @@ export async function GET(req: Request) {
       if (value === 'true') filters.push(`attributes.${attr} == true`);
       else if (value === 'false') filters.push(`(attributes.${attr} == false || !defined(attributes.${attr}))`);
       else {
-        filters.push(`string(attributes.${attr}) match $${pname}`);
-        params[pname] = `*${value}*`;
+        // Words match anywhere in the value; a size or a power must be exactly that one.
+        const test = (field: string) => (/[a-z]/i.test(value) ? `${field} match $${pname}` : `${field} == $${pname}`);
+        params[pname] = /[a-z]/i.test(value) ? `*${value}*` : value;
+        filters.push(attr === 'brand' ? `(${test('brand')} || ${test('string(attributes.brand)')})` : test(`string(attributes.${attr})`));
       }
     });
+
+    const trayNo = (searchParams.get('trayNo') || '').trim();
+    if (trayNo) { filters.push('lower(trayNo) == $trayNo'); params.trayNo = trayNo.toLowerCase(); }
+    const tracked = searchParams.get('trackInventory');
+    if (tracked === 'yes') filters.push('trackInventory != false');
+    if (tracked === 'no') filters.push('trackInventory == false');
+    const negative = searchParams.get('negativeInventory');
+    if (negative === 'yes') filters.push('allowNegativeInventory == true');
+    if (negative === 'no') filters.push('allowNegativeInventory != true');
 
     // Supplier / bill / challan filters: products that appear on a matching
     // purchase (stock levels asked "what did we get from X / on bill Y").

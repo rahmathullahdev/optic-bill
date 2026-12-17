@@ -51,6 +51,9 @@ export default function ProductsPage() {
     if (state.maxPrice) q.set("maxPrice", state.maxPrice);
     if (state.minCost) q.set("minCost", state.minCost);
     if (state.maxCost) q.set("maxCost", state.maxCost);
+    if (state.trayNo) q.set("trayNo", state.trayNo);
+    if (state.trackInventory !== "all") q.set("trackInventory", state.trackInventory);
+    if (state.negativeInventory !== "all") q.set("negativeInventory", state.negativeInventory);
     Object.keys(state).forEach((key) => {
       if (key.startsWith("custom_") && state[key] && state[key] !== "all") q.set(key, state[key]);
     });

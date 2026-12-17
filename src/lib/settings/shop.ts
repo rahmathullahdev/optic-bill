@@ -41,6 +41,7 @@ export const shopSettingsSchema = z.object({
   defaultDeliveryDays: z.number().int().min(0).max(90).nullable(),
   roundToRupeeDefault: z.boolean(),
   orderStage: z.boolean(),
+  productGst: z.record(z.string(), z.number().min(0).max(100)),
   lowStockAlerts: z.boolean(),
   customerRequiredFields: z.array(z.enum(CUSTOMER_REQUIRED_FIELDS.map((f) => f.key) as [string, ...string[]])),
   invoiceTerms: z.string().max(1000).nullable(),
@@ -60,6 +61,8 @@ export interface ShopSettings {
   roundToRupeeDefault?: boolean | null;
   /** New Invoice can book an order first; it gets a bill number when the sale is confirmed. */
   orderStage?: boolean | null;
+  /** GST % filled in on a new product, by product type. */
+  productGst?: Record<string, number> | null;
   /** The dashboard lists products at or below their minimum stock; on unless switched off. */
   lowStockAlerts?: boolean | null;
   customerRequiredFields?: string[] | null;

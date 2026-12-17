@@ -19,7 +19,8 @@ import { ProductService, ApiProduct } from "@/services/product.service";
 import { CustomField } from "@/types/custom-field";
 import { buildDynamicSchema } from "@/lib/dynamic-schema";
 import { sameCategoryId } from "@/lib/category-id";
-import { productTypeForCategory } from "@/lib/products/product-type";
+import { DEFAULT_PRODUCT_GST, productTypeForCategory } from "@/lib/products/product-type";
+import { useGstRates } from "@/hooks/useGstRates";
 
 import { ProductFormFields } from "./ProductFormFields";
 import { ProductCustomFields } from "./ProductCustomFields";
@@ -45,6 +46,7 @@ const productSchema = z.object({
   isActive: z.boolean(),
   allowNegativeInventory: z.boolean().default(false),
   hsnCode: z.string().max(20).optional(),
+  trayNo: z.string().max(40).optional(),
   piecesPerBox: z.preprocess((v) => (Number.isNaN(v) ? undefined : v), z.number().int().min(0).max(1000).optional()),
   boxPrice: z.preprocess((v) => (Number.isNaN(v) ? undefined : v), z.number().min(0).optional()),
   productType: z.string().optional().default("OTHER"),
@@ -79,12 +81,13 @@ function ProductFormInner({ initialData, categories }: ProductFormInnerProps) {
       costPrice: initialData?.costPrice ? initialData.costPrice / 100 : 0,
       mrp: initialData?.mrp ? initialData.mrp / 100 : undefined,
       sellingPrice: initialData?.sellingPrice ? initialData.sellingPrice / 100 : 0,
-      gstPercent: initialData?.gstPercent ?? 18,
+      gstPercent: initialData ? initialData.gstPercent ?? 0 : DEFAULT_PRODUCT_GST.FRAME,
       minStockAlert: initialData?.minStockAlert ?? 5,
       initialStock: 0,
       isActive: initialData?.isActive ?? true,
       allowNegativeInventory: initialData?.allowNegativeInventory === true,
       hsnCode: initialData?.hsnCode || "",
+      trayNo: initialData?.trayNo || "",
       piecesPerBox: initialData?.piecesPerBox || undefined,
       boxPrice: initialData?.boxPrice ? initialData.boxPrice / 100 : undefined,
       productType: (initialData as any)?.productType || "OTHER",
@@ -106,6 +109,14 @@ function ProductFormInner({ initialData, categories }: ProductFormInnerProps) {
       }
     }
   }, [selectedCategoryId, categories, form]);
+
+  // A new product starts with the shop's GST rate for its category. A saved one keeps its own.
+  const { rateFor, ready: ratesReady } = useGstRates(!isEditMode);
+  useEffect(() => {
+    if (isEditMode || !ratesReady || !selectedCategoryId) return;
+    const cat = categories.find((c) => sameCategoryId(c.id, selectedCategoryId));
+    if (cat) form.setValue("gstPercent", rateFor(cat.name));
+  }, [isEditMode, ratesReady, rateFor, selectedCategoryId, categories, form]);
 
   const { data: attributesResponse, refetch: refetchAttributes } = useFetch<{ success: boolean, data: any[] }>(
     `/product-attributes/categories/${selectedCategoryId || '0'}/attributes`,
@@ -155,6 +166,7 @@ function ProductFormInner({ initialData, categories }: ProductFormInnerProps) {
         piecesPerBox: rest.piecesPerBox > 1 ? rest.piecesPerBox : null,
         boxPrice: rest.piecesPerBox > 1 && rest.boxPrice ? Math.round(rest.boxPrice * 100) : null,
         hsnCode: (rest.hsnCode || "").trim() || null,
+        trayNo: (rest.trayNo || "").trim() || null,
         attributes: cf || {},
         initialStock: initialStock || 0,
       };
@@ -201,7 +213,6 @@ function ProductFormInner({ initialData, categories }: ProductFormInnerProps) {
       const defaultCat = categories.find((c) => c.name.toLowerCase() === "frame") || categories[0];
       if (defaultCat) {
         form.setValue("categoryId", defaultCat.id, { shouldDirty: false });
-        form.setValue("gstPercent", 18, { shouldDirty: false });
       }
     }
   }, [categories, isEditMode, form]);

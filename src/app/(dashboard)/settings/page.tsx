@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { ProductHeader } from "@/components/products/ProductHeader";
 import { SettingsSection } from "@/components/settings/SettingsSection";
-import { SystemUpdates } from "@/components/settings/SystemUpdates";
+import { ProductGstSettings } from "@/components/settings/ProductGstSettings";
 import { SalesPrintSettings } from "@/components/settings/SalesPrintSettings";
 import { PrintLayoutSettings } from "@/components/settings/PrintLayoutSettings";
 import { ApiKeysSettings } from "@/components/settings/ApiKeysSettings";
@@ -86,6 +86,7 @@ export default function SettingsPage() {
         defaultDeliveryDays: settings.defaultDeliveryDays ?? null,
         roundToRupeeDefault: !!settings.roundToRupeeDefault,
         orderStage: !!settings.orderStage,
+        ...(settings.productGst ? { productGst: settings.productGst } : {}),
         customerRequiredFields: settings.customerRequiredFields ?? [],
         invoiceTerms: settings.invoiceTerms?.trim() || null,
         prescriptionNote: settings.prescriptionNote?.trim() || null,
@@ -203,12 +204,6 @@ export default function SettingsPage() {
               className="px-4 py-2 rounded-md font-medium text-sm text-left transition-colors whitespace-nowrap text-orange-600/70 dark:text-orange-400/70 hover:bg-muted hover:text-orange-600 dark:hover:text-orange-400"
             >
               Product Attributes
-            </button>
-            <button 
-              onClick={() => setActiveTab("system-updates")}
-              className={`px-4 py-2 rounded-md font-medium text-sm text-left transition-colors whitespace-nowrap ${activeTab === "system-updates" ? "bg-muted text-green-600 dark:bg-muted/50 dark:text-green-400" : "text-green-600/70 dark:text-green-400/70 hover:bg-muted hover:text-green-600 dark:hover:text-green-400"}`}
-            >
-              System Updates
             </button>
           </nav>
         </aside>
@@ -347,6 +342,8 @@ export default function SettingsPage() {
                   </div>
                 </div>
               </SettingsSection>
+
+              <ProductGstSettings settings={settings} onChange={(patch) => setSettings((prev) => (prev ? { ...prev, ...patch } : null))} onSave={handleSave} />
 
               <SettingsSection
                 title="Discount Rules"
@@ -525,7 +522,7 @@ export default function SettingsPage() {
                     </div>
                   </div>
 
-                  {/* Database Maintenance Card */}
+                  {/* Records Card */}
                   <div 
                     className="rounded-lg border bg-card text-card-foreground shadow-sm hover:border-primary/50 hover:shadow-md transition-all cursor-pointer overflow-hidden group flex flex-col"
                     onClick={() => router.push('/database-maintenance')}
@@ -534,11 +531,11 @@ export default function SettingsPage() {
                       <div className="bg-primary/10 w-12 h-12 rounded-lg flex items-center justify-center mb-4 text-primary group-hover:scale-110 transition-transform">
                         <Database className="h-6 w-6" />
                       </div>
-                      <h3 className="font-semibold text-lg leading-none tracking-tight mb-2">Database Maintenance</h3>
-                      <p className="text-sm text-muted-foreground">Analyze table sizes, view dead rows, and run powerful database optimizations (VACUUM ANALYZE).</p>
+                      <h3 className="font-semibold text-lg leading-none tracking-tight mb-2">Database Records</h3>
+                      <p className="text-sm text-muted-foreground">See how many invoices, customers, products and other records the shop has, and save the list.</p>
                     </div>
                     <div className="bg-muted/50 px-4 sm:px-6 py-3 border-t flex justify-between items-center gap-2 group-hover:bg-primary/5 transition-colors">
-                      <span className="text-sm font-medium text-primary">Open Maintenance Tools</span>
+                      <span className="text-sm font-medium text-primary">Open Record Counts</span>
                       <ChevronRight className="h-4 w-4 text-primary" />
                     </div>
                   </div>
@@ -563,12 +560,6 @@ export default function SettingsPage() {
 
                 </div>
               </SettingsSection>
-            </div>
-          )}
-
-          {activeTab === "system-updates" && (
-            <div className="animate-in fade-in slide-in-from-bottom-2 duration-300">
-              <SystemUpdates />
             </div>
           )}
 

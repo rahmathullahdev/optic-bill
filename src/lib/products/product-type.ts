@@ -14,21 +14,19 @@ export function productTypeForCategory(categoryName: string | null | undefined):
   return "OTHER";
 }
 
-/** GST slabs offered on product forms. */
-export const TAX_RULES = [
-  { value: 18, label: "18% GST (Frames & Sunglasses)" },
-  { value: 12, label: "12% GST (Lenses & Contact Lenses)" },
-  { value: 5, label: "5% GST (Medical / Clinical)" },
-  { value: 0, label: "0% GST (Exempt / Non-Taxable)" },
-];
+/**
+ * GST filled in on a new product of each type, until the shop sets its own in
+ * Settings → Billing & GST. Rates since 22 September 2025: spectacle frames,
+ * lenses and contact lenses 5%, sunglasses 18%.
+ */
+export const DEFAULT_PRODUCT_GST: Record<string, number> = {
+  FRAME: 5, LENS: 5, SUNGLASSES: 18, CONTACT_LENS: 5, SOLUTION: 18, NON_CHARGEABLE: 0, OTHER: 18,
+};
 
-/** Default GST slab for a category, used when a product is created quickly. */
-export function defaultGstForCategory(categoryName: string | null | undefined): number {
+/** GST % for a new product in this category; `own` is the shop's setting. */
+export function defaultGstForCategory(categoryName: string | null | undefined, own?: Record<string, number> | null): number {
   const type = productTypeForCategory(categoryName);
-  if (type === "FRAME" || type === "SUNGLASSES") return 18;
-  if (type === "LENS" || type === "CONTACT_LENS") return 12;
-  if (type === "NON_CHARGEABLE") return 0;
-  return 18;
+  return own?.[type] ?? DEFAULT_PRODUCT_GST[type] ?? DEFAULT_PRODUCT_GST.OTHER;
 }
 
 /** Lens-like products: ordered against a prescription and fulfilled through a lab job. */

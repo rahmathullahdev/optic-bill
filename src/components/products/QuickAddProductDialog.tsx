@@ -22,7 +22,8 @@ import { ApiProduct, ProductService } from "@/services/product.service";
 import { ApiAttributeDefinition, ProductAttributeService } from "@/services/product-attribute.service";
 import { MasterService } from "@/services/master.service";
 import { sameCategoryId } from "@/lib/category-id";
-import { TAX_RULES, defaultGstForCategory, productTypeForCategory } from "@/lib/products/product-type";
+import { productTypeForCategory } from "@/lib/products/product-type";
+import { useGstRates } from "@/hooks/useGstRates";
 
 export type QuickAddContext = "sale" | "purchase";
 
@@ -40,7 +41,8 @@ interface QuickValues {
   categoryId: string;
   name: string;
   hsnCode: string;
-  gstPercent: number;
+  /** null: the shop's rate for the category. */
+  gstPercent: number | null;
   costPrice: string;
   sellingPrice: string;
   mrp: string;
@@ -54,7 +56,7 @@ function emptyValues(categoryId: string, context: QuickAddContext): QuickValues 
     categoryId,
     name: "",
     hsnCode: "",
-    gstPercent: 18,
+    gstPercent: null,
     costPrice: "",
     sellingPrice: "",
     mrp: "",
@@ -101,7 +103,7 @@ export function QuickAddProductDialog({
         setValues((v) => {
           if (v.categoryId) return v;
           const first = [...cats].filter((c) => c.isActive !== false).find((c) => c.name.toLowerCase().includes("frame")) || cats[0];
-          return first ? { ...v, categoryId: first.id, gstPercent: defaultGstForCategory(first.name) } : v;
+          return first ? { ...v, categoryId: first.id } : v;
         });
       })
       .catch(() => toast.error("Could not load categories"));
@@ -126,6 +128,8 @@ export function QuickAddProductDialog({
     () => categories.find((c) => sameCategoryId(c.id, values.categoryId)),
     [categories, values.categoryId]
   );
+  const { ratesWith, rateFor } = useGstRates(open);
+  const gstPercent = values.gstPercent ?? rateFor(selectedCategory?.name);
 
   useEffect(() => {
     if (!open || !values.categoryId) return;
@@ -147,8 +151,7 @@ export function QuickAddProductDialog({
     setValues((v) => ({ ...v, attributes: { ...v.attributes, [name]: value } }));
 
   const handleCategoryChange = (categoryId: string) => {
-    const cat = categories.find((c) => sameCategoryId(c.id, categoryId));
-    setValues((v) => ({ ...v, categoryId, attributes: {}, gstPercent: cat ? defaultGstForCategory(cat.name) : v.gstPercent }));
+    setValues((v) => ({ ...v, categoryId, attributes: {}, gstPercent: null }));
   };
 
   const reset = (keepCategory: boolean) => {
@@ -180,7 +183,7 @@ export function QuickAddProductDialog({
         categoryId: values.categoryId,
         productType: productTypeForCategory(selectedCategory?.name),
         hsnCode: values.hsnCode.trim() || undefined,
-        gstPercent: Number(values.gstPercent) || 0,
+        gstPercent,
         costPrice: toPaise(values.costPrice),
         sellingPrice,
         mrp: values.mrp.trim() ? toPaise(values.mrp) : sellingPrice,
@@ -315,12 +318,12 @@ export function QuickAddProductDialog({
             </div>
             <div className="space-y-1.5">
               <Label>GST %</Label>
-              <Select value={String(values.gstPercent)} onValueChange={(v) => v !== null && set("gstPercent", Number(v))}>
+              <Select value={String(gstPercent)} onValueChange={(v) => v !== null && set("gstPercent", Number(v))}>
                 <SelectTrigger id={`${idPrefix}-gst`} className="w-full">
                   <SelectValue placeholder="GST" />
                 </SelectTrigger>
                 <SelectContent>
-                  {TAX_RULES.map((r) => (
+                  {ratesWith(gstPercent).map((r) => (
                     <SelectItem key={r.value} value={String(r.value)}>
                       {r.value}%
                     </SelectItem>

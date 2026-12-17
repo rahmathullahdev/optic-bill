@@ -1,4 +1,4 @@
-﻿import { fetchClient } from "@/lib/api-client";
+import { fetchClient } from "@/lib/api-client";
 
 export interface ApiProduct {
   id: string;
@@ -24,6 +24,8 @@ export interface ApiProduct {
   productType?: string;
   hsnCode?: string;
   brand?: string;
+  /** Tray or rack it is kept in, from Settings → Masters → Tray No. */
+  trayNo?: string | null;
   /** Contact lenses: pieces in a box, and the price of a whole box in paise. Stock counts pieces. */
   piecesPerBox?: number | null;
   boxPrice?: number | null;

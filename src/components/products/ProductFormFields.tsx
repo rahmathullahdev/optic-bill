@@ -14,7 +14,11 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { CategorySelector } from "./CategorySelector";
 import { ApiCategory } from "@/services/category.service";
-import { TAX_RULES, productTypeForCategory } from "@/lib/products/product-type";
+import { productTypeForCategory } from "@/lib/products/product-type";
+import { useGstRates } from "@/hooks/useGstRates";
+import { useFetch } from "@/hooks/useApi";
+import type { ApiMasterItem } from "@/services/master.service";
+import { sameCategoryId } from "@/lib/category-id";
 import { 
   Sparkles, 
   Barcode, 
@@ -41,9 +45,11 @@ export function ProductFormFields({ categories, isEditMode = false, children }: 
   const mrp = useWatch({ control, name: "mrp" });
   const sellingPrice = useWatch({ control, name: "sellingPrice" }) || 0;
   const initialStock = useWatch({ control, name: "initialStock" }) || 0;
-  const gstPercent = useWatch({ control, name: "gstPercent" }) ?? 18;
+  const { ratesWith } = useGstRates();
+  const { data: trayRes } = useFetch<{ data: ApiMasterItem[] }>("/masters/trayNo");
+  const trays = trayRes?.data || [];
 
-  const selectedCategory = categories.find((c) => c.id === categoryId);
+  const selectedCategory = categories.find((c) => sameCategoryId(c.id, categoryId));
   const isLensCategory = selectedCategory?.name?.toLowerCase().includes("lens");
 
   const isContactLens = productTypeForCategory(selectedCategory?.name) === "CONTACT_LENS";
@@ -180,14 +186,14 @@ export function ProductFormFields({ categories, isEditMode = false, children }: 
                 name="gstPercent"
                 render={({ field }) => (
                   <Select 
-                    value={String(field.value ?? 18)} 
+                    value={String(field.value ?? 0)} 
                     onValueChange={(val) => field.onChange(Number(val))}
                   >
-                    <SelectTrigger className="h-9 text-xs sm:text-sm">
+                    <SelectTrigger id="gstPercent" className="h-9 text-xs sm:text-sm">
                       <SelectValue placeholder="Select Tax Rule" />
                     </SelectTrigger>
                     <SelectContent>
-                      {TAX_RULES.map((rule) => (
+                      {ratesWith(Number(field.value ?? 0)).map((rule) => (
                         <SelectItem key={rule.value} value={String(rule.value)}>
                           {rule.label}
                         </SelectItem>
@@ -196,6 +202,7 @@ export function ProductFormFields({ categories, isEditMode = false, children }: 
                   </Select>
                 )}
               />
+              <p className="text-[11px] text-muted-foreground">Rates come from Settings → Masters → Tax</p>
               {errors.gstPercent && <p className="text-xs text-destructive">{errors.gstPercent.message as string}</p>}
             </div>
           </div>
@@ -325,6 +332,12 @@ export function ProductFormFields({ categories, isEditMode = false, children }: 
               <Label htmlFor="hsnCode" className="text-xs font-medium">HSN Code</Label>
               <Input id="hsnCode" maxLength={20} placeholder="e.g. 9004" {...register("hsnCode")} className="h-9 text-xs sm:text-sm" />
               <p className="text-[11px] text-muted-foreground">Printed on GST bills</p>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="trayNo" className="text-xs font-medium">Tray No</Label>
+              <Input id="trayNo" maxLength={40} placeholder={trays.length ? "Type or pick" : "e.g. T-12"} list={trays.length ? "tray-list" : undefined} autoComplete="off" {...register("trayNo")} className="h-9 text-xs sm:text-sm" />
+              {trays.length > 0 && <datalist id="tray-list">{trays.map((t) => <option key={t.id} value={t.name} />)}</datalist>}
+              <p className="text-[11px] text-muted-foreground">Where it is kept in the shop</p>
             </div>
             {isContactLens && (
               <>

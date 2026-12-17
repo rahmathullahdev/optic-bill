@@ -56,12 +56,16 @@ export function AppliedProductFilters({ state, updateState, clearFilters, catego
     activeFilters.push({ key: "maxCost", label: `Max Purchase Price: ₹${state.maxCost}` });
   }
 
+  if (state.trayNo) activeFilters.push({ key: "trayNo", label: `Tray No: ${state.trayNo}` });
+  if (state.trackInventory !== "all") activeFilters.push({ key: "trackInventory", label: `Stock counted: ${state.trackInventory === "yes" ? "Yes" : "No"}` });
+  if (state.negativeInventory !== "all") activeFilters.push({ key: "negativeInventory", label: `Sold below zero: ${state.negativeInventory === "yes" ? "Allowed" : "Not allowed"}` });
+
   // Check dynamic custom fields
   Object.keys(state).forEach(key => {
     if (key.startsWith("custom_") && state[key] && state[key] !== "all") {
       const fieldId = key.replace("custom_", "");
       const fieldDef = customFields.find(f => f.id === fieldId);
-      const name = fieldDef?.name || fieldId.replace(/_/g, ' ');
+      const name = fieldDef?.name || fieldId.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase());
       
       let displayValue = state[key];
       if (fieldDef?.type === "CHECKBOX") {

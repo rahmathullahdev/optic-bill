@@ -10,6 +10,9 @@ import { ProductUrlState } from "@/hooks/useProductUrlState";
 import { ApiCategory } from "@/services/category.service";
 import { CustomField } from "@/types/custom-field";
 import { useAuth } from "@/lib/auth-context";
+import { ProductAttributeFilters } from "./ProductAttributeFilters";
+
+const YES_NO: Record<string, string> = { all: "Any", yes: "Yes", no: "No" };
 
 interface ProductFilterDrawerProps {
   state: ProductUrlState;
@@ -88,6 +91,23 @@ export function ProductFilterDrawer({ state, updateState, clearFilters, categori
                 </SelectContent>
               </Select>
             </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label className="text-xs text-muted-foreground">Stock counted</Label>
+                <Select value={state.trackInventory} onValueChange={(val) => updateState({ trackInventory: val || "all" })}>
+                  <SelectTrigger id="filter-track" className="w-full"><SelectValue>{YES_NO[state.trackInventory]}</SelectValue></SelectTrigger>
+                  <SelectContent>{Object.entries(YES_NO).map(([v, label]) => <SelectItem key={v} value={v}>{label}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs text-muted-foreground">Can be sold below zero</Label>
+                <Select value={state.negativeInventory} onValueChange={(val) => updateState({ negativeInventory: val || "all" })}>
+                  <SelectTrigger id="filter-negative" className="w-full"><SelectValue>{YES_NO[state.negativeInventory]}</SelectValue></SelectTrigger>
+                  <SelectContent>{Object.entries(YES_NO).map(([v, label]) => <SelectItem key={v} value={v}>{label}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+            </div>
           </div>
 
           <div className="space-y-4">
@@ -143,6 +163,8 @@ export function ProductFilterDrawer({ state, updateState, clearFilters, categori
               </div>
             </div>
           )}
+
+          <ProductAttributeFilters state={state} updateState={updateState} />
 
           {customFields.length > 0 && (
             <div className="space-y-4 pt-2">

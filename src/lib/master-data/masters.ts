@@ -44,10 +44,10 @@ export const MASTER_TYPES: MasterTypeConfig[] = [
   {
     key: "tax",
     label: "Tax",
-    description: "GST slabs available on bills.",
+    description: "GST rates offered on products. Switch off the ones you no longer use.",
     hasValue: true,
     valueLabel: "Rate %",
-    defaults: ["GST 0%|0", "GST 5%|5", "GST 12%|12", "GST 18%|18", "GST 28%|28"],
+    defaults: ["GST 0%|0", "GST 5%|5", "GST 18%|18", "GST 40%|40"],
   },
 ];
 

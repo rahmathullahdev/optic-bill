@@ -25,6 +25,7 @@ import { CustomField } from "@/types/custom-field";
 import { InventoryService } from "@/services/inventory.service";
 import { formatCurrency } from "@/lib/utils";
 import { OpticsLoader } from "@/components/ui/optics-loader";
+import { sameCategoryId } from "@/lib/category-id";
 
 export default function ProductDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params);
@@ -77,7 +78,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
     );
   }
 
-  const category = categories.find(c => c.id === product.categoryId);
+  const category = categories.find(c => sameCategoryId(c.id, product.categoryId));
   
   // Stock calculation
   // currentStock doesn't exist on backend payload yet, falling back to minStockAlert trick for demonstration
@@ -199,6 +200,12 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
                 <span className="text-sm text-muted-foreground">GST Tax</span>
                 <span className="font-medium">{product.gstPercent || 0}%</span>
               </div>
+              {product.trayNo && (
+                <div className="flex justify-between items-center border-b pb-2">
+                  <span className="text-sm text-muted-foreground">Tray No</span>
+                  <span className="font-medium">{product.trayNo}</span>
+                </div>
+              )}
               <div className="flex justify-between items-center">
                 <span className="text-sm text-muted-foreground">Profit Margin</span>
                 <span className={`font-medium ${profitMargin > 0 ? 'text-emerald-600' : 'text-amber-600'}`}>

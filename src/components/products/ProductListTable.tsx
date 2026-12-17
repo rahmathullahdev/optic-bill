@@ -37,6 +37,7 @@ import { ProductPagination } from "./ProductPagination";
 import { useRouter } from "next/navigation";
 import { getColumnLabel, handleRowClick } from "@/lib/table-utils";
 import { createdFromLabel } from "@/lib/products/product-type";
+import { sameCategoryId } from "@/lib/category-id";
 
 interface ProductListTableProps {
   data: ApiProduct[];
@@ -139,7 +140,7 @@ export function ProductListTable({
       cell: ({ row }) => (
         <div>
           <div className="font-medium text-foreground">{row.getValue("name")}</div>
-          <div className="text-xs text-muted-foreground">{row.original.sku}</div>
+          <div className="text-xs text-muted-foreground">{row.original.sku}{row.original.trayNo ? ` · Tray ${row.original.trayNo}` : ""}</div>
         </div>
       )
     },
@@ -147,7 +148,7 @@ export function ProductListTable({
       accessorKey: "categoryId",
       header: "Category",
       cell: ({ row }) => {
-        const cat = categories.find(c => c.id === row.getValue("categoryId"));
+        const cat = categories.find(c => sameCategoryId(c.id, row.original.categoryId));
         return <span className="text-muted-foreground">{cat?.name || "Unknown"}</span>;
       }
     },
@@ -406,7 +407,7 @@ export function ProductListTable({
                 <ProductGridCard 
                   key={row.id}
                   product={row.original}
-                  category={categories.find(c => c.id === row.original.categoryId)}
+                  category={categories.find(c => sameCategoryId(c.id, row.original.categoryId))}
                   onDelete={onDelete}
                   onQuickStockUpdate={onQuickStockUpdate}
                   isSelected={row.getIsSelected()}

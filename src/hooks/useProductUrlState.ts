@@ -11,6 +11,10 @@ export interface ProductUrlState {
   /** Purchase price, shown only to people who may see it. */
   minCost: string;
   maxCost: string;
+  trayNo: string;
+  /** "all", "yes", "no" */
+  trackInventory: string;
+  negativeInventory: string;
   sort: string;
   page: number;
   size: number;
@@ -39,6 +43,9 @@ export function useProductUrlState() {
     maxPrice: searchParams.get("maxPrice") || "",
     minCost: searchParams.get("minCost") || "",
     maxCost: searchParams.get("maxCost") || "",
+    trayNo: searchParams.get("trayNo") || "",
+    trackInventory: searchParams.get("trackInventory") || "all",
+    negativeInventory: searchParams.get("negativeInventory") || "all",
     sort: searchParams.get("sort") || "newest",
     page: parseInt(searchParams.get("page") || "0", 10),
     size: parseInt(searchParams.get("size") || "10", 10),
@@ -52,7 +59,7 @@ export function useProductUrlState() {
       if (
         value === undefined || 
         value === "" || 
-        ((key === 'categoryId' || key === 'stockStatus' || key === 'status') && value === 'all') ||
+        (['categoryId', 'stockStatus', 'status', 'trackInventory', 'negativeInventory'].includes(key) && value === 'all') ||
         (key === 'sort' && value === 'newest') ||
         (key === 'page' && value === 0) ||
         (key === 'size' && value === 10)
@@ -84,6 +91,9 @@ export function useProductUrlState() {
       maxPrice: "",
       minCost: "",
       maxCost: "",
+      trayNo: "",
+      trackInventory: "all",
+      negativeInventory: "all",
       page: 0
     };
 

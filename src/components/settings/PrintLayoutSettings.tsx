@@ -25,8 +25,8 @@ const TICKS: { [P in Page]: [keyof PrintLayout[P] & string, string][] } = {
 const eye = (sph: string, cyl: string, axis: string, va: string) => ({ sph, cyl, axis, va });
 const SAMPLE_POWER = { prescriptionNumber: "RX-0001", patientName: "Sample Customer", eyes: ["RIGHT", "LEFT"], right: eye("-1.25", "-0.50", "90", "6/6"), left: eye("-1.00", "", "", "6/6") };
 const SAMPLE_LINES = [
-  { product: { id: "1", name: "Sample frame", sku: "FR-001", sellingPrice: 150000 }, quantity: 1, hsnCode: "9003", gstPercent: 12 },
-  { product: { id: "2", name: "Sample lens", sku: "LN-001", sellingPrice: 60000 }, quantity: 2, hsnCode: "9001", gstPercent: 12, rxPower: SAMPLE_POWER },
+  { product: { id: "1", name: "Sample frame", sku: "FR-001", sellingPrice: 150000 }, quantity: 1, hsnCode: "9003", gstPercent: 5 },
+  { product: { id: "2", name: "Sample lens", sku: "LN-001", sellingPrice: 60000 }, quantity: 2, hsnCode: "9001", gstPercent: 5, rxPower: SAMPLE_POWER },
 ] as any[];
 const SAMPLE_BILL = { invoiceNumber: "INV-0001", invoiceDate: "2026-04-01T06:30:00Z", status: "PARTIAL", subtotal: 270000, taxTotal: 32400, grandTotal: 302400, amountPaid: 200000, paidAmount: 200000, notes: "Sample note", payments: [{ method: "UPI" }] } as any;
 const SAMPLE_CUSTOMER = { fullName: "Sample Customer", phone: "90000 00000", address: "12 Sample Street" } as any;
