@@ -67,6 +67,19 @@ export interface OrderListParams {
   product?: string;
 }
 
+export type DeliveryStatus = "PENDING" | "READY" | "DELIVERED";
+export interface BulkOrderResult { done: number; failed: { id: string; message: string }[] }
+
+/** Bills of one customer share a balance and points, so they are changed one after the other. */
+async function oneByOne(ids: string[], change: (id: string) => Promise<unknown>): Promise<BulkOrderResult> {
+  const result: BulkOrderResult = { done: 0, failed: [] };
+  for (const id of ids) {
+    try { await change(id); result.done += 1; }
+    catch (e) { result.failed.push({ id, message: e instanceof Error ? e.message : "Could not be changed" }); }
+  }
+  return result;
+}
+
 export class OrderService {
   static async getOrders(params?: OrderListParams, options: { reportBranch?: boolean } = {}): Promise<{ data: ApiInvoice[]; total: number }> {
     const query = new URLSearchParams();
@@ -125,14 +138,12 @@ export class OrderService {
     return response.data;
   }
 
-  static async bulkDeleteOrders(ids: (string | number)[]): Promise<boolean> {
-    const results = await Promise.allSettled(ids.map(id => fetchClient(`/invoices/${encodeURIComponent(String(id))}/void`, { method: "POST", data: { reason: "Cancelled from order list" } })));
-    return results.every(r => r.status === "fulfilled");
+  static bulkDeleteOrders(ids: string[]): Promise<BulkOrderResult> {
+    return oneByOne(ids, (id) => fetchClient(`/invoices/${encodeURIComponent(id)}/void`, { method: "POST", data: { reason: "Cancelled from order list" } }));
   }
 
-  static async bulkUpdateOrderStatus(ids: (string | number)[], status: string): Promise<boolean> {
-    const results = await Promise.allSettled(ids.map(id => fetchClient(`/invoices/${encodeURIComponent(String(id))}/delivery-status`, { method: "PUT", data: { deliveryStatus: status } })));
-    return results.every(r => r.status === "fulfilled");
+  static bulkUpdateOrderStatus(ids: string[], status: DeliveryStatus): Promise<BulkOrderResult> {
+    return oneByOne(ids, (id) => OrderService.updateDeliveryStatus(id, status));
   }
 }
 

@@ -3,6 +3,7 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { toast } from "sonner";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { ProductHeader } from "@/components/products/ProductHeader";
 import { OrderTable } from "@/components/orders/OrderTable";
@@ -17,7 +18,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { SettingsService, type ApiSettings } from "@/services/settings.service";
 import { useAuth } from "@/lib/auth-context";
 import { StockPagination } from "@/components/inventory/StockPagination";
-import { OrderService } from "@/services/order.service";
+import { OrderService, type BulkOrderResult, type DeliveryStatus } from "@/services/order.service";
 import { UserService } from "@/services/user.service";
 import { ApiInvoice } from "@/types/order";
 
@@ -47,6 +48,8 @@ function OrdersList({ view = "all" }: { view?: OrdersView }) {
   const searchParams = useSearchParams();
   const { user } = useAuth();
   const canSeeCost = user?.role === "ADMIN" || user?.role === "OPTOMETRIST";
+  /** Cancelling a bill is for an admin; the server refuses everyone else. */
+  const canDelete = user?.role === "ADMIN";
   const isPending = view === "pending";
   const isSettled = view === "invoices";
   const copy = VIEWS[view];
@@ -128,39 +131,36 @@ function OrdersList({ view = "all" }: { view?: OrdersView }) {
   const handleSelectAll = (checked: boolean) => setSelectedIds(checked ? orders.map((o) => o.id) : []);
   const handleClearSelection = () => setSelectedIds([]);
 
-  const handleBulkDelete = async () => {
-    if (!confirm(`Are you sure you want to delete ${selectedIds.length} orders?`)) return;
+  /** Says how many bills were changed and why the others were not; those stay selected. */
+  const runBulk = async (change: Promise<BulkOrderResult>, did: string) => {
     setIsProcessingBulk(true);
-    try {
-      await OrderService.bulkDeleteOrders(selectedIds);
-      setSelectedIds([]);
-      triggerRefresh();
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setIsProcessingBulk(false);
+    const { done, failed } = await change;
+    if (done) toast.success(`${done} order${done === 1 ? "" : "s"} ${did}`);
+    if (failed.length) {
+      const numberOf = (id: string) => orders.find((o) => o.id === id)?.invoiceNumber || "Order";
+      toast.error(`${failed.length} not changed. ${failed.slice(0, 3).map((f) => `${numberOf(f.id)}: ${f.message}`).join(". ")}`);
     }
+    setSelectedIds(failed.map((f) => f.id));
+    triggerRefresh();
+    setIsProcessingBulk(false);
   };
 
-  const handleBulkStatusUpdate = async (status: string) => {
-    setIsProcessingBulk(true);
-    try {
-      await OrderService.bulkUpdateOrderStatus(selectedIds, status);
-      setSelectedIds([]);
-      triggerRefresh();
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setIsProcessingBulk(false);
-    }
+  const handleBulkDelete = () => {
+    if (!confirm(`Are you sure you want to delete ${selectedIds.length} orders?`)) return;
+    void runBulk(OrderService.bulkDeleteOrders(selectedIds), "cancelled");
   };
+
+  const handleBulkStatusUpdate = (status: DeliveryStatus) => void runBulk(OrderService.bulkUpdateOrderStatus(selectedIds, status), `marked as ${status.toLowerCase()}`);
 
   const handleDeleteSingle = async (id: string) => {
     if (!confirm("Are you sure you want to cancel/delete this order?")) return;
     try {
       await OrderService.voidOrder(id);
+      toast.success("Order cancelled");
       triggerRefresh();
-    } catch {}
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not cancel this order");
+    }
   };
 
   const handleSort = (column: string) => {
@@ -202,7 +202,7 @@ function OrdersList({ view = "all" }: { view?: OrdersView }) {
         <BulkOrderToolbar
           selectedCount={selectedIds.length}
           onClearSelection={handleClearSelection}
-          onBulkDelete={handleBulkDelete}
+          onBulkDelete={canDelete ? handleBulkDelete : undefined}
           onBulkStatusUpdate={handleBulkStatusUpdate}
           isProcessing={isProcessingBulk}
         />
@@ -221,7 +221,7 @@ function OrdersList({ view = "all" }: { view?: OrdersView }) {
             <div className={isLoading ? "opacity-60 transition-opacity" : ""}>
               <OrderTable
                 orders={orders}
-                onDelete={handleDeleteSingle}
+                onDelete={canDelete ? handleDeleteSingle : undefined}
                 onDeliver={setDeliverFor}
                 onShowPayments={setPaymentsFor}
                 onUpdatePrescription={setRxFor}
@@ -232,7 +232,7 @@ function OrdersList({ view = "all" }: { view?: OrdersView }) {
                     await OrderService.updateDeliveryStatus(id, status);
                     triggerRefresh();
                   } catch (e) {
-                    console.error(e);
+                    toast.error(e instanceof Error ? e.message : "Could not change the delivery status");
                   }
                 }}
                 selectedIds={selectedIds}

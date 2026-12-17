@@ -24,9 +24,11 @@ import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import { isOrder } from "@/lib/invoices/stage";
 import { OrderService } from "@/services/order.service";
+import { useAuth } from "@/lib/auth-context";
 
 export function OrderActionsBar({ invoice, onRecordPayment }: { invoice: ApiInvoice, onRecordPayment: () => void }) {
   const router = useRouter();
+  const { user } = useAuth();
   
   const handlePrint = () => {
     window.print();
@@ -119,7 +121,7 @@ export function OrderActionsBar({ invoice, onRecordPayment }: { invoice: ApiInvo
             <Copy className="mr-2 h-4 w-4" /> Duplicate Invoice
           </DropdownMenuItem>
           
-          {!isVoided && invoice.status !== "CANCELLED" && (
+          {user?.role === "ADMIN" && !isVoided && invoice.status !== "CANCELLED" && (
             <>
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={handleVoid} className="text-red-600 focus:text-red-700">

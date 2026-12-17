@@ -7,12 +7,14 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Badge } from "@/components/ui/badge";
+import type { DeliveryStatus } from "@/services/order.service";
 
 interface BulkOrderToolbarProps {
   selectedCount: number;
   onClearSelection: () => void;
-  onBulkDelete: () => void;
-  onBulkStatusUpdate: (status: string) => void;
+  /** Left out for people who may not cancel bills. */
+  onBulkDelete?: () => void;
+  onBulkStatusUpdate: (status: DeliveryStatus) => void;
   isProcessing?: boolean;
 }
 
@@ -45,25 +47,30 @@ export function BulkOrderToolbar({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={() => onBulkStatusUpdate("COMPLETED")}>
-              Mark as Completed
+            <DropdownMenuItem onClick={() => onBulkStatusUpdate("PENDING")}>
+              Mark as Pending
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => onBulkStatusUpdate("CANCELLED")}>
-              Mark as Cancelled
+            <DropdownMenuItem onClick={() => onBulkStatusUpdate("READY")}>
+              Mark as Ready
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => onBulkStatusUpdate("DELIVERED")}>
+              Mark as Delivered
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
 
-        <Button
-          variant="destructive"
-          size="sm"
-          onClick={onBulkDelete}
-          disabled={isProcessing}
-          className="w-full sm:w-auto"
-        >
-          <Trash2 className="h-4 w-4 sm:mr-2" />
-          <span className="hidden sm:inline">Delete Selected</span>
-        </Button>
+        {onBulkDelete && (
+          <Button
+            variant="destructive"
+            size="sm"
+            onClick={onBulkDelete}
+            disabled={isProcessing}
+            className="w-full sm:w-auto"
+          >
+            <Trash2 className="h-4 w-4 sm:mr-2" />
+            <span className="hidden sm:inline">Delete Selected</span>
+          </Button>
+        )}
 
         <Button
           variant="ghost"

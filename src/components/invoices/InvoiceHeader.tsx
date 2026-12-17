@@ -8,6 +8,7 @@ import { Invoice } from "@/types/invoice";
 import { Printer, XCircle } from "lucide-react";
 import { fetchClient } from "@/lib/api-client";
 import { toast } from "sonner";
+import { useAuth } from "@/lib/auth-context";
 
 interface InvoiceHeaderProps {
   invoice: Invoice;
@@ -17,6 +18,7 @@ interface InvoiceHeaderProps {
 
 export function InvoiceHeader({ invoice, onVoided, children }: InvoiceHeaderProps) {
   const router = useRouter();
+  const { user } = useAuth();
   const [cancelling, setCancelling] = useState(false);
   const cancelInvoice = async () => {
     if (!window.confirm("Cancel this invoice? This reverses stock where applicable.")) return;
@@ -49,10 +51,12 @@ export function InvoiceHeader({ invoice, onVoided, children }: InvoiceHeaderProp
               <Printer className="mr-2 h-4 w-4" />
               Print
             </Button>
-            <Button variant="destructive" onClick={cancelInvoice} disabled={cancelling}>
-              <XCircle className="mr-2 h-4 w-4" />
-              {cancelling ? "Cancelling..." : "Cancel"}
-            </Button>
+            {user?.role === "ADMIN" && (
+              <Button variant="destructive" onClick={cancelInvoice} disabled={cancelling}>
+                <XCircle className="mr-2 h-4 w-4" />
+                {cancelling ? "Cancelling..." : "Cancel"}
+              </Button>
+            )}
           </>
         )}
       </div>
