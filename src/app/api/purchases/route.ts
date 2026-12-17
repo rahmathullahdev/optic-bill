@@ -3,7 +3,7 @@ import { SanityStore } from '@/lib/sanity/db';
 import { categoryIdForms } from '@/lib/category-id';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { nextDocumentNumber } from '@/lib/sanity/documentNumber';
-import { buildPurchaseFields } from '@/lib/purchases/totals';
+import { buildPurchaseFields, gstUpdates } from '@/lib/purchases/totals';
 import { branchContext, branchTag } from '@/lib/branches';
 import { powerProblem } from '@/lib/purchases/powers';
 import { receivePurchaseItems, creditVendorPurchase } from '@/lib/purchases/apply-stock';
@@ -102,7 +102,7 @@ export async function POST(req: Request) {
     // Stock and supplier totals move only for a completed bill; a draft is
     // received later when it is completed.
     if (status !== 'DRAFT') {
-      await receivePurchaseItems(computed.items, { purchaseNumber: purchaseOrderNumber, purchaseId: newPurchase.id, taxRule: computed.taxRule, userId: authGuard.id, branch });
+      await receivePurchaseItems(computed.items, { purchaseNumber: purchaseOrderNumber, purchaseId: newPurchase.id, taxRule: computed.taxRule, userId: authGuard.id, branch, updateGstOf: gstUpdates(body) });
       await creditVendorPurchase(vendorId, computed.netAmount);
       await SanityStore.update('purchase', newPurchase.id, { receivedAt: new Date().toISOString() });
     }

@@ -129,6 +129,9 @@ export function normalizePurchaseItem(raw: any): PurchaseItemInput {
   };
 }
 
+/** Products that take the bill's GST %, as confirmed on the purchase screen. */
+export const gstUpdates = (body: any): string[] => (Array.isArray(body?.updateGstOf) ? body.updateGstOf.map(String) : []);
+
 const TAX_RULE_VALUES: PurchaseTaxRule[] = ['GST', 'IGST', 'NONE'];
 
 /**

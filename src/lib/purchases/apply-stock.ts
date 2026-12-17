@@ -12,7 +12,11 @@ export interface ReceiveContext {
   userId?: string;
   /** Where the goods arrive; stock is added there. */
   branch?: Branch | null;
+  /** Products whose GST % is changed to the bill's; staff are asked for each bill. */
+  updateGstOf?: string[];
 }
+
+const takesBillGst = (item: PurchaseItemInput, ctx: ReceiveContext) => item.gstPercent !== undefined && !!ctx.updateGstOf?.includes(item.productId);
 
 /**
  * Receives purchased items into stock: bumps product quantity, records an
@@ -51,9 +55,7 @@ export async function receivePurchaseItems(
         if (!product.mrp || Number(product.mrp) < item.retailPrice) patch.mrp = item.retailPrice;
       }
     }
-    if (item.gstPercent !== undefined && Number(product.gstPercent ?? -1) !== item.gstPercent && item.gstPercent >= 0) {
-      patch.gstPercent = item.gstPercent;
-    }
+    if (takesBillGst(item, ctx)) patch.gstPercent = item.gstPercent;
     if (Object.keys(patch).length > 0) await SanityStore.update('product', product.id, patch);
 
     if (tracked) {
@@ -150,6 +152,7 @@ export async function applyPurchaseEdit(
       if (next.retailPrice !== undefined && next.retailPrice > 0 && next.retailPrice !== prev?.retailPrice) {
         patch[(next.unitFactor || 1) > 1 ? 'boxPrice' : 'sellingPrice'] = next.retailPrice;
       }
+      if (takesBillGst(next, ctx)) patch.gstPercent = next.gstPercent;
     }
     if (Object.keys(patch).length > 0) await SanityStore.update('product', product.id, { ...patch, updatedAt: now });
   }

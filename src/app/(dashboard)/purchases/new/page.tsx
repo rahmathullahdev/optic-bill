@@ -17,6 +17,7 @@ import { formatCurrency } from "@/lib/utils";
 import { toast } from "sonner";
 import { SupplierPicker } from "@/components/purchases/SupplierPicker";
 import { PurchaseLineOptions, lineExtras, type PurchaseLineExtras } from "@/components/purchases/PurchaseLineOptions";
+import { PurchaseGstDialog, type GstDifference } from "@/components/purchases/PurchaseGstDialog";
 import { useBranches } from "@/hooks/useBranches";
 import { SearchPicker } from "@/components/shared/SearchPicker";
 import { QuickAddProductDialog } from "@/components/products/QuickAddProductDialog";
@@ -31,6 +32,8 @@ interface PurchaseRow extends PurchaseLineExtras {
   unitCostRupees: string;
   discountPercent: string;
   gstPercent: number;
+  /** GST % on the completed bill being edited. */
+  billedGst?: number;
   retailPriceRupees: string;
   trackInventory: boolean;
 }
@@ -77,6 +80,7 @@ function NewPurchaseForm() {
   const [loadingDraft, setLoadingDraft] = useState(!!loadId);
   const [loadedStatus, setLoadedStatus] = useState<string>("");
   const [editReason, setEditReason] = useState("");
+  const [gstQuestion, setGstQuestion] = useState<GstDifference[]>([]);
 
   // Resume a saved draft, or load a completed bill for editing
   useEffect(() => {
@@ -127,6 +131,7 @@ function NewPurchaseForm() {
             unitCostRupees: String(toRupees(it.unitCost)),
             discountPercent: it.discountPercent ? String(it.discountPercent) : "",
             gstPercent: Number(it.gstPercent ?? product?.gstPercent ?? 0),
+            billedGst: st === "DRAFT" ? undefined : Number(it.gstPercent) || 0,
             retailPriceRupees: it.retailPrice ? String(toRupees(it.retailPrice)) : product ? String(toRupees(product.sellingPrice)) : "",
             trackInventory: it.trackInventory !== false,
             ...lineExtras(product!, it),
@@ -197,13 +202,22 @@ function NewPurchaseForm() {
     [itemInputs, taxRule, additionalDiscount, otherCost]
   );
 
-  const handleSave = async (status: "DRAFT" | "COMPLETED") => {
+  /** Lines whose GST is not the product's. An edited bill only asks about rates changed in this edit. */
+  const gstDifferences = (): GstDifference[] =>
+    taxRule === "NONE" ? [] : rows
+      .filter((r) => r.gstPercent !== (Number(r.product.gstPercent) || 0) && r.gstPercent !== r.billedGst)
+      .map((r) => ({ productId: r.product.id, name: r.product.name, billGst: r.gstPercent, productGst: Number(r.product.gstPercent) || 0 }));
+
+  /** `updateGstOf` is the answer to the GST question; left out until it has been asked. */
+  const handleSave = async (status: "DRAFT" | "COMPLETED", updateGstOf?: string[]) => {
     if (status === "COMPLETED" || isEdit) {
       if (!vendor) return toast.error("Select a supplier first.");
       if (!billNumber.trim() && !challanNumber.trim()) return toast.error("Enter the supplier's bill number or challan number.");
       if (itemInputs.length === 0) return toast.error("Add at least one item.");
       const missingPrice = rows.find((r) => toPaise(r.unitCostRupees) <= 0);
       if (missingPrice) return toast.error(`Enter the purchase price for ${missingPrice.product.name}.`);
+      const different = gstDifferences();
+      if (!updateGstOf && different.length) return setGstQuestion(different);
     }
 
     const payload = {
@@ -218,6 +232,7 @@ function NewPurchaseForm() {
       notes: notes.trim() || undefined,
       status: isEdit ? undefined : status,
       items: itemInputs,
+      updateGstOf: updateGstOf?.length ? updateGstOf : undefined,
       additionalDiscount: toPaise(additionalDiscount),
       otherCost: toPaise(otherCost),
       taxLedgerId: taxLedgerId || null,
@@ -473,12 +488,12 @@ function NewPurchaseForm() {
                           <Input
                             type="number"
                             min={0}
-                            max={28}
+                            max={100}
                             step="1"
                             aria-label="GST percent"
                             value={row.gstPercent}
                             disabled={taxRule === "NONE"}
-                            onChange={(e) => updateRow(row.rowId, { gstPercent: Math.max(0, parseFloat(e.target.value) || 0) })}
+                            onChange={(e) => updateRow(row.rowId, { gstPercent: Math.min(100, Math.max(0, parseFloat(e.target.value) || 0)) })}
                           />
                         </div>
                         <div className="lg:col-span-2">
@@ -542,6 +557,16 @@ function NewPurchaseForm() {
           </CardContent>
         </Card>
       </div>
+
+      <PurchaseGstDialog
+        lines={gstQuestion}
+        onClose={() => setGstQuestion([])}
+        onAnswer={(update) => {
+          const ids = gstQuestion.map((l) => l.productId);
+          setGstQuestion([]);
+          void handleSave("COMPLETED", update ? ids : []);
+        }}
+      />
 
       <QuickAddProductDialog
         open={quickAddOpen}

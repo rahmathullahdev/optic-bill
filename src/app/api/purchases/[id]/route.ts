@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
-import { buildPurchaseFields } from '@/lib/purchases/totals';
+import { buildPurchaseFields, gstUpdates } from '@/lib/purchases/totals';
 import { branchContext, branchTag } from '@/lib/branches';
 import { powerProblem } from '@/lib/purchases/powers';
 import { receivePurchaseItems, creditVendorPurchase, applyPurchaseEdit } from '@/lib/purchases/apply-stock';
@@ -92,7 +92,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       if (!vendorId) return NextResponse.json({ success: false, message: 'Supplier is required to complete this purchase' }, { status: 400 });
       if (items.length === 0) return NextResponse.json({ success: false, message: 'Add at least one item before completing' }, { status: 400 });
       const taxRule = updatedFields.taxRule ?? purchase.taxRule;
-      await receivePurchaseItems(items, { purchaseNumber: purchase.purchaseOrderNumber || purchase.id, purchaseId: purchase.id, taxRule, userId: authGuard.id, branch });
+      await receivePurchaseItems(items, { purchaseNumber: purchase.purchaseOrderNumber || purchase.id, purchaseId: purchase.id, taxRule, userId: authGuard.id, branch, updateGstOf: gstUpdates(body) });
       await creditVendorPurchase(vendorId, Number(updatedFields.netAmount ?? purchase.netAmount ?? purchase.totalAmount ?? 0));
       updatedFields.receivedAt = new Date().toISOString();
     }
@@ -118,7 +118,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       const after = snapshot({ ...purchase, ...updatedFields });
       if (JSON.stringify(before) !== JSON.stringify(after)) {
         if (itemsChanged) {
-          await applyPurchaseEdit(before.items, after.items, { purchaseNumber: purchase.billNumber || purchase.purchaseOrderNumber || purchase.id, purchaseId: purchase.id, taxRule: after.taxRule, userId: authGuard.id, branch });
+          await applyPurchaseEdit(before.items, after.items, { purchaseNumber: purchase.billNumber || purchase.purchaseOrderNumber || purchase.id, purchaseId: purchase.id, taxRule: after.taxRule, userId: authGuard.id, branch, updateGstOf: gstUpdates(body) });
           const delta = after.netAmount - before.netAmount;
           if (delta !== 0) await creditVendorPurchase(after.vendorId || undefined, delta);
         }
