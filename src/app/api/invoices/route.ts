@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { SanityStore, nextDocumentNumber } from '@/lib/sanity/db';
+import { branchFilter, reportBranch } from '@/lib/branches';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 
 const PAID = 'coalesce(paidAmount, amountPaid, 0)';
@@ -115,6 +116,9 @@ export async function GET(req: Request) {
       });
       params.raw = search;
     }
+
+    const ofBranch = branchFilter(await reportBranch(req));
+    if (ofBranch.filter) { filters.push(ofBranch.filter); Object.assign(params, ofBranch.params); }
 
     const orderClause = `order(${sortExpr(sortBy, sortDirection)} ${sortDirection})`;
     const start = (page - 1) * limit;

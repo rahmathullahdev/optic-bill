@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { SanityStore, nextDocumentNumber } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
-import { branchTag, requestBranch } from '@/lib/branches';
+import { branchTag, reportBranch, requestBranch } from '@/lib/branches';
 import { findOrCreateCustomer } from '@/lib/customers/duplicates';
 
 export async function GET(req: Request) {
@@ -27,7 +27,8 @@ export async function GET(req: Request) {
       params.customerId = customerId;
     }
 
-    let prescriptions = await SanityStore.fetchAll('prescription', filter, params);
+    const { only } = await reportBranch(req);
+    let prescriptions = (await SanityStore.fetchAll<any>('prescription', filter, params)).filter(only);
 
     // Older records carry only customerId; fill the customer's name and mobile
     // from the customer document so lists never show a raw id.

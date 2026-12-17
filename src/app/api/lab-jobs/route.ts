@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { SanityStore, nextDocumentNumber } from '@/lib/sanity/db';
+import { branchContext, branchFilter, branchTag, reportBranch, requestBranch } from '@/lib/branches';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { isLabJobStatus } from '@/lib/lab-jobs/status';
 
@@ -72,6 +73,8 @@ export async function GET(req: Request) {
     if (expectedTo) { filters.push('expectedDate <= $expectedTo'); params.expectedTo = `${expectedTo}T23:59:59`; }
     if (dateFrom) { filters.push('createdAt >= $dateFrom'); params.dateFrom = dateFrom; }
     if (dateTo) { filters.push('createdAt <= $dateTo'); params.dateTo = `${dateTo}T23:59:59`; }
+    const ofBranch = branchFilter(await reportBranch(req));
+    if (ofBranch.filter) { filters.push(ofBranch.filter); Object.assign(params, ofBranch.params); }
     const filter = filters.join(' && ');
 
     if (page > 0 && limit > 0) {
@@ -96,8 +99,10 @@ export async function POST(req: Request) {
     const body = await req.json();
     const jobTicketNumber = body.jobTicketNumber || await nextDocumentNumber('lab-job', 'JOB', 1000);
     const invoice: any = body.invoiceId ? await SanityStore.fetchOne('invoice', String(body.invoiceId)) : null;
+    const at = invoice ? await branchContext(invoice.branchId) : await requestBranch(req);
     const newJob = await SanityStore.create('labJob', {
       ...body,
+      ...branchTag(at.branch),
       jobTicketNumber,
       status: body.status || 'PENDING',
       invoiceId: invoice ? String(invoice.id) : undefined,

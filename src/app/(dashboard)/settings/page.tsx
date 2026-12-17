@@ -80,6 +80,7 @@ export default function SettingsPage() {
         timezone: settings.timezone,
         printerSize: settings.printerSize,
         multiBranchEnabled: settings.multiBranchEnabled,
+        lowStockAlerts: settings.lowStockAlerts !== false,
         discountRules: settings.discountRules ?? null,
         numberPrefixes: settings.numberPrefixes ?? {},
         defaultDeliveryDays: settings.defaultDeliveryDays ?? null,
@@ -425,9 +426,13 @@ export default function SettingsPage() {
                   <div className="flex items-center justify-between">
                     <div className="space-y-0.5">
                       <Label className="text-base">Low Stock Alerts</Label>
-                      <p className="text-sm text-muted-foreground">Receive notifications when inventory falls below minimum threshold.</p>
+                      <p className="text-sm text-muted-foreground">List products at or below their minimum stock on the dashboard.</p>
                     </div>
-                    <Switch defaultChecked />
+                    <Switch
+                      id="low-stock-alerts"
+                      checked={settings.lowStockAlerts !== false}
+                      onCheckedChange={(val) => setSettings(prev => prev ? {...prev, lowStockAlerts: val} : null)}
+                    />
                   </div>
                   <div className="flex items-center justify-between">
                     <div className="space-y-0.5">

@@ -68,11 +68,11 @@ export interface OrderListParams {
 }
 
 export class OrderService {
-  static async getOrders(params?: OrderListParams): Promise<{ data: ApiInvoice[]; total: number }> {
+  static async getOrders(params?: OrderListParams, options: { reportBranch?: boolean } = {}): Promise<{ data: ApiInvoice[]; total: number }> {
     const query = new URLSearchParams();
     if (params) Object.entries(params).forEach(([key, value]) => { if (value !== undefined && value !== null && value !== "" && value !== "all") query.append(key, value.toString()); });
     const queryString = query.toString();
-    const response = await fetchClient<ApiResponse<ApiInvoice[]>>(queryString ? `/invoices?${queryString}` : "/invoices");
+    const response = await fetchClient<ApiResponse<ApiInvoice[]>>(queryString ? `/invoices?${queryString}` : "/invoices", options);
     const rows = Array.isArray(response.data) ? response.data : ((response as any).data?.data ?? []);
     return { data: rows.map((i:any)=>({ ...i, id: String(i.id ?? i._id ?? "") })), total: response.meta?.totalRecords || rows.length || 0 };
   }

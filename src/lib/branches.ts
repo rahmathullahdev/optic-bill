@@ -50,6 +50,13 @@ export function belongsTo(all: Branch[], branchId: string | null | undefined): (
 export type BranchOnly = (record: { branchId?: unknown } | null | undefined) => boolean;
 export const everyBranch: BranchOnly = () => true;
 
+/** The same rule as `belongsTo`, as a GROQ filter for lists that page in the database. Empty when no branch is chosen. */
+export function branchFilter({ branch, all }: BranchContext): { filter: string; params: Record<string, unknown> } {
+  if (!branch) return { filter: '', params: {} };
+  if (!branch.isMain) return { filter: 'branchId == $branchId', params: { branchId: branch.id } };
+  return { filter: '!(coalesce(branchId, "") in $otherBranches)', params: { otherBranches: all.filter((b) => !b.isMain).map((b) => b.id) } };
+}
+
 /** The branch a report is limited to, chosen on the report page; none means the whole shop. */
 export async function reportBranch(req: Request): Promise<BranchContext & { only: BranchOnly }> {
   const id = req.headers.get('x-report-branch');

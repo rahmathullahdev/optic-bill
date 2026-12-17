@@ -37,6 +37,7 @@ import {
   CustomerReportData,
   RevenueTrendData,
 } from "@/services/report.service";
+import { SettingsService } from "@/services/settings.service";
 import { OrderService } from "@/services/order.service";
 import { fetchClient } from "@/lib/api-client";
 import { ApiInvoice } from "@/types/order";
@@ -86,7 +87,8 @@ function Dashboard() {
   const [salesData, setSalesData] = useState<SalesReportData | null>(null);
   const [trendData, setTrendData] = useState<RevenueTrendData[]>([]);
   const [customerData, setCustomerData] = useState<CustomerReportData | null>(null);
-  const [lowStock, setLowStock] = useState<any[]>([]);
+  /** Null when the alerts are switched off in Settings, or this person may not see stock reports. */
+  const [lowStock, setLowStock] = useState<any[] | null>(null);
   const [recentOrders, setRecentOrders] = useState<ApiInvoice[]>([]);
   const [labJobs, setLabJobs] = useState<LabJobSummaryItem[]>([]);
   const [recentPrescriptions, setRecentPrescriptions] = useState<PrescriptionSummaryItem[]>([]);
@@ -107,14 +109,16 @@ function Dashboard() {
           fetchedOrders,
           fetchedLabJobs,
           fetchedPrescriptions,
+          fetchedSettings,
         ] = await Promise.allSettled([
           ReportService.getSalesReport(start, end),
           ReportService.getRevenueTrend(start, end, "daily"),
           ReportService.getCustomerReport("all", "all", start, end),
           ReportService.getLowStockReport(),
-          OrderService.getOrders({ limit: 5, sortBy: "date", sortDirection: "desc" }),
-          fetchClient<{ success: boolean; data: LabJobSummaryItem[] }>("/lab-jobs"),
-          fetchClient<{ success: boolean; data: PrescriptionSummaryItem[] }>("/prescriptions?limit=4"),
+          OrderService.getOrders({ limit: 5, sortBy: "date", sortDirection: "desc" }, { reportBranch: true }),
+          fetchClient<{ success: boolean; data: LabJobSummaryItem[] }>("/lab-jobs", { reportBranch: true }),
+          fetchClient<{ success: boolean; data: PrescriptionSummaryItem[] }>("/prescriptions?limit=4", { reportBranch: true }),
+          SettingsService.getSettings(),
         ]);
 
         if (!active) return;
@@ -122,7 +126,8 @@ function Dashboard() {
         if (fetchedSales.status === "fulfilled") setSalesData(fetchedSales.value);
         if (fetchedTrend.status === "fulfilled") setTrendData(fetchedTrend.value || []);
         if (fetchedCustomers.status === "fulfilled") setCustomerData(fetchedCustomers.value);
-        if (fetchedLowStock.status === "fulfilled") setLowStock(fetchedLowStock.value || []);
+        const alertsOn = fetchedSettings.status !== "fulfilled" || fetchedSettings.value?.lowStockAlerts !== false;
+        setLowStock(alertsOn && fetchedLowStock.status === "fulfilled" ? fetchedLowStock.value || [] : null);
         if (fetchedOrders.status === "fulfilled") setRecentOrders(fetchedOrders.value?.data || []);
         if (fetchedLabJobs.status === "fulfilled") setLabJobs(fetchedLabJobs.value?.data || []);
         if (fetchedPrescriptions.status === "fulfilled") {
@@ -164,14 +169,16 @@ function Dashboard() {
     const counts = { pending: 0, inProgress: 0, ready: 0, delivered: 0 };
     for (const job of labJobs) {
       const s = String(job.status || "PENDING").toUpperCase();
+      if (s === "CANCELLED") continue;
       if (s === "PENDING") counts.pending++;
-      else if (s === "SENT_TO_LAB" || s === "IN_PROGRESS") counts.inProgress++;
       else if (s === "READY") counts.ready++;
       else if (s === "DELIVERED") counts.delivered++;
+      // Sent to lab, processing or received back.
+      else counts.inProgress++;
     }
     return {
       ...counts,
-      total: labJobs.length,
+      total: counts.pending + counts.inProgress + counts.ready + counts.delivered,
       active: counts.pending + counts.inProgress,
     };
   }, [labJobs]);
@@ -495,7 +502,7 @@ function Dashboard() {
 
       {/* Row 4: Recent Invoices & Low Stock Alerts */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-        <div className="lg:col-span-2 min-w-0">
+        <div className={`min-w-0 ${lowStock ? "lg:col-span-2" : "lg:col-span-3"}`}>
           <SectionCard
             title="Recent Activity"
             description="Latest invoices and counter transactions."
@@ -521,7 +528,7 @@ function Dashboard() {
           </SectionCard>
         </div>
 
-        <div className="lg:col-span-1 min-w-0">
+        {lowStock && <div className="lg:col-span-1 min-w-0">
           <SectionCard
             title="Low Stock Alerts"
             description="Products that need restocking."
@@ -579,7 +586,7 @@ function Dashboard() {
               </div>
             )}
           </SectionCard>
-        </div>
+        </div>}
       </div>
     </PageContainer>
   );

@@ -198,6 +198,7 @@ export async function applyInvoiceEdit(
     customerId: invoice.customerId, customerName: invoice.customerName, customerPhone: invoice.customerPhone,
     productId: c.product.id, productName: c.product.name, quantity: c.to,
     status: 'PENDING', expectedDate: invoice.deliveryDate,
+    ...(invoice.branchId ? { branchId: invoice.branchId, branchName: invoice.branchName } : {}),
     notes: `Added when invoice ${label} was edited`, createdBy: opts.user.id,
   }));
   const removedJobs = jobChanges.filter((c) => c.job && c.to === 0).map((c) => c.job);

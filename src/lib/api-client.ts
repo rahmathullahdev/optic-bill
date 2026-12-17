@@ -21,6 +21,8 @@ async function getApiBaseUrl(): Promise<string> {
 
 interface FetchOptions extends RequestInit {
   data?: any;
+  /** Limit a list to the branch chosen under "Figures for", as reports are. */
+  reportBranch?: boolean;
 }
 
 export class ApiError extends Error {
@@ -53,7 +55,7 @@ function isLocked(): boolean {
 }
 
 /** Who is signed in, the branch picked in the header bar, and the branch a report is limited to. */
-function sessionHeaders(endpoint: string): Record<string, string> {
+function sessionHeaders(endpoint: string, forReport = false): Record<string, string> {
   const headers: Record<string, string> = {};
   if (typeof window === "undefined") return headers;
   try {
@@ -66,7 +68,7 @@ function sessionHeaders(endpoint: string): Record<string, string> {
     const branch = JSON.parse(localStorage.getItem("activeBranch") || "null");
     if (branch?.id) headers["X-Branch-Id"] = String(branch.id);
     const reportBranch = sessionStorage.getItem("reportBranch");
-    if (reportBranch && /^\/?(reports|exports|accounts)\//.test(endpoint)) headers["X-Report-Branch"] = reportBranch;
+    if (reportBranch && (forReport || /^\/?(reports|exports|accounts)\//.test(endpoint))) headers["X-Report-Branch"] = reportBranch;
   } catch {
     // A damaged entry means the main branch.
   }
@@ -74,9 +76,9 @@ function sessionHeaders(endpoint: string): Record<string, string> {
 }
 
 export async function fetchClient<T>(endpoint: string, options: FetchOptions = {}): Promise<T> {
-  const { data, ...rest } = options;
+  const { data, reportBranch, ...rest } = options;
 
-  const defaultHeaders = sessionHeaders(endpoint);
+  const defaultHeaders = sessionHeaders(endpoint, reportBranch);
 
   const restHeaders = rest.headers as any || {};
   let mergedHeaders: Record<string, string> = { ...defaultHeaders };
