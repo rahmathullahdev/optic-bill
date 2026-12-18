@@ -33,7 +33,7 @@ export function CustomerInvoiceCard({
           <UserIcon className="h-5 w-5 text-muted-foreground mt-0.5" />
           <div>
             <p className="font-medium text-foreground">{displayName}</p>
-            {customer && <p className="text-sm text-muted-foreground">ID: {customer.id}</p>}
+            {customer?.customerCode && <p className="text-sm text-muted-foreground">ID: {customer.customerCode}</p>}
           </div>
         </div>
         

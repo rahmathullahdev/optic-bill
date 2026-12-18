@@ -59,7 +59,7 @@ export default function PrescriptionDetailPage({ params }: { params: Promise<{ i
   }
 
   return (
-    <PageContainer title="Prescription Details" description={`Viewing Rx ${prescription.id}`}>
+    <PageContainer title="Prescription Details" description={prescription.prescriptionNumber ? `Viewing ${prescription.prescriptionNumber}` : undefined}>
       <div className="mb-6">
         <Button variant="ghost" asChild className="-ml-4 text-muted-foreground hover:text-foreground">
           <Link href="/prescriptions">

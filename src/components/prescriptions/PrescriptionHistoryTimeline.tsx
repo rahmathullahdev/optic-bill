@@ -45,7 +45,7 @@ export function PrescriptionHistoryTimeline({ prescriptions }: PrescriptionHisto
                     {!isLatest && <Badge variant="secondary">Archived</Badge>}
                   </div>
                   <p className="text-sm text-muted-foreground mt-1">
-                    Rx ID: {rx.id}
+                    Rx number: {rx.prescriptionNumber || "-"}
                   </p>
                 </div>
                 <Button variant="outline" size="sm" asChild>
