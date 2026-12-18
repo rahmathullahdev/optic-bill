@@ -416,7 +416,16 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
   const errors = form.formState.errors;
 
   return (
-    <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6 w-full pb-20">
+    <form
+      onSubmit={form.handleSubmit(onSubmit)}
+      // Enter in a box does not save (as in the reference ERP); only the Save button does.
+      // Boxes in pop-ups belong to their own form (or none) and keep their Enter.
+      onKeyDown={(e) => {
+        const t = e.target as HTMLInputElement;
+        if (e.key === "Enter" && t.tagName === "INPUT" && t.form === e.currentTarget && t.type !== "submit" && t.type !== "button") e.preventDefault();
+      }}
+      className="space-y-6 w-full pb-20"
+    >
       {/* Customer block: type the mobile number first; a known number fills the rest in. */}
       <Card>
         <CardHeader className="py-3 border-b bg-muted/10">
