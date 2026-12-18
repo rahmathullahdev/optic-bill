@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { LOGO_MAX_CHARS, printLayoutOf, type PrintLayout } from "@/lib/settings/print-layout";
+import { LOGO_MAX_CHARS, printLayoutOf, rxDefaultMargin, RX_PAPERS, type PrintLayout, type RxPaperCode } from "@/lib/settings/print-layout";
 import type { ApiSettings } from "@/services/settings.service";
 
 type Page = keyof PrintLayout;
@@ -35,6 +35,17 @@ const SAMPLE_RX = {
   tests: [{ testType: "SPECTACLE", rightEyeDv: eye("-1.25", "-0.50", "90", "6/6"), leftEyeDv: eye("-1.00", "", "", "6/6"), rightEyeAdd: "+1.00", leftEyeAdd: "+1.00", totalPd: "62" }],
 } as any;
 
+/** A size in mm typed into a box; an empty box counts as 0 so the save check can name it. */
+function MmInput({ id, label, value, onChange, hint }: { id: string; label: string; value: number; onChange: (v: number) => void; hint?: string }) {
+  return (
+    <div className="space-y-1">
+      <Label htmlFor={id} className="text-xs">{label}</Label>
+      <Input id={id} type="number" inputMode="decimal" min={0} step={1} value={Number.isFinite(value) ? String(value) : ""} onChange={(e) => onChange(e.target.value === "" ? 0 : Number(e.target.value))} />
+      {hint && <p className="text-[11px] text-muted-foreground">{hint}</p>}
+    </div>
+  );
+}
+
 /** A picture small enough to keep with the settings, as a data URL. */
 async function shrinkLogo(file: File): Promise<string> {
   const picture = await createImageBitmap(file);
@@ -56,8 +67,9 @@ async function shrinkLogo(file: File): Promise<string> {
 export function PrintLayoutSettings({ settings, onChange, onSave }: { settings: ApiSettings; onChange: (patch: Partial<ApiSettings>) => void; onSave: () => void }) {
   const [page, setPage] = useState<Page>("invoice");
   const layout = printLayoutOf(settings);
-  const values = layout[page] as Record<string, string | boolean>;
-  const set = (patch: Record<string, string | boolean>) => onChange({ printLayout: { ...layout, [page]: { ...layout[page], ...patch } } as PrintLayout });
+  const values = layout[page] as unknown as Record<string, string | boolean>;
+  const rx = layout.prescription;
+  const set = (patch: Record<string, string | boolean | number>) => onChange({ printLayout: { ...layout, [page]: { ...layout[page], ...patch } } as PrintLayout });
   const pickLogo = async (file?: File) => {
     if (!file) return;
     try { onChange({ logo: await shrinkLogo(file) }); } catch { toast.error("This picture cannot be used. Choose a PNG or JPEG file."); }
@@ -90,7 +102,42 @@ export function PrintLayoutSettings({ settings, onChange, onSave }: { settings: 
                   <Select value={layout.invoice.size} onValueChange={(v) => v && set({ size: v })}><SelectTrigger id="layout-size" className="w-full"><SelectValue>{SIZES[layout.invoice.size]}</SelectValue></SelectTrigger><SelectContent>{Object.entries(SIZES).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}</SelectContent></Select></div>
               </>
             )}
+            {page === "prescription" && (
+              <div className="space-y-2"><Label>Paper</Label>
+                {/* Picking a paper fills in the margins that suit it; they can be changed below. */}
+                <Select value={rx.paper} onValueChange={(v) => { if (!v) return; const m = rxDefaultMargin(v as RxPaperCode); set({ paper: v, marginLeft: m, marginTop: m, marginRight: m }); }}>
+                  <SelectTrigger id="layout-rx-paper" className="w-full"><SelectValue>{RX_PAPERS[rx.paper].label}</SelectValue></SelectTrigger>
+                  <SelectContent>{(Object.keys(RX_PAPERS) as RxPaperCode[]).map((c) => <SelectItem key={c} value={c}>{RX_PAPERS[c].label}{RX_PAPERS[c].w ? ` (${RX_PAPERS[c].w}${RX_PAPERS[c].h ? ` × ${RX_PAPERS[c].h}` : ""} mm)` : ""}</SelectItem>)}</SelectContent>
+                </Select>
+                <p className="text-[11px] text-muted-foreground">Staff can still pick another paper when printing.</p>
+              </div>
+            )}
           </div>
+          {page === "prescription" && (
+            <div className="grid gap-4 md:grid-cols-3">
+              {rx.paper === "CUSTOM" && (
+                <div className="space-y-2"><p className="text-sm font-medium">Custom paper</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <MmInput id="layout-rx-width" label="Width (mm)" value={rx.paperWidth} onChange={(v) => set({ paperWidth: v })} />
+                    <MmInput id="layout-rx-height" label="Height (mm)" value={rx.paperHeight} onChange={(v) => set({ paperHeight: v })} hint="0 for roll paper" />
+                  </div>
+                </div>
+              )}
+              <div className="space-y-2"><p className="text-sm font-medium">Margins</p>
+                <div className="grid grid-cols-3 gap-2">
+                  <MmInput id="layout-rx-margin-left" label="Left (mm)" value={rx.marginLeft} onChange={(v) => set({ marginLeft: v })} />
+                  <MmInput id="layout-rx-margin-top" label="Top (mm)" value={rx.marginTop} onChange={(v) => set({ marginTop: v })} />
+                  <MmInput id="layout-rx-margin-right" label="Right (mm)" value={rx.marginRight} onChange={(v) => set({ marginRight: v })} />
+                </div>
+              </div>
+              <div className="space-y-2"><p className="text-sm font-medium">Prescription card</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <MmInput id="layout-rx-card-width" label="Width (mm)" value={rx.cardWidth} onChange={(v) => set({ cardWidth: v })} />
+                  <MmInput id="layout-rx-card-height" label="Height (mm)" value={rx.cardHeight} onChange={(v) => set({ cardHeight: v })} />
+                </div>
+              </div>
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             {(TICKS[page] as [string, string][]).map(([key, label]) => (
               <label key={key} className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4" data-testid={`tick-${key}`} checked={Boolean(values[key])} onChange={(e) => set({ [key]: e.target.checked })} />{label}</label>
@@ -102,7 +149,12 @@ export function PrintLayoutSettings({ settings, onChange, onSave }: { settings: 
             <div inert className="max-h-[640px] overflow-auto rounded-lg border bg-muted/40 p-4 [&_.print\:block]:block" data-testid="layout-sample">
               {page === "invoice" && <PrintableInvoice invoice={SAMPLE_BILL} customer={SAMPLE_CUSTOMER} lineItems={SAMPLE_LINES} settings={settings} />}
               {page === "receipt" && <PrintableReceipt invoice={SAMPLE_BILL} customer={SAMPLE_CUSTOMER} lineItems={SAMPLE_LINES} settings={settings} />}
-              {page === "prescription" && <PrintableRx prescriptions={[SAMPLE_RX]} shop={settings} type="rx" />}
+              {page === "prescription" && (
+                <div className="space-y-4">
+                  <PrintableRx prescriptions={[SAMPLE_RX]} shop={settings} type="rx" />
+                  <div data-testid="layout-sample-card"><PrintableRx prescriptions={[SAMPLE_RX]} shop={settings} type="card" /></div>
+                </div>
+              )}
             </div>
           </div>
         </div>
