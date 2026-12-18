@@ -124,6 +124,12 @@
     @apply bg-background text-foreground antialiased overflow-hidden h-[100dvh];
     -webkit-tap-highlight-color: transparent;
   }
+  /* On paper the page runs its full length instead of one screen. */
+  @media print {
+    body {
+      @apply h-auto overflow-visible bg-white;
+    }
+  }
   html {
     @apply font-sans;
     -webkit-text-size-adjust: 100%;
