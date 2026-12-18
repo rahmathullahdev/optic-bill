@@ -93,14 +93,16 @@ function Facts({ rows }: { rows: [string, string | null | undefined][] }) {
   );
 }
 
-/** One A4 page: the prescription alone, or the medical report with every test taken. */
-function RxPage({ rx, shop, report }: { rx: Prescription; shop: RxShop | null; report: boolean }) {
+/** One A4 page: the prescription alone, or the medical report with every test taken.
+ *  The sheet is printed with no page margin (so the browser adds no header or footer
+ *  lines); the 10 mm border is inside the page instead. */
+function RxPage({ rx, shop, report, last }: { rx: Prescription; shop: RxShop | null; report: boolean; last?: boolean }) {
   const r = rx as any;
   const show = printLayoutOf(shop).prescription;
   const main = primaryTest(rx.tests);
   const others = report ? (rx.tests || []).filter((t) => t !== main) : [];
   return (
-    <section data-testid="rx-page" className="mx-auto flex min-h-[277mm] w-[190mm] flex-col gap-5 bg-white p-6 text-black print:p-0" style={{ breakAfter: "page" }}>
+    <section data-testid="rx-page" className="mx-auto flex min-h-[277mm] w-[190mm] flex-col gap-5 bg-white p-6 text-black print:min-h-[285mm] print:w-[210mm] print:p-[10mm]" style={last ? undefined : { breakAfter: "page" }}>
       <header className="border-b-2 border-black pb-3 text-center">
         {/* eslint-disable-next-line @next/next/no-img-element -- a data URL, printed as is */}
         {show.logo && shop?.logo && <img src={shop.logo} alt="" className="mx-auto mb-2 max-h-16 max-w-48 object-contain" />}
@@ -177,9 +179,21 @@ function RxCard({ rx, shop }: { rx: Prescription; shop: RxShop | null }) {
   );
 }
 
+const CARDS_PER_SHEET = 8;
+
 export function PrintableRx({ prescriptions, shop, type }: { prescriptions: Prescription[]; shop: RxShop | null; type: RxPrintType }) {
   if (type === "card") {
-    return <div className="flex flex-wrap gap-[4mm] bg-white p-2">{prescriptions.map((rx) => <RxCard key={rx.id} rx={rx} shop={shop} />)}</div>;
+    // 8 cards (2 x 4) per A4 sheet, each sheet with its own 10 mm border.
+    const sheets = Array.from({ length: Math.ceil(prescriptions.length / CARDS_PER_SHEET) }, (_, i) => prescriptions.slice(i * CARDS_PER_SHEET, (i + 1) * CARDS_PER_SHEET));
+    return (
+      <div>
+        {sheets.map((sheet, i) => (
+          <div key={i} data-testid="rx-card-sheet" className="flex flex-wrap content-start gap-[4mm] bg-white p-2 print:p-[10mm]" style={i < sheets.length - 1 ? { breakAfter: "page" } : undefined}>
+            {sheet.map((rx) => <RxCard key={rx.id} rx={rx} shop={shop} />)}
+          </div>
+        ))}
+      </div>
+    );
   }
-  return <div>{prescriptions.map((rx) => <RxPage key={rx.id} rx={rx} shop={shop} report={type === "report"} />)}</div>;
+  return <div>{prescriptions.map((rx, i) => <RxPage key={rx.id} rx={rx} shop={shop} report={type === "report"} last={i === prescriptions.length - 1} />)}</div>;
 }

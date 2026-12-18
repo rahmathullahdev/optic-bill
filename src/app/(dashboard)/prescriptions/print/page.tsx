@@ -11,6 +11,10 @@ import { PrescriptionService } from "@/services/prescription.service";
 import { SettingsService, type ApiSettings } from "@/services/settings.service";
 import type { Prescription } from "@/types/prescription";
 
+/** No page margin, so the browser has no room for its own header and footer lines
+ *  (date, title, page address); each printed sheet keeps a 10 mm border inside. */
+const PRINT_PAGE_STYLE = "@page { size: A4; margin: 0; } html, body { background: #fff !important; }";
+
 /** /prescriptions/print?ids=a,b&type=rx|report|card: one or many prescriptions, ready to print or save as PDF. */
 function PrintView() {
   const router = useRouter();
@@ -37,16 +41,19 @@ function PrintView() {
   const print = useReactToPrint({
     contentRef: ref,
     documentTitle: rows?.length === 1 ? `${type}_${rows[0].prescriptionNumber || rows[0].id}` : `prescriptions_${type}`,
-    pageStyle: "@page { size: A4; margin: 10mm; }",
+    pageStyle: PRINT_PAGE_STYLE,
   });
 
   return (
     <PageContainer
+      hideHeaderInPrint
       title="Print prescription"
       description={rows ? `${rows.length} prescription${rows.length === 1 ? "" : "s"}. Choose "Save as PDF" in the print window to get a file.` : "Loading..."}
       action={<Button id="rx-print" onClick={() => print()} disabled={!rows?.length}><Printer className="mr-2 h-4 w-4" /> Print or save PDF</Button>}
     >
-      <div className="mb-4 flex flex-wrap gap-2">
+      {/* Ctrl+P on this page prints the prescription alone, the same as the Print button. */}
+      <style>{`@media print { ${PRINT_PAGE_STYLE} }`}</style>
+      <div className="mb-4 flex flex-wrap gap-2 print:hidden">
         {RX_PRINT_TYPES.map((t) => (
           <Button key={t.value} size="sm" variant={t.value === type ? "default" : "outline"} onClick={() => router.replace(`/prescriptions/print?ids=${encodeURIComponent(ids)}&type=${t.value}`)}>{t.label}</Button>
         ))}
@@ -54,7 +61,7 @@ function PrintView() {
       {rows && rows.length === 0 ? (
         <div className="rounded-lg border p-8 text-center text-muted-foreground">Prescription not found.</div>
       ) : (
-        <div className="overflow-x-auto rounded-lg border bg-muted/40 p-4"><div ref={ref}><PrintableRx prescriptions={rows || []} shop={shop} type={type} /></div></div>
+        <div className="overflow-x-auto rounded-lg border bg-muted/40 p-4 print:overflow-visible print:rounded-none print:border-0 print:bg-transparent print:p-0"><div ref={ref}><PrintableRx prescriptions={rows || []} shop={shop} type={type} /></div></div>
       )}
     </PageContainer>
   );

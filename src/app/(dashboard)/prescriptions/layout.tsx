@@ -19,7 +19,7 @@ export default function PrescriptionsLayout({ children }: { children: React.Reac
 
   return (
     <div className="flex flex-col h-full space-y-6">
-      <div className="border-b">
+      <div className="border-b print:hidden">
         <div className="flex h-16 items-center px-4">
           <nav className="flex space-x-4 lg:space-x-6" aria-label="Prescriptions Navigation">
             {tabs.map((tab) => (
@@ -38,7 +38,7 @@ export default function PrescriptionsLayout({ children }: { children: React.Reac
           </nav>
         </div>
       </div>
-      <div className="flex-1 p-4 md:p-6 lg:p-8 pt-0">{children}</div>
+      <div className="flex-1 p-4 md:p-6 lg:p-8 pt-0 print:p-0">{children}</div>
     </div>
   );
 }
