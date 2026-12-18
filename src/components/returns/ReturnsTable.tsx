@@ -69,22 +69,22 @@ export function ReturnsTable({ rows, billHeader, partyHeader, extraHeader, foote
       <table className="min-w-full divide-y divide-border text-sm">
         <thead className="bg-muted/50 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           <tr>
-            <th className="px-4 py-3 text-left">Return No</th>
-            <th className="px-4 py-3 text-left">{billHeader}</th>
-            <th className="px-4 py-3 text-left">{partyHeader}</th>
-            <th className="px-4 py-3 text-left">Items</th>
-            <th className="px-4 py-3 text-left">Return Date</th>
-            <th className="px-4 py-3 text-left">Reason</th>
-            {extraHeader && <th className="px-4 py-3 text-left">{extraHeader}</th>}
-            <th className="px-4 py-3 text-right">Amount</th>
-            <th className="px-4 py-3 text-right">Notes</th>
+            <th className="px-3 py-3 text-left">Return No</th>
+            <th className="px-3 py-3 text-left">{billHeader}</th>
+            <th className="px-3 py-3 text-left">{partyHeader}</th>
+            <th className="px-3 py-3 text-left">Items</th>
+            <th className="px-3 py-3 text-left">Return Date</th>
+            <th className="px-3 py-3 text-left">Reason</th>
+            {extraHeader && <th className="px-3 py-3 text-left">{extraHeader}</th>}
+            <th className="px-3 py-3 text-right">Amount</th>
+            <th className="px-3 py-3 text-right">Notes</th>
           </tr>
         </thead>
         <tbody className="bg-card divide-y divide-border">
           {rows.map((r) => (
             <tr key={r.id} className="hover:bg-muted/30 align-top" data-testid="return-row">
-              <td className="px-4 py-3 font-mono font-medium whitespace-nowrap">{r.returnNumber}</td>
-              <td className="px-4 py-3 whitespace-nowrap">
+              <td className="px-3 py-3 font-mono font-medium whitespace-nowrap">{r.returnNumber}</td>
+              <td className="px-3 py-3 whitespace-nowrap">
                 {r.billHref ? (
                   <Link href={r.billHref} className="font-mono text-primary hover:underline">{r.billLabel}</Link>
                 ) : (
@@ -92,7 +92,7 @@ export function ReturnsTable({ rows, billHeader, partyHeader, extraHeader, foote
                 )}
                 {r.billSub && <div className="text-xs text-muted-foreground">{r.billSub}</div>}
               </td>
-              <td className="px-4 py-3 min-w-[160px]">
+              <td className="px-3 py-3 min-w-[140px]">
                 {r.partyHref ? (
                   <Link href={r.partyHref} className="text-primary hover:underline" data-testid="return-party">{r.partyLabel}</Link>
                 ) : (
@@ -100,7 +100,7 @@ export function ReturnsTable({ rows, billHeader, partyHeader, extraHeader, foote
                 )}
                 {r.partySub && <div className="text-xs text-muted-foreground" data-testid="return-phone">{r.partySub}</div>}
               </td>
-              <td className="px-4 py-3 min-w-[200px]">
+              <td className="px-3 py-3 min-w-[170px]">
                 {r.items.length === 0 ? (
                   <span className="text-muted-foreground">—</span>
                 ) : (
@@ -115,17 +115,17 @@ export function ReturnsTable({ rows, billHeader, partyHeader, extraHeader, foote
                   </ul>
                 )}
               </td>
-              <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">
+              <td className="px-3 py-3 text-muted-foreground whitespace-nowrap">
                 <div>{dateTime(r.date).date}</div>
                 <div className="text-xs">{dateTime(r.date).time}</div>
               </td>
-              <td className="px-4 py-3 min-w-[120px]">{reasonLabel(r.reason)}</td>
-              {extraHeader && <td className="px-4 py-3">{r.extra || "—"}</td>}
-              <td className="px-4 py-3 text-right font-mono">
+              <td className="px-3 py-3 min-w-[100px]">{reasonLabel(r.reason)}</td>
+              {extraHeader && <td className="px-3 py-3">{r.extra || "—"}</td>}
+              <td className="px-3 py-3 text-right font-mono">
                 <div className="whitespace-nowrap">{formatCurrency(r.amount)}</div>
                 {r.amountSub && <div className="text-xs font-sans text-muted-foreground max-w-[200px] ml-auto">{r.amountSub}</div>}
               </td>
-              <td className="px-4 py-3 text-right">
+              <td className="px-3 py-3 text-right">
                 {r.notes ? (
                   <Button variant="ghost" size="icon" className="h-8 w-8" title="View notes" onClick={() => setNotesOf(r)} data-testid="return-notes">
                     <MessageSquareText className="h-4 w-4" />

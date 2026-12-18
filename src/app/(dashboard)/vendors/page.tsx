@@ -79,7 +79,7 @@ export default function VendorsPage() {
                 const payable = Number(vendor.payable) || 0;
                 return (
                   <tr key={vendor.id} className="hover:bg-muted/30" data-testid="vendor-row">
-                    <td className="px-4 py-3 whitespace-nowrap text-sm font-medium">
+                    <td className="px-4 py-3 min-w-44 whitespace-normal text-sm font-medium">
                       <Link href={`/vendors/${encodeURIComponent(vendor.id)}`} className="hover:underline">{vendor.name || vendor.companyName}</Link>
                       {vendor.code && <div className="text-xs text-muted-foreground font-mono">{vendor.code}</div>}
                     </td>

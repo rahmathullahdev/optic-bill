@@ -42,8 +42,8 @@ export function EditSummaryPanel({
   onCancel
 }: EditSummaryPanelProps) {
   return (
-    <Card className="border-primary/20 shadow-md lg:sticky lg:top-6">
-      <CardHeader className="bg-primary/5 pb-4 border-b">
+    <Card className="gap-0 py-0 border-primary/20 shadow-md lg:sticky lg:top-6">
+      <CardHeader className="bg-primary/5 py-4 border-b">
         <CardTitle className="flex items-center gap-2 text-primary text-lg">
           Summary
         </CardTitle>
@@ -114,7 +114,7 @@ export function EditSummaryPanel({
         <div className="flex gap-2">
           <Button 
             variant="outline" 
-            className="w-full"
+            className="min-w-0 flex-1"
             disabled={!isDirty || isSubmitting}
             onClick={onReset}
           >
@@ -122,7 +122,7 @@ export function EditSummaryPanel({
           </Button>
           <Button 
             variant="ghost" 
-            className="w-full text-destructive hover:bg-destructive/10"
+            className="min-w-0 flex-1 text-destructive hover:bg-destructive/10"
             disabled={isSubmitting}
             onClick={onCancel}
           >

@@ -178,7 +178,7 @@ export function OrderTable({
                     )}
                   </div>
                 </TableCell>
-                <TableCell data-label="Customer">
+                <TableCell className="min-w-40 whitespace-normal" data-label="Customer">
                   <div className="flex flex-col">
                     <span className="font-medium">{order.customerName || "Walk-in Customer"}</span>
                     {order.customerPhone && (
@@ -194,7 +194,7 @@ export function OrderTable({
                 <TableCell className="text-center" data-label="Items">
                   <span className="text-sm font-medium">{order.itemCount || 0}</span>
                 </TableCell>
-                <TableCell className="text-right font-medium whitespace-nowrap" data-label="Total">
+                <TableCell className="min-w-32 text-right font-medium whitespace-normal" data-label="Total">
                   {formatCurrency(order.grandTotal)}
                   {Number(order.discountAmount ?? 0) > 0 && (
                     <div className="text-xs font-normal text-muted-foreground" data-testid="order-discount" title={[order.offerName, order.couponCode && `Coupon ${order.couponCode}`].filter(Boolean).join(" · ") || undefined}>
@@ -219,9 +219,9 @@ export function OrderTable({
                   <DeliveryStatusBadge status={order.deliveryStatus} />
                 </TableCell>
                 <TableCell data-label="Status">
-                  <OrderStatusBadge status={order.status || "COMPLETED"} />
+                  <OrderStatusBadge status={isOrder(order) && order.status !== "VOID" ? "ORDER" : order.status || "COMPLETED"} />
                 </TableCell>
-                <TableCell data-label="Staff" className="hidden xl:table-cell text-sm">
+                <TableCell data-label="Staff" className="hidden xl:table-cell min-w-28 whitespace-normal text-sm">
                   <span data-testid="order-staff">{order.salespersonName || order.createdByName || "—"}</span>
                   {order.salespersonName && order.createdByName && order.salespersonName !== order.createdByName && (
                     <div className="text-xs text-muted-foreground">billed by {order.createdByName}</div>

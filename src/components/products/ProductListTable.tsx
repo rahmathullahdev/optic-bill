@@ -138,7 +138,7 @@ export function ProductListTable({
       accessorKey: "name",
       header: "Product Name",
       cell: ({ row }) => (
-        <div>
+        <div className="min-w-40 whitespace-normal">
           <div className="font-medium text-foreground">{row.getValue("name")}</div>
           <div className="text-xs text-muted-foreground">{row.original.sku}{row.original.trayNo ? ` · Tray ${row.original.trayNo}` : ""}</div>
         </div>
@@ -170,7 +170,7 @@ export function ProductListTable({
           row.original.minStockAlert
         );
         return (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-col items-start gap-1 2xl:flex-row 2xl:items-center 2xl:gap-2">
             <span className="text-sm font-medium">{currentStock}</span>
             <ProductStatusBadge type="stock" status={status} />
           </div>
@@ -201,7 +201,7 @@ export function ProductListTable({
     },
     {
       accessorKey: "createdFrom",
-      header: "Created From",
+      header: () => <span className="whitespace-normal">Created From</span>,
       cell: ({ row }) => <span className="text-xs text-muted-foreground">{createdFromLabel(row.original.createdFrom)}</span>,
       enableSorting: false,
     },
@@ -216,7 +216,7 @@ export function ProductListTable({
     },
     {
       accessorKey: "updatedAt",
-      header: "Last Updated",
+      header: () => <span className="whitespace-normal">Last Updated</span>,
       cell: ({ row }) => {
         const dateStr = row.getValue("updatedAt") as string;
         if (!dateStr) return <span className="text-muted-foreground">-</span>;

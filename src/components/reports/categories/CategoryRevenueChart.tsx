@@ -36,11 +36,11 @@ export function CategoryRevenueChart({ data }: CategoryRevenueChartProps) {
               layout="vertical"
               margin={{ top: 5, right: 30, left: 40, bottom: 5 }}
             >
-              <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="hsl(var(--border))" />
+              <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="var(--border)" />
               <XAxis 
                 type="number" 
                 tickFormatter={(value) => `₹${(value / 100).toLocaleString()}`}
-                stroke="hsl(var(--muted-foreground))"
+                stroke="var(--muted-foreground)"
                 fontSize={12}
                 tickLine={false}
                 axisLine={false}
@@ -48,7 +48,7 @@ export function CategoryRevenueChart({ data }: CategoryRevenueChartProps) {
               <YAxis 
                 type="category" 
                 dataKey="name" 
-                stroke="hsl(var(--muted-foreground))"
+                stroke="var(--muted-foreground)"
                 fontSize={12}
                 tickLine={false}
                 axisLine={false}
@@ -56,8 +56,8 @@ export function CategoryRevenueChart({ data }: CategoryRevenueChartProps) {
               />
               <Tooltip 
                 formatter={(value: any) => [formatCurrency(value as number), "Revenue"]}
-                cursor={{ fill: 'hsl(var(--muted))' }}
-                contentStyle={{ borderRadius: '8px', border: '1px solid hsl(var(--border))' }}
+                cursor={{ fill: 'var(--muted)' }}
+                contentStyle={{ borderRadius: '8px', border: '1px solid var(--border)' }}
               />
               <Bar dataKey="revenue" radius={[0, 4, 4, 0]} barSize={24}>
                 {displayData.map((entry, index) => (

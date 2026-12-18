@@ -37,7 +37,7 @@ export function PaymentTable({ data }: PaymentTableProps) {
   const total = filteredData.filter((p) => String(p.status) !== "REFUNDED").reduce((s, p) => s + (Number(p.amount) || 0), 0);
 
   const columns: ColumnDef<Payment>[] = [
-    { accessorKey: "id", header: "Payment ID", cell: ({ row }) => <div className="font-medium uppercase">{row.getValue("id")}</div> },
+    { accessorKey: "referenceNumber", header: "Reference", cell: ({ row }) => <div className="font-medium">{row.original.referenceNumber || "—"}</div> },
     { accessorKey: "invoiceNumber", header: "Invoice", cell: ({ row }) => <div className="text-muted-foreground">{(row.original as any).invoiceNumber || row.original.invoiceId}</div> },
     { accessorKey: "customerName", header: "Customer", cell: ({ row }) => {
       const customer = (row.original as any).customer;

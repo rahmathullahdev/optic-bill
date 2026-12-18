@@ -130,7 +130,7 @@ export default function PatientsPage() {
               <TableBody>
                 {paged.map((r) => (
                   <TableRow key={r.key} data-testid="patient-row">
-                    <TableCell>
+                    <TableCell className="min-w-40 whitespace-normal">
                       <div className="font-medium">{r.patientName}</div>
                       {r.customerName && r.customerName !== r.patientName && (
                         <div className="text-xs text-muted-foreground">Account: {r.customerName}</div>
@@ -153,7 +153,7 @@ export default function PatientsPage() {
                       {r.lastDoctor && <div className="text-xs text-muted-foreground">{r.lastDoctor}</div>}
                     </TableCell>
                     <TableCell className="text-right">
-                      <div className="flex justify-end gap-1">
+                      <div className="flex flex-wrap justify-end gap-1 max-w-44 ml-auto 2xl:max-w-none">
                         {r.customerId && (
                           <Button size="sm" variant="ghost" asChild>
                             <Link href={`/customers/${r.customerId}`}>Profile</Link>

@@ -15,14 +15,14 @@ export function PaymentSummaryCard({ invoice, onRecordPayment }: PaymentSummaryC
   const isPaid = invoice.paymentStatus === "PAID" || balanceDue === 0;
 
   return (
-    <Card className={isPaid ? "border-emerald-200" : ""}>
-      <CardHeader className="pb-3">
-        <CardTitle className="text-lg flex justify-between items-center">
+    <Card className={`gap-4 rounded-lg p-6 shadow-sm ${isPaid ? "border-emerald-200" : ""}`}>
+      <CardHeader className="border-b border-border px-0 pb-2">
+        <CardTitle className="text-lg font-semibold flex justify-between items-center gap-2">
           <span>Payment Summary</span>
           {isPaid && <span className="text-sm font-semibold text-emerald-600 bg-emerald-100 px-2 py-1 rounded">Settled</span>}
         </CardTitle>
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-4 px-0">
         <div className="flex justify-between items-center text-sm">
           <span className="text-muted-foreground">Invoice Total</span>
           <span className="font-medium">{formatCurrency(invoice.grandTotal)}</span>

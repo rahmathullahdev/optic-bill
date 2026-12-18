@@ -11,6 +11,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     if (!payment) return NextResponse.json({ success: false, message: 'Payment not found' }, { status: 404 });
     let customer = null;
     if (payment.customerId) customer = await SanityStore.fetchOne('customer', String(payment.customerId));
-    return NextResponse.json({ success: true, data: { ...payment, customer } });
+    // Staff name for "Recorded by"; the record keeps only the user's id.
+    const by: any = payment.recordedBy || payment.createdBy ? await SanityStore.fetchOne('user', String(payment.recordedBy || payment.createdBy)).catch(() => null) : null;
+    return NextResponse.json({ success: true, data: { ...payment, customer, recordedByName: by ? by.fullName || by.name || by.email : null } });
   } catch (error: any) { return NextResponse.json({ success: false, message: error.message }, { status: 500 }); }
 }

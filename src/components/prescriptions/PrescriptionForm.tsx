@@ -627,7 +627,7 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
             <ArrowLeftRight className="mr-1.5 h-3.5 w-3.5" /> Transpose
           </Button>
           <Tabs value={activeTestTab} onValueChange={setActiveTestTab} className="w-full max-w-2xl">
-            <TabsList className="grid w-full grid-cols-4 h-auto p-1">
+            <TabsList className="grid w-full grid-cols-2 sm:grid-cols-4 h-auto p-1">
               {TEST_TYPES.map(t => (
                 <TabsTrigger key={t.id} value={t.id} className="text-[11px] sm:text-xs py-2 whitespace-normal h-auto text-center leading-tight">
                   {t.label === 'SPECTACLE PRESCRIPTION' ? 'SPECTACLE Rx' : t.label}

@@ -212,7 +212,7 @@ function PurchasesHistoryPageContent() {
   };
 
   const clearFilters = () => { setSearch(""); setDateFrom(""); setDateTo(""); setProductType(""); setStatus(""); setCurrentPage(1); };
-  const th = "px-4 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider";
+  const th = "px-2 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider";
   const thr = `${th} text-right`;
 
   return (
@@ -338,14 +338,14 @@ function PurchasesHistoryPageContent() {
                   const isDraft = String(purchase.status || "").toUpperCase() === "DRAFT";
                   return (
                     <tr key={purchase.id} className="hover:bg-muted/30 transition-colors" data-testid="purchase-row">
-                      <td className="px-4 py-3 text-sm font-medium font-mono">
+                      <td className="px-2 py-3 text-sm font-medium font-mono">
                         {purchase.billNumber || purchase.purchaseOrderNumber || <span className="text-muted-foreground italic">Draft</span>}
                         {purchase.challanNumber && <div className="text-[11px] font-sans font-normal text-muted-foreground">Challan {purchase.challanNumber}</div>}
                         {purchase.billNumber && purchase.purchaseOrderNumber && <div className="text-[11px] font-sans font-normal text-muted-foreground">{purchase.purchaseOrderNumber}</div>}
                       </td>
-                      <td className="px-4 py-3 text-sm text-muted-foreground">{supplierOf(purchase)}</td>
-                      <td className="px-4 py-3 text-sm text-muted-foreground whitespace-nowrap">{dateOf(purchase).toLocaleDateString("en-IN")}</td>
-                      <td className="px-4 py-3">
+                      <td className="px-2 py-3 text-sm text-muted-foreground">{supplierOf(purchase)}</td>
+                      <td className="px-2 py-3 text-sm text-muted-foreground whitespace-nowrap">{dateOf(purchase).toLocaleDateString("en-IN")}</td>
+                      <td className="px-2 py-3">
                         <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium ${STATUS_STYLE[purchase.status] || "bg-muted text-muted-foreground border-border"}`}>
                           {purchase.status || "COMPLETED"}
                         </span>
@@ -353,12 +353,13 @@ function PurchasesHistoryPageContent() {
                           <div className="text-[11px] text-muted-foreground mt-0.5">Edited {purchase.editHistory.length}×</div>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-sm text-right font-mono">{t.quantity}</td>
-                      <td className="px-4 py-3 text-sm text-right font-mono">{money(t.taxable)}</td>
-                      <td className="px-4 py-3 text-sm text-right font-mono">{t.discount ? money(t.discount) : "—"}</td>
-                      <td className="px-4 py-3 text-sm text-right font-mono">{t.tax ? money(t.tax) : "—"}</td>
-                      <td className="px-4 py-3 text-sm text-right font-mono font-semibold">{money(t.net)}</td>
-                      <td className="px-4 py-3 text-right whitespace-nowrap space-x-2">
+                      <td className="px-2 py-3 text-sm text-right font-mono">{t.quantity}</td>
+                      <td className="px-2 py-3 text-sm text-right font-mono">{money(t.taxable)}</td>
+                      <td className="px-2 py-3 text-sm text-right font-mono">{t.discount ? money(t.discount) : "—"}</td>
+                      <td className="px-2 py-3 text-sm text-right font-mono">{t.tax ? money(t.tax) : "—"}</td>
+                      <td className="px-2 py-3 text-sm text-right font-mono font-semibold">{money(t.net)}</td>
+                      <td className="px-2 py-3 text-right whitespace-nowrap">
+                        <div className="flex flex-col items-end gap-1.5 2xl:flex-row 2xl:justify-end">
                         {isDraft ? (
                           <Button variant="secondary" size="sm" className="text-xs gap-1.5" asChild>
                             <Link href={`/purchases/new?draft=${encodeURIComponent(String(purchase.id))}`}>
@@ -380,6 +381,7 @@ function PurchasesHistoryPageContent() {
                             Lens Grid
                           </Link>
                         </Button>
+                        </div>
                       </td>
                     </tr>
                   );

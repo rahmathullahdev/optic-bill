@@ -31,7 +31,7 @@ export default function PaymentDetailPage() {
   return (
     <PageContainer
       title="Payment Details"
-      description={`Transaction ID: ${payment.id.toUpperCase()}`}
+      description={`${amount < 0 ? "Refund" : "Payment"}${payment.invoiceNumber ? ` on ${payment.invoiceNumber}` : ""}${payment.referenceNumber ? ` · Ref. ${payment.referenceNumber}` : ""}`}
       action={
         <>
           <Button variant="outline" asChild className="print:hidden">
@@ -58,7 +58,7 @@ export default function PaymentDetailPage() {
           <div className="bg-card rounded-lg border border-border shadow-sm p-6">
             <h3 className="font-medium mb-4">Internal Notes</h3>
             <p className="text-muted-foreground">{payment.notes || "No notes provided for this transaction."}</p>
-            <div className="mt-4 pt-4 border-t border-border text-sm text-muted-foreground">Recorded by: <span className="font-medium text-foreground">{payment.recordedBy || payment.createdBy || "System"}</span></div>
+            <div className="mt-4 pt-4 border-t border-border text-sm text-muted-foreground">Recorded by: <span className="font-medium text-foreground">{payment.recordedByName || (payment.recordedBy || payment.createdBy ? "Staff" : "System")}</span></div>
           </div>
         </div>
         <div className="space-y-6">

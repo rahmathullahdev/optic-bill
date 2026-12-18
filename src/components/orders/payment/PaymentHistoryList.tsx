@@ -20,10 +20,10 @@ export function PaymentHistoryList({ payments }: PaymentHistoryListProps) {
   return (
     <div className="space-y-3">
       {payments.map((payment, index) => (
-        <Card key={`${payment.id}-${payment.createdAt}-${index}`} className="overflow-hidden">
+        <Card key={`${payment.id}-${payment.createdAt}-${index}`} className="overflow-hidden gap-0 py-0">
           <div className="flex border-l-4 border-emerald-500">
             <div className="p-4 flex-1">
-              <div className="flex justify-between items-start mb-2">
+              <div className="flex flex-wrap justify-between items-start gap-2">
                 <div className="flex items-center gap-2">
                   <span className="font-semibold text-lg">{formatCurrency(payment.amount)}</span>
                   <span className="text-xs bg-muted px-2 py-0.5 rounded text-muted-foreground">
@@ -39,7 +39,7 @@ export function PaymentHistoryList({ payments }: PaymentHistoryListProps) {
                 </div>
               </div>
               
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm mt-3">
+              {(payment.referenceNumber || (payment as any).notes) && <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm mt-3">
                 {payment.referenceNumber && (
                   <div className="flex items-start text-muted-foreground">
                     <CreditCard className="mr-2 h-4 w-4 shrink-0 mt-0.5" />
@@ -52,7 +52,7 @@ export function PaymentHistoryList({ payments }: PaymentHistoryListProps) {
                     <span className="italic">{(payment as any).notes}</span>
                   </div>
                 )}
-              </div>
+              </div>}
             </div>
           </div>
         </Card>

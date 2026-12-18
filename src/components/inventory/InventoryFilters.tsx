@@ -49,11 +49,11 @@ export function InventoryFilters({ globalFilter, setGlobalFilter }: InventoryFil
       </div>
       
       <div className="flex gap-2 w-full sm:w-auto">
-        <Button variant="outline" className="w-full sm:w-auto">
+        <Button variant="outline" className="min-w-0 flex-1 sm:flex-none sm:w-auto">
           <Filter className="h-4 w-4 mr-2" />
           More Filters
         </Button>
-        <Button variant="outline" className="w-full sm:w-auto">
+        <Button variant="outline" className="min-w-0 flex-1 sm:flex-none sm:w-auto">
           <Download className="h-4 w-4 mr-2" />
           Export
         </Button>

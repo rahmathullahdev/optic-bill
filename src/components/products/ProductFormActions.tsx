@@ -47,7 +47,7 @@ export function ProductFormActions({ isEditMode, isSaving, onSaveAndAddAnother }
             type="button" 
             onClick={onSaveAndAddAnother}
             disabled={isSaving}
-            className="w-full sm:w-auto"
+            className="min-w-0 flex-1 sm:flex-none sm:w-auto"
           >
             {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
             Save & Add Another
@@ -56,7 +56,7 @@ export function ProductFormActions({ isEditMode, isSaving, onSaveAndAddAnother }
         <Button 
           type="submit" 
           disabled={isSaving}
-          className="w-full sm:w-auto"
+          className="min-w-0 flex-1 sm:flex-none sm:w-auto"
         >
           {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           {isEditMode ? "Save Changes" : "Create Product"}

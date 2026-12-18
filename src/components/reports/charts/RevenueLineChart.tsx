@@ -33,24 +33,24 @@ export function RevenueLineChart({ data, title = "Revenue Trend" }: RevenueLineC
       <div className="w-full h-96">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={data} margin={{ top: 10, right: 10, left: 0, bottom: 20 }}>
-            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
+            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
             <XAxis 
               dataKey="label" 
               axisLine={false} 
               tickLine={false} 
-              tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 12 }} 
+              tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} 
               dy={10} 
             />
             <YAxis 
               axisLine={false} 
               tickLine={false} 
-              tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 12 }} 
+              tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} 
               tickFormatter={(value) => `₹${value.toLocaleString()}`} 
               dx={-10}
             />
             <Tooltip
-              contentStyle={{ backgroundColor: "hsl(var(--card))", borderColor: "hsl(var(--border))", borderRadius: "8px" }}
-              itemStyle={{ color: "hsl(var(--foreground))" }}
+              contentStyle={{ backgroundColor: "var(--card)", borderColor: "var(--border)", borderRadius: "8px" }}
+              itemStyle={{ color: "var(--foreground)" }}
               formatter={(value: any) => [`₹${Number(value).toLocaleString()}`, "Revenue"]}
             />
             <Line

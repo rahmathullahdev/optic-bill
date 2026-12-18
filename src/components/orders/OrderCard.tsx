@@ -2,6 +2,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { ApiInvoice } from "@/types/order";
 import { formatCurrency } from "@/lib/utils";
 import { OrderStatusBadge } from "./OrderStatusBadge";
+import { isOrder } from "@/lib/invoices/stage";
 import { PaymentStatusBadge } from "./PaymentStatusBadge";
 import { Calendar, User, ShoppingBag } from "lucide-react";
 
@@ -18,7 +19,7 @@ export function OrderCard({ order }: { order: ApiInvoice }) {
             </CardDescription>
           </div>
           <div className="flex flex-col gap-1 items-end">
-            <OrderStatusBadge status={order.status || "COMPLETED"} />
+            <OrderStatusBadge status={isOrder(order) && order.status !== "VOID" ? "ORDER" : order.status || "COMPLETED"} />
             <PaymentStatusBadge status={order.paymentStatus} />
           </div>
         </div>

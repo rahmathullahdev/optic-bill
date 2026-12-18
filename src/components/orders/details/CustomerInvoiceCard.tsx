@@ -14,7 +14,7 @@ export function CustomerInvoiceCard({
 
   if (!customer && !displayName) {
     return (
-      <div className="bg-card p-6 rounded-lg border border-border shadow-sm h-full">
+      <div className="bg-card p-6 rounded-lg border border-border shadow-sm">
         <h2 className="text-lg font-semibold mb-4 text-foreground border-b border-border pb-2">Customer Information</h2>
         <div className="flex items-center gap-3 text-muted-foreground py-4">
           <UserIcon className="h-5 w-5" />
@@ -25,7 +25,7 @@ export function CustomerInvoiceCard({
   }
 
   return (
-    <div className="bg-card p-6 rounded-lg border border-border shadow-sm h-full">
+    <div className="bg-card p-6 rounded-lg border border-border shadow-sm">
       <h2 className="text-lg font-semibold mb-4 text-foreground border-b border-border pb-2">Customer Information</h2>
       
       <div className="space-y-4">

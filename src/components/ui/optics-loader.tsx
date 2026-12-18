@@ -15,6 +15,8 @@ const SIZE_CLASSES: Record<NonNullable<OpticsLoaderProps["size"]>, string> = {
   lg: "w-32 h-auto",
 };
 
+const SIZE_PX: Record<NonNullable<OpticsLoaderProps["size"]>, number> = { sm: 64, md: 96, lg: 128 };
+
 export function OpticsLoader({
   size = "md",
   label,
@@ -37,6 +39,8 @@ export function OpticsLoader({
         viewBox="0 0 200 140"
         role="img"
         aria-label={label || "Loading"}
+        // Size in the markup too, so the logo stays small while the stylesheet is still loading.
+        width={SIZE_PX[size]}
         className={SIZE_CLASSES[size]}
       >
         <style>{`

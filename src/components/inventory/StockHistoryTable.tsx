@@ -30,7 +30,7 @@ export function StockHistoryTable({ movements, isLoading }: StockHistoryTablePro
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Date / ID</TableHead>
+              <TableHead>Date / time</TableHead>
               <TableHead>Product</TableHead>
               <TableHead>Type</TableHead>
               <TableHead>Movement</TableHead>
@@ -70,7 +70,7 @@ export function StockHistoryTable({ movements, isLoading }: StockHistoryTablePro
       <Table className="responsive-table">
         <TableHeader>
           <TableRow className="bg-muted/50 hover:bg-muted/50">
-            <TableHead>Date / ID</TableHead>
+            <TableHead>Date / time</TableHead>
             <TableHead>Product Info</TableHead>
             <TableHead>Movement Type</TableHead>
             <TableHead>Quantity Flow</TableHead>
@@ -87,7 +87,7 @@ export function StockHistoryTable({ movements, isLoading }: StockHistoryTablePro
                   <span className="font-medium text-foreground">
                     {new Date(movement.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
                   </span>
-                  <span className="text-xs text-muted-foreground">Ledger #{movement.id}</span>
+                  <span className="text-xs text-muted-foreground">{new Date(movement.createdAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</span>
                 </div>
               </TableCell>
               <TableCell data-label="Product">

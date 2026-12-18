@@ -8,11 +8,12 @@ export function OrderHeader({ invoice }: { invoice: ApiInvoice }) {
   return (
     <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-card p-6 rounded-lg border border-border shadow-sm">
       <div>
-        <div className="flex items-center gap-3 mb-2">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 mb-2">
           <FileTextIcon className="h-6 w-6 text-primary" />
           <h1 className="text-2xl font-bold text-foreground">{invoice.invoiceNumber}</h1>
           {isOrder(invoice) && <span className="text-xs font-semibold uppercase tracking-wide rounded-full px-2 py-0.5 bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300" data-testid="order-stage-badge">Order, not billed</span>}
-          <OrderStatusBadge status={invoice.status || "COMPLETED"} />
+          {/* Paid / partial / pending is the payment badge's job; show the bill's own status only when it adds something. */}
+          {["DRAFT", "VOID", "CANCELLED", "REFUNDED"].includes(String(invoice.status)) && <OrderStatusBadge status={invoice.status!} />}
           <PaymentStatusBadge status={invoice.paymentStatus} />
           {Number(invoice.returnedAmount) > 0 && (
             <span className="text-xs font-semibold uppercase tracking-wide rounded-full px-2 py-0.5 bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300" data-testid="order-returned-badge">

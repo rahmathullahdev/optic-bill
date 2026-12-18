@@ -39,23 +39,23 @@ export function CustomerGrowthChart({ data, title = "Customer Acquisition Trend"
                 <stop offset="95%" stopColor="#10b981" stopOpacity={0}/>
               </linearGradient>
             </defs>
-            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
+            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
             <XAxis 
               dataKey="label" 
               axisLine={false} 
               tickLine={false} 
-              tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 12 }} 
+              tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} 
               dy={10} 
             />
             <YAxis 
               axisLine={false} 
               tickLine={false} 
-              tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 12 }} 
+              tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} 
               dx={-10}
             />
             <Tooltip
-              contentStyle={{ backgroundColor: "hsl(var(--card))", borderColor: "hsl(var(--border))", borderRadius: "8px" }}
-              itemStyle={{ color: "hsl(var(--foreground))" }}
+              contentStyle={{ backgroundColor: "var(--card)", borderColor: "var(--border)", borderRadius: "8px" }}
+              itemStyle={{ color: "var(--foreground)" }}
               formatter={(value: any) => [Number(value), "New Customers"]}
             />
             <Area

@@ -23,14 +23,14 @@ export default function PurchasesLayout({
   return (
     <div className="flex flex-col h-full space-y-6">
       <div className="border-b">
-        <div className="flex h-16 items-center px-4">
+        <div className="flex h-16 items-center overflow-x-auto px-4 [scrollbar-width:none]">
           <nav className="flex space-x-4 lg:space-x-6" aria-label="Purchases Navigation">
             {tabs.map((tab) => (
               <Link
                 key={tab.href}
                 href={tab.href}
                 className={cn(
-                  "text-sm font-medium transition-colors hover:text-primary",
+                  "shrink-0 whitespace-nowrap text-sm font-medium transition-colors hover:text-primary",
                   pathname === tab.href || pathname.startsWith(tab.href + '/') 
                     ? "text-primary border-b-2 border-primary pb-[1.2rem]"
                     : "text-muted-foreground"

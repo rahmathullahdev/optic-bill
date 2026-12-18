@@ -40,7 +40,7 @@ export function CustomerSelector({ value, customer, onChange, error, disabled }:
       <SearchPicker<ApiCustomer>
         id="pos-customer-search-btn"
         value={value !== undefined && value !== null && value !== "" ? String(value) : undefined}
-        selectedLabel={selectedCustomer ? selectedCustomer.fullName : `Customer Selected (ID: ${value})`}
+        selectedLabel={selectedCustomer ? selectedCustomer.fullName : "Selected customer"}
         placeholder="Select Customer (Optional for Walk-in)"
         icon={<User className="h-4 w-4 shrink-0 text-muted-foreground" />}
         searchPlaceholder="Search customers by name, phone..."

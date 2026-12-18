@@ -49,8 +49,8 @@ export function TopProductsPieChart({ data, title = "Top Products by Revenue" }:
               ))}
             </Pie>
             <Tooltip
-              contentStyle={{ backgroundColor: "hsl(var(--card))", borderColor: "hsl(var(--border))", borderRadius: "8px" }}
-              itemStyle={{ color: "hsl(var(--foreground))" }}
+              contentStyle={{ backgroundColor: "var(--card)", borderColor: "var(--border)", borderRadius: "8px" }}
+              itemStyle={{ color: "var(--foreground)" }}
               formatter={(value: any) => [`₹${Number(value).toLocaleString()}`, "Revenue"]}
             />
             <Legend verticalAlign="bottom" height={36} iconType="circle" />

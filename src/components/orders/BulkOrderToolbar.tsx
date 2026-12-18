@@ -41,7 +41,7 @@ export function BulkOrderToolbar({
       <div className="flex items-center gap-2 w-full sm:w-auto">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="sm" disabled={isProcessing} className="w-full sm:w-auto">
+            <Button variant="outline" size="sm" disabled={isProcessing} className="min-w-0 flex-1 sm:flex-none sm:w-auto">
               <RefreshCw className="h-4 w-4 mr-2" />
               Update Status
             </Button>
@@ -65,7 +65,7 @@ export function BulkOrderToolbar({
             size="sm"
             onClick={onBulkDelete}
             disabled={isProcessing}
-            className="w-full sm:w-auto"
+            className="min-w-0 flex-1 sm:flex-none sm:w-auto"
           >
             <Trash2 className="h-4 w-4 sm:mr-2" />
             <span className="hidden sm:inline">Delete Selected</span>

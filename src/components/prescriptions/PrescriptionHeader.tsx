@@ -18,7 +18,7 @@ export function PrescriptionHeader({ prescription, children }: PrescriptionHeade
           <FileText className="h-6 w-6 text-primary" />
         </div>
         <div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <h1 className="text-xl font-semibold tracking-tight text-foreground">Prescription Data</h1>
             <Badge variant="default" className="bg-green-100 text-green-800 hover:bg-green-100">
               Active
@@ -31,7 +31,7 @@ export function PrescriptionHeader({ prescription, children }: PrescriptionHeade
           </div>
         </div>
       </div>
-      <div className="flex items-center gap-3 shrink-0">
+      <div className="flex flex-wrap items-center gap-3 sm:shrink-0">
         {children}
         <Button variant="outline" asChild>
           <Link href={`/prescriptions/${prescription.id}/edit`}>

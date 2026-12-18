@@ -239,7 +239,7 @@ export default function OffersPage() {
       title="Offers & Coupons"
       description="Sale offers, coupon codes, combo offers and loyalty points applied on the New Invoice screen. Staff discount limits are set under Settings → Discount Rules."
       action={
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {KINDS.map(k => (
             <Button key={k.value} variant={k.value === 'DISCOUNT' ? 'default' : 'outline'} onClick={() => setDraft(newDraft(k.value))} disabled={!!draft} data-testid={`new-${k.value.toLowerCase()}`}>
               <Plus className="h-4 w-4 mr-2" />

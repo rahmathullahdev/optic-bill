@@ -116,7 +116,7 @@ export default function InventoryOverviewPage() {
 
       <div className="grid gap-6 md:grid-cols-12 mb-8">
         {/* Left Column - 8/12 */}
-        <div className="md:col-span-8 flex flex-col gap-6">
+        <div className="md:col-span-8 flex min-w-0 flex-col gap-6">
           <InventoryQuickActions />
           <CategoryStockSummary 
             products={products} 
@@ -126,7 +126,7 @@ export default function InventoryOverviewPage() {
         </div>
 
         {/* Right Column - 4/12 */}
-        <div className="md:col-span-4 h-full">
+        <div className="md:col-span-4 h-full min-w-0">
           <InventoryActivityFeed 
             products={products} 
             isLoading={isLoading} 

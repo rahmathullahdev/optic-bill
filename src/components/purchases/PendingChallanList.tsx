@@ -113,12 +113,12 @@ export function PendingChallanList({ purchases, stock, categories, vendorNameMap
 
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
-        <div className="space-y-1 col-span-2 lg:col-span-1">
+      <div className="grid grid-cols-2 2xl:grid-cols-4 gap-2">
+        <div className="space-y-1 col-span-2 sm:col-span-1">
           <Label className="text-xs text-muted-foreground" htmlFor="challan-search">Search</Label>
           <Input id="challan-search" className="h-8" placeholder="Challan no, supplier, product" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
-        <div className="space-y-1 col-span-2 lg:col-span-1">
+        <div className="space-y-1 col-span-2 sm:col-span-1">
           <Label className="text-xs text-muted-foreground">Supplier</Label>
           <Select value={supplier || "all"} onValueChange={(v) => setSupplier(!v || v === "all" ? "" : v)}>
             <SelectTrigger id="challan-supplier" className="h-8 w-full"><SelectValue placeholder="All suppliers" /></SelectTrigger>
