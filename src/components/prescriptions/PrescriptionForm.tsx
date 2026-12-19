@@ -21,7 +21,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useFetch } from "@/hooks/useApi";
 import { WalkInCustomerFields, WalkInCustomerValue, GENDERS, asGender, phoneKey, ageFromDob } from "@/components/customers/WalkInCustomerFields";
-import { transposeEye } from "@/lib/prescriptions/power";
+import { transposeEye, testHasDetails, RX_DETAILS_REQUIRED } from "@/lib/prescriptions/power";
 
 
 const eyeMeasurementSchema = z.object({
@@ -347,12 +347,22 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
   };
 
   const onSubmit = async (values: PrescriptionValues) => {
+    // Only tests with readings are saved. A prescription with no readings at all
+    // is not saved (Bug 19): take the user to the eye powers instead.
+    const activeTests = values.tests?.filter(testHasDetails) || [];
+    if (activeTests.length === 0) {
+      toast.error(RX_DETAILS_REQUIRED);
+      setActiveTestTab("SPECTACLE");
+      const index = form.getValues("tests").findIndex((t) => t.testType === "SPECTACLE");
+      setTimeout(() => {
+        const box = document.querySelector<HTMLInputElement>(`input[name="tests.${index}.rightEyeDv.sph"]`);
+        box?.scrollIntoView({ block: "center" });
+        box?.focus();
+      }, 50);
+      return;
+    }
     setIsSubmitting(true);
     try {
-      // Filter out empty tests to only send ones with actual data
-      const activeTests = values.tests?.filter(t =>
-        t.rightEyeDv?.sph || t.leftEyeDv?.sph || t.rightEyeNv?.sph || t.leftEyeNv?.sph
-      ) || [];
 
       const customer = {
         fullName: values.customerName.trim(),
@@ -417,7 +427,9 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
 
   return (
     <form
-      onSubmit={form.handleSubmit(onSubmit)}
+      // The form has no submit button, so Enter or a phone keyboard's Go key never
+      // submits it; only a click on Save does (as in the reference ERP).
+      onSubmit={(e) => e.preventDefault()}
       // Enter in a box does not save (as in the reference ERP); only the Save button does.
       // Boxes in pop-ups belong to their own form (or none) and keep their Enter.
       onKeyDown={(e) => {
@@ -832,7 +844,7 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
       {/* Form Actions */}
       <div className="flex justify-end gap-4 sticky bottom-4 bg-background/80 backdrop-blur p-4 border rounded-lg shadow-sm">
         <Button variant="outline" type="button" onClick={() => router.back()} disabled={isSubmitting}>Cancel</Button>
-        <Button type="submit" disabled={isSubmitting} size="lg" className="px-8">
+        <Button type="button" onClick={form.handleSubmit(onSubmit)} disabled={isSubmitting} size="lg" className="px-8">
           <CheckCircle className="mr-2 h-5 w-5" />
           {isSubmitting ? "Saving..." : (initialData ? "Update Prescription" : "Save Prescription")}
         </Button>

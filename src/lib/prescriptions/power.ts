@@ -125,3 +125,22 @@ export function primaryTest(tests: any[] | undefined | null): any | undefined {
   const list = Array.isArray(tests) ? tests : [];
   return list.find((t) => t?.testType === "SPECTACLE" && (t.rightEyeDv?.sph || t.leftEyeDv?.sph)) || list.find((t) => t?.rightEyeDv?.sph || t?.leftEyeDv?.sph) || list[0];
 }
+
+/**
+ * True when a test has any reading typed in (power, VA, ADD, PD, prism, BC or DIA).
+ * Axis alone does not count: a blank axis box reaches here as 0, and an axis
+ * means nothing without a cylinder.
+ */
+export function testHasDetails(test: any): boolean {
+  if (!test) return false;
+  const filled = (v: unknown) => v !== undefined && v !== null && String(v).trim() !== "";
+  const eye = (e: any) => !!e && [e.sph, e.cyl, e.va].some(filled);
+  return (
+    [test.rightEyeDv, test.rightEyeNv, test.leftEyeDv, test.leftEyeNv].some(eye) ||
+    ["rightEyeAdd", "leftEyeAdd", "rightEyePd", "leftEyePd", "rightEyePrism", "leftEyePrism",
+      "rightEyeBc", "leftEyeBc", "rightEyeDia", "leftEyeDia", "totalPd"].some((k) => filled(test[k]))
+  );
+}
+
+/** The message shown when a prescription is saved with no readings at all. */
+export const RX_DETAILS_REQUIRED = "Enter the prescription details (eye powers) before saving.";

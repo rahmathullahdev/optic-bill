@@ -3,6 +3,7 @@ import { SanityStore, nextDocumentNumber } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { branchTag, reportBranch, requestBranch } from '@/lib/branches';
 import { findOrCreateCustomer } from '@/lib/customers/duplicates';
+import { testHasDetails, RX_DETAILS_REQUIRED } from '@/lib/prescriptions/power';
 
 export async function GET(req: Request) {
   const authGuard = await requireAuth(req);
@@ -93,6 +94,11 @@ export async function POST(req: Request) {
 
   try {
     const body = await req.json();
+
+    // No readings, no prescription: refuse before a walk-in customer is created (Bug 19).
+    if (!Array.isArray(body.tests) || !body.tests.some(testHasDetails)) {
+      return NextResponse.json({ success: false, message: RX_DETAILS_REQUIRED }, { status: 400 });
+    }
 
     // Walk-in flow: the form sends the customer's details instead of an id.
     // Reuse the customer that owns this mobile number or create one.
