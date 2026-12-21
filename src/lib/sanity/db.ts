@@ -2,6 +2,7 @@ import { seriesPrefix } from './prefix';
 import { randomUUID } from 'crypto';
 import type { Patch } from '@sanity/client';
 import { sanityClient } from './client';
+import { noteWrite } from '@/lib/server/write-signal';
 
 // Helper to normalize Sanity documents so `_id` is exposed as `id`
 export function formatDoc<T = any>(doc: any): T {
@@ -97,6 +98,7 @@ export class SanityStore {
 
   static async create<T = any>(type: string, data: Record<string, any>): Promise<T> {
     const created = await sanityClient.create(SanityStore.newDoc(type, data));
+    noteWrite();
     return formatDoc<T>(created);
   }
 
@@ -107,7 +109,17 @@ export class SanityStore {
    * `newDoc` + `tx.create` / `tx.patch` and commit once.
    */
   static transaction() {
-    return sanityClient.transaction();
+    const tx = sanityClient.transaction();
+    // Counted as a write once it is committed (lib/server/write-signal).
+    const commit = tx.commit.bind(tx) as (...args: unknown[]) => Promise<unknown>;
+    (tx as unknown as { commit: (...args: unknown[]) => Promise<unknown> }).commit = async (...args: unknown[]) => {
+      try {
+        return await commit(...args);
+      } finally {
+        noteWrite();
+      }
+    };
+    return tx;
   }
 
   static async update<T = any>(idOrType: string, idOrData: any, maybeData?: any): Promise<T> {
@@ -127,11 +139,13 @@ export class SanityStore {
       updatedAt: new Date().toISOString(),
     };
     const updated = await sanityClient.patch(id).set(patchData).commit();
+    noteWrite();
     return formatDoc<T>(updated);
   }
 
   static async delete(id: string): Promise<void> {
     await sanityClient.delete(id);
+    noteWrite();
   }
 }
 

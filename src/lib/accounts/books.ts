@@ -6,6 +6,7 @@ import { billCosting, closingStockSummary, loadPurchases, lossDamageSummary, num
 import { LEDGER_TYPES, natureOf, type Ledger, type LedgerType, type SystemLedgerId, type Voucher, type VoucherLine } from '@/lib/accounts/groups';
 import { expenseLedgerId, loadLedgers, loadOwnVouchers, mergedLedger } from '@/lib/accounts/vouchers';
 import { methodLedgerIds } from '@/lib/accounts/methods';
+import { writeVersion } from '@/lib/server/write-signal';
 
 /**
  * The shop's books in double entry, worked out from the bills, payments and
@@ -23,7 +24,25 @@ const ALL_TIME = { start: new Date(0), end: new Date('9999-12-31'), days: [], la
 const bare = (id: unknown) => String(id ?? '').replace(/^[a-zA-Z]+\./, '');
 const iso = (raw: unknown) => { const d = new Date(String(raw)); return Number.isNaN(d.getTime()) ? new Date(0).toISOString() : d.toISOString(); };
 
-export async function loadBooks(): Promise<Books> {
+/** Books built this long ago are still served, unless this instance has written to the database since (lib/server/write-signal). */
+const BOOKS_TTL_MS = 60_000;
+let cachedBooks: { version: number; at: number; promise: Promise<Books> } | null = null;
+
+/**
+ * The books, built from everything in the database: sixteen queries, half a second or more even in parallel, and
+ * every accounts page asks for them. Kept for a minute per server instance and dropped at once after a write here;
+ * a write by another instance shows within the minute. Callers must not change what they get.
+ */
+export function loadBooks(): Promise<Books> {
+  const version = writeVersion();
+  if (cachedBooks && cachedBooks.version === version && Date.now() - cachedBooks.at < BOOKS_TTL_MS) return cachedBooks.promise;
+  const entry = { version, at: Date.now(), promise: buildBooks() };
+  cachedBooks = entry;
+  entry.promise.catch(() => { if (cachedBooks === entry) cachedBooks = null; });
+  return entry.promise;
+}
+
+async function buildBooks(): Promise<Books> {
   const [ledgers, own, methods, invoices, purchases, salesReturns, purchaseReturns, expenses, cash, writeOffs, products, legacyItems, customers, vendors, stock, orders] = await Promise.all([
     loadLedgers(), loadOwnVouchers(), methodLedgerIds(), loadInvoices(), loadPurchases(),
     SanityStore.fetchAll<any>('salesReturn'), SanityStore.fetchAll<any>('purchaseReturn'), SanityStore.fetchAll<any>('expense', '!defined(cancelledAt)'),

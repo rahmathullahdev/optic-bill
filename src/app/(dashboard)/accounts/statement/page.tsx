@@ -28,7 +28,7 @@ function AccountStatement() {
   const [dates, setDates] = useState(() => datesFor("month"));
   const ref = useRef<HTMLDivElement>(null);
   const print = useReactToPrint({ contentRef: ref, documentTitle: "account-statement" });
-  const { data: res, isLoading, error } = useFetch<{ data: Statement }>(`/accounts/statement?ledgerId=${encodeURIComponent(ledgerId)}&startDate=${dates.startDate}&endDate=${dates.endDate}`);
+  const { data: res, isLoading, error } = useFetch<{ data: Statement }>(`/accounts/statement?ledgerId=${encodeURIComponent(ledgerId)}&startDate=${dates.startDate}&endDate=${dates.endDate}`, { instant: true });
   const d = res?.data;
 
   const exportExcel = () => d && exportToXLSX(
