@@ -18,8 +18,8 @@ const choiceSchema = z.discriminatedUnion('choice', [
  */
 async function balancesDividedBy(by: number) {
   const [customers, bills] = await Promise.all([
-    SanityStore.fetchAll<any>('customer', 'loyaltyPoints > 0'),
-    SanityStore.fetchAll<any>('invoice', 'loyaltyPointsEarned > 0 && status != "VOID"'),
+    SanityStore.fetchAllCached<any>('customer', 'loyaltyPoints > 0'),
+    SanityStore.fetchAllCached<any>('invoice', 'loyaltyPointsEarned > 0 && status != "VOID"'),
   ]);
   const recent = new Map<string, number>();
   for (const b of bills) recent.set(String(b.customerId), (recent.get(String(b.customerId)) || 0) + whole(b.loyaltyPointsEarned));
@@ -38,7 +38,7 @@ export async function GET(req: Request) {
   try {
     const by = bySchema.safeParse(Number(new URL(req.url).searchParams.get('by') || 100));
     if (!by.success) return NextResponse.json({ success: false, message: by.error.issues[0].message }, { status: 400 });
-    const [settings, rows] = await Promise.all([SanityStore.fetchAll<any>('settings'), balancesDividedBy(by.data)]);
+    const [settings, rows] = await Promise.all([SanityStore.fetchAllCached<any>('settings'), balancesDividedBy(by.data)]);
     return NextResponse.json({ success: true, data: { rules: loyaltyRules(settings[0]), balances: settings[0]?.loyaltyBalances || null, customers: rows.length, points: sum(rows, 'now'), divided: sum(rows, 'then') } });
   } catch (error: any) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });

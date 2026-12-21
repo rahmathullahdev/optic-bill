@@ -33,10 +33,10 @@ const methodOf = (p: any) => String(p.paymentMethod || p.method || 'CASH').toUpp
  */
 export async function loadCashBook(range: DateRange, only: BranchOnly = everyBranch): Promise<CashEntry[]> {
   const [invoices, payments, supplierPayments, expenses, vouchers, ledgers, methods] = await Promise.all([
-    SanityStore.fetchAll<any>('invoice', 'status != "DRAFT"'),
-    SanityStore.fetchAll<any>('payment'),
-    SanityStore.fetchAll<any>('vendorPayment'),
-    SanityStore.fetchAll<any>('expense', 'defined(paidAt) && !defined(cancelledAt)'),
+    SanityStore.fetchAllCached<any>('invoice', 'status != "DRAFT"'),
+    SanityStore.fetchAllCached<any>('payment'),
+    SanityStore.fetchAllCached<any>('vendorPayment'),
+    SanityStore.fetchAllCached<any>('expense', 'defined(paidAt) && !defined(cancelledAt)'),
     loadOwnVouchers(), loadLedgers(), methodLedgerIds(),
   ]);
   const invoiceOf = new Map(invoices.map((i) => [bare(i.id), i]));

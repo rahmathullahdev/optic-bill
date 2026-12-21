@@ -9,7 +9,7 @@ export async function GET(req: Request) {
   if (isAuthResponse(authGuard)) return authGuard;
 
   try {
-    const customers = await SanityStore.fetchAll<any>('customer');
+    const customers = await SanityStore.fetchAllCached<any>('customer');
     return NextResponse.json({ success: true, data: celebrating(customers, (c) => c.dateOfBirth || c.dob, new URL(req.url).searchParams) });
   } catch (error: any) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });

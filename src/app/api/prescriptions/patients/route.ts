@@ -39,9 +39,9 @@ export async function GET(req: Request) {
     const forCustomer = searchParams.get('customerId');
 
     const [prescriptions, customers, saved] = await Promise.all([
-      SanityStore.fetchAll('prescription'),
-      SanityStore.fetchAll('customer'),
-      SanityStore.fetchAll('patient'),
+      SanityStore.fetchAllCached('prescription'),
+      SanityStore.fetchAllCached('customer'),
+      SanityStore.fetchAllCached('patient'),
     ]);
     const customerById = new Map<string, any>();
     for (const c of customers) {

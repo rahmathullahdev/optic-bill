@@ -3,6 +3,7 @@ import { randomUUID } from 'crypto';
 import type { Patch } from '@sanity/client';
 import { sanityClient } from './client';
 import { noteWrite } from '@/lib/server/write-signal';
+import { remember } from '@/lib/server/memo';
 
 // Helper to normalize Sanity documents so `_id` is exposed as `id`
 export function formatDoc<T = any>(doc: any): T {
@@ -59,10 +60,24 @@ export class SanityStore {
   static async fetchOne<T = any>(type: string, id: string): Promise<T | null> {
     if (id === null || id === undefined || String(id).trim() === '') return null;
 
-    const query = `*[_type == "${type}" && (_id == $id || id == $id || sku == $id || customerCode == $id || invoiceNumber == $id)][0]`;
+    // The document id first: an indexed lookup, a fraction of the time of the natural-key search below.
+    const byId = await sanityClient.fetch(`*[_type == "${type}" && _id == $id][0]`, { id: String(id) });
+    if (byId) return formatDoc<T>(byId);
+    const query = `*[_type == "${type}" && (id == $id || sku == $id || customerCode == $id || invoiceNumber == $id)][0]`;
     const doc = await sanityClient.fetch(query, { id: String(id) });
 
     return doc ? formatDoc<T>(doc) : null;
+  }
+
+  /**
+   * `fetchAll` for a read that many requests repeat (reports, summaries, lists joined for names): the answer is
+   * kept on this instance for `ttlMs` and dropped after any write here (lib/server/memo). Each caller gets its own
+   * copy. Not for a read that decides a write (a duplicate check), which must see the latest data.
+   */
+  static async fetchAllCached<T = any>(type: string, filterQuery: string = '', params: Record<string, any> = {}, ttlMs = 60_000): Promise<T[]> {
+    const key = `all|${type}|${filterQuery}|${JSON.stringify(params)}`;
+    const docs = await remember(key, ttlMs, () => SanityStore.fetchAll<T>(type, filterQuery, params));
+    return structuredClone(docs);
   }
 
   /**
@@ -73,9 +88,12 @@ export class SanityStore {
   static async fetchMany<T = any>(type: string, ids: (string | number)[]): Promise<T[]> {
     const keys = Array.from(new Set(ids.map((v) => String(v ?? '').trim()).filter(Boolean)));
     if (!keys.length) return [];
-    const query = `*[_type == "${type}" && (_id in $ids || id in $ids || sku in $ids)]`;
-    const docs = await sanityClient.fetch(query, { ids: keys });
-    return formatDoc<T[]>(docs);
+    // Document ids first (indexed); only what is still missing is searched by its natural keys.
+    const byId: any[] = await sanityClient.fetch(`*[_type == "${type}" && _id in $ids]`, { ids: keys });
+    const found = new Set(byId.map((d) => String(d._id)));
+    const rest = keys.filter((k) => !found.has(k));
+    const more: any[] = rest.length ? await sanityClient.fetch(`*[_type == "${type}" && (id in $ids || sku in $ids)]`, { ids: rest }) : [];
+    return formatDoc<T[]>([...byId, ...more]);
   }
 
   static async findWhere<T = any>(type: string, filterQuery: string, params: Record<string, any> = {}): Promise<T | null> {

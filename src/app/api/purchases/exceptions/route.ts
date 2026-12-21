@@ -16,8 +16,8 @@ export async function GET(req: Request) {
 
   try {
     const [purchases, returns] = await Promise.all([
-      SanityStore.fetchAll<any>('purchase'),
-      SanityStore.fetchAll<any>('purchaseReturn'),
+      SanityStore.fetchAllCached<any>('purchase'),
+      SanityStore.fetchAllCached<any>('purchaseReturn'),
     ]);
 
     const challans = purchases.filter(isPendingChallan);

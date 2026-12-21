@@ -12,8 +12,8 @@ export async function GET(req: Request) {
   try {
     const range = parseRange(req.url);
     const [categories, products, invoices] = (await Promise.all([
-      SanityStore.fetchAll('category'),
-      SanityStore.fetchAll('product'),
+      SanityStore.fetchAllCached('category'),
+      SanityStore.fetchAllCached('product'),
       reportBranch(req).then((at) => loadInvoices(at.only)),
     ])) as [any[], any[], Awaited<ReturnType<typeof loadInvoices>>];
     const scoped = invoicesInRange(invoices, range);

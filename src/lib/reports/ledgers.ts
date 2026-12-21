@@ -21,7 +21,7 @@ export function purchaseDate(p: any): Date | null {
 
 /** Purchases that were received: drafts and cancelled bills are left out of every report. */
 export async function loadPurchases(only: BranchOnly = everyBranch): Promise<any[]> {
-  const rows = (await SanityStore.fetchAll('purchase')) as any[];
+  const rows = (await SanityStore.fetchAllCached('purchase')) as any[];
   return rows.filter(only).filter((p) => !['DRAFT', 'CANCELLED', 'VOID'].includes(String(p.status || 'COMPLETED').toUpperCase()));
 }
 
@@ -36,7 +36,7 @@ export const purchaseTaxable = (p: any): number =>
 export const purchaseReturnValue = (r: any) => ({ taxable: num(r.taxableAmount ?? r.returnAmount), tax: num(r.taxTotal), total: num(r.returnAmount) });
 
 export async function loadPurchaseReturns(range: DateRange, only: BranchOnly = everyBranch): Promise<any[]> {
-  return (await SanityStore.fetchAll<any>('purchaseReturn')).filter(only).filter((r) => { const d = new Date(r.createdAt); return d >= range.start && d <= range.end; });
+  return (await SanityStore.fetchAllCached<any>('purchaseReturn')).filter(only).filter((r) => { const d = new Date(r.createdAt); return d >= range.start && d <= range.end; });
 }
 
 export function purchasesInRange(purchases: any[], range: DateRange): any[] {
@@ -105,7 +105,7 @@ function lineTaxShare(line: any, inv: any): number {
 
 /** Sales returns made in a period with their GST. Returns on voided bills are left out, as the bill itself is. */
 export async function loadSalesReturns(range: DateRange, only: BranchOnly = everyBranch): Promise<{ ret: any; inv: any; date: Date; value: SalesReturnValue }[]> {
-  const [returns, invoices, legacyItems] = await Promise.all([SanityStore.fetchAll<any>('salesReturn'), loadInvoices(), SanityStore.fetchAll<any>('invoiceItem')]);
+  const [returns, invoices, legacyItems] = await Promise.all([SanityStore.fetchAllCached<any>('salesReturn'), loadInvoices(), SanityStore.fetchAllCached<any>('invoiceItem')]);
   const values = salesReturnValues(returns, invoices, billCosting([], legacyItems).linesOf);
   const invoiceById = new Map(invoices.map((i) => [bareId(i.id), i]));
   return returns.filter(only)
@@ -189,7 +189,7 @@ export async function gstSummary(range: DateRange, only: BranchOnly = everyBranc
 
 /** Customer dues (unpaid balances) and advances (paid more than billed). */
 export async function duesSummary(only: BranchOnly = everyBranch) {
-  const [allInvoices, vendors, balances] = await Promise.all([loadInvoices(only), SanityStore.fetchAll('vendor'), vendorBalances()]);
+  const [allInvoices, vendors, balances] = await Promise.all([loadInvoices(only), SanityStore.fetchAllCached('vendor'), vendorBalances()]);
   const invoices = allInvoices.filter(isRevenueBearing);
   const payables = vendors
     .map((v: any) => ({ id: String(v.id), name: v.name || v.companyName || String(v.id), phone: v.phone || '', ...(balances.get(String(v.id)) || { balance: 0, purchases: 0, returns: 0, payments: 0, lastPaymentAt: null, lastPurchaseAt: null }) }))
@@ -239,7 +239,7 @@ export async function duesSummary(only: BranchOnly = everyBranch) {
 
 /** Stock on hand valued at cost and at selling price, grouped by category. */
 export async function closingStockSummary(at: BranchContext | null = null) {
-  const [products, categories] = await Promise.all([SanityStore.fetchAll('product'), SanityStore.fetchAll('category')]);
+  const [products, categories] = await Promise.all([SanityStore.fetchAllCached('product'), SanityStore.fetchAllCached('category')]);
   const catName = (id: any) => {
     const key = String(id ?? '').replace(/^category\./, '');
     const c = (categories as any[]).find((x) => String(x.id).replace(/^category\./, '') === key);
@@ -274,7 +274,7 @@ const LOSS_REASONS: Record<string, RegExp> = {
 
 /** Stock written off as damaged, lost or expired, valued at cost. */
 export async function lossDamageSummary(range: DateRange, only: BranchOnly = everyBranch) {
-  const [movements, products] = await Promise.all([SanityStore.fetchAll('inventoryMovement'), SanityStore.fetchAll('product')]);
+  const [movements, products] = await Promise.all([SanityStore.fetchAllCached('inventoryMovement'), SanityStore.fetchAllCached('product')]);
   const productById = new Map((products as any[]).map((p) => [String(p.id), p]));
   const rows: any[] = [];
   for (const m of (movements as any[]).filter(only)) {
@@ -368,10 +368,10 @@ async function voucherResult(range: DateRange, only: BranchOnly) {
 export async function profitLossSummary(range: DateRange, only: BranchOnly = everyBranch) {
   const [invoices, legacyItems, returns, products, expenses, writeOffs, purchases, vouchers] = await Promise.all([
     loadInvoices(),
-    SanityStore.fetchAll<any>('invoiceItem'),
-    SanityStore.fetchAll<any>('salesReturn'),
-    SanityStore.fetchAll<any>('product'),
-    SanityStore.fetchAll<any>('expense', '!defined(cancelledAt)'),
+    SanityStore.fetchAllCached<any>('invoiceItem'),
+    SanityStore.fetchAllCached<any>('salesReturn'),
+    SanityStore.fetchAllCached<any>('product'),
+    SanityStore.fetchAllCached<any>('expense', '!defined(cancelledAt)'),
     lossDamageSummary(range, only),
     loadPurchases(only),
     voucherResult(range, only),

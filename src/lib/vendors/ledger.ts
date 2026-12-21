@@ -79,10 +79,10 @@ export function buildLedger(vendor: any, purchases: any[], returns: any[], payme
 /** Payable balance for every supplier, in four reads. */
 export async function vendorBalances(): Promise<Map<string, VendorLedgerSummary>> {
   const [vendors, purchases, returns, payments] = await Promise.all([
-    SanityStore.fetchAll('vendor'),
-    SanityStore.fetchAll('purchase'),
-    SanityStore.fetchAll('purchaseReturn'),
-    SanityStore.fetchAll('vendorPayment'),
+    SanityStore.fetchAllCached('vendor'),
+    SanityStore.fetchAllCached('purchase'),
+    SanityStore.fetchAllCached('purchaseReturn'),
+    SanityStore.fetchAllCached('vendorPayment'),
   ]);
   const group = (rows: any[], key: (r: any) => string) => {
     const m = new Map<string, any[]>();

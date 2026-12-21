@@ -10,8 +10,8 @@ export async function GET(req: Request) {
   try {
     const withOrders = new URL(req.url).searchParams.get('withOrders') === '1';
     const [offers, bills] = await Promise.all([
-      SanityStore.fetchAll<any>('offer'),
-      withOrders ? SanityStore.fetchAll<any>('invoice', 'defined(couponCode) && status != "VOID"') : null,
+      SanityStore.fetchAllCached<any>('offer'),
+      withOrders ? SanityStore.fetchAllCached<any>('invoice', 'defined(couponCode) && status != "VOID"') : null,
     ]);
     if (bills) {
       const byCode = new Map<string, any[]>();

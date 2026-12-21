@@ -52,14 +52,14 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     if (!customer && invoice.customerId) {
       const cid = String(invoice.customerId);
       const numCid = cid.replace(/^customer\./, '');
+      // By document id first (indexed, see SanityStore.fetchOne); the older forms of the id only if that finds nothing.
       queries.push(
-        SanityStore.findWhere(
-          'customer',
-          `(_id == $cid || id == $cid || _id == $fullCid || id == $numCid)`,
-          { cid, numCid, fullCid: 'customer.' + numCid }
-        ).then((res) => {
-          customer = res;
-        })
+        SanityStore.fetchOne('customer', cid)
+          .then((res) => res || (numCid !== cid ? SanityStore.fetchOne('customer', numCid) : null))
+          .then((res) => res || SanityStore.findWhere('customer', `(_id == $fullCid || id == $numCid)`, { numCid, fullCid: 'customer.' + numCid }))
+          .then((res) => {
+            customer = res;
+          })
       );
     }
 

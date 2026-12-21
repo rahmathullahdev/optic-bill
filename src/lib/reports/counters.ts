@@ -28,14 +28,14 @@ async function periodCounters(range: DateRange, withProfit: boolean, only: Branc
 export async function dashboardCounters(range: DateRange, withProfit: boolean, only: BranchOnly = everyBranch) {
   const today = dayKey(new Date());
   const [prescriptions, visitors, appointments, pending, products, allPurchases, customers, unprinted] = await Promise.all([
-    SanityStore.fetchAll<any>('prescription', 'countInRecords != false'),
-    SanityStore.fetchAll<any>('visitorLog'),
-    SanityStore.fetchAll<any>('appointment'),
+    SanityStore.fetchAllCached<any>('prescription', 'countInRecords != false'),
+    SanityStore.fetchAllCached<any>('visitorLog'),
+    SanityStore.fetchAllCached<any>('appointment'),
     pendingOrders(only),
-    SanityStore.fetchAll<any>('product', 'isActive != false'),
-    SanityStore.fetchAll<any>('purchase'),
-    SanityStore.fetchAll<any>('customer'),
-    SanityStore.fetchAll<any>('stockUnit', 'status == "AVAILABLE" && !defined(printedAt)'),
+    SanityStore.fetchAllCached<any>('product', 'isActive != false'),
+    SanityStore.fetchAllCached<any>('purchase'),
+    SanityStore.fetchAllCached<any>('customer'),
+    SanityStore.fetchAllCached<any>('stockUnit', 'status == "AVAILABLE" && !defined(printedAt)'),
   ]);
   const purchases = allPurchases.filter(only);
   const shared = { prescriptions: prescriptions.filter(only), visitors: visitors.filter(only), appointments: appointments.filter(only) };

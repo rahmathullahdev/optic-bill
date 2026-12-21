@@ -45,10 +45,10 @@ export function loadBooks(): Promise<Books> {
 async function buildBooks(): Promise<Books> {
   const [ledgers, own, methods, invoices, purchases, salesReturns, purchaseReturns, expenses, cash, writeOffs, products, legacyItems, customers, vendors, stock, orders] = await Promise.all([
     loadLedgers(), loadOwnVouchers(), methodLedgerIds(), loadInvoices(), loadPurchases(),
-    SanityStore.fetchAll<any>('salesReturn'), SanityStore.fetchAll<any>('purchaseReturn'), SanityStore.fetchAll<any>('expense', '!defined(cancelledAt)'),
-    loadCashBook(ALL_TIME), lossDamageSummary(ALL_TIME), SanityStore.fetchAll<any>('product'), SanityStore.fetchAll<any>('invoiceItem'),
-    SanityStore.fetchAll<any>('customer'), SanityStore.fetchAll<any>('vendor'), closingStockSummary(),
-    SanityStore.fetchAll<any>('invoice', 'saleStage == "ORDER"'),
+    SanityStore.fetchAllCached<any>('salesReturn'), SanityStore.fetchAllCached<any>('purchaseReturn'), SanityStore.fetchAllCached<any>('expense', '!defined(cancelledAt)'),
+    loadCashBook(ALL_TIME), lossDamageSummary(ALL_TIME), SanityStore.fetchAllCached<any>('product'), SanityStore.fetchAllCached<any>('invoiceItem'),
+    SanityStore.fetchAllCached<any>('customer'), SanityStore.fetchAllCached<any>('vendor'), closingStockSummary(),
+    SanityStore.fetchAllCached<any>('invoice', 'saleStage == "ORDER"'),
   ]);
   const vouchers: Voucher[] = [];
   const customerName = new Map(customers.map((c) => [bare(c.id), c.fullName || c.name || c.phone]));

@@ -22,8 +22,8 @@ export async function GET(req: Request) {
     // Independent reads, run together rather than one after another.
     const [invoices, customers, products] = (await Promise.all([
       reportBranch(req).then((at) => loadInvoices(at.only)),
-      SanityStore.fetchAll('customer'),
-      SanityStore.fetchAll('product'),
+      SanityStore.fetchAllCached('customer'),
+      SanityStore.fetchAllCached('product'),
     ])) as [Awaited<ReturnType<typeof loadInvoices>>, any[], any[]];
     const scoped = invoicesInRange(invoices, range);
 

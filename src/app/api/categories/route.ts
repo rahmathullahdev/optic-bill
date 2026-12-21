@@ -8,8 +8,8 @@ export async function GET(req: Request) {
   if (isAuthResponse(authGuard)) return authGuard;
 
   try {
-    const categories = await SanityStore.fetchAll('category');
-    const products = await SanityStore.fetchAll('product');
+    const categories = await SanityStore.fetchAllCached('category');
+    const products = await SanityStore.fetchAllCached('product');
 
     const categoriesWithCount = categories.map((cat: any) => {
       // products may store "1" or "category.1" — count both as this category

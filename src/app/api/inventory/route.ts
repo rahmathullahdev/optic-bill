@@ -7,8 +7,8 @@ export async function GET(req: Request) {
   if (isAuthResponse(authGuard)) return authGuard;
 
   try {
-    const products = await SanityStore.fetchAll('product');
-    const movements = await SanityStore.fetchAll('inventoryMovement');
+    const products = await SanityStore.fetchAllCached('product');
+    const movements = await SanityStore.fetchAllCached('inventoryMovement');
 
     return NextResponse.json({
       success: true,

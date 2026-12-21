@@ -19,8 +19,8 @@ export async function GET(req: Request) {
 
     const [payments, invoices, customers] = await Promise.all([
       SanityStore.fetchAll('payment'),
-      SanityStore.fetchAll('invoice'),
-      SanityStore.fetchAll('customer'),
+      SanityStore.fetchAllCached('invoice'),
+      SanityStore.fetchAllCached('customer'),
     ]);
     const invoiceMap = new Map(invoices.map((i: any) => [String(i.id), i]));
     const customerMap = new Map(customers.map((c: any) => [String(c.id), c]));

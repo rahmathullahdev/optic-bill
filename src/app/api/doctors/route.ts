@@ -26,8 +26,8 @@ export async function GET(req: Request) {
 
   try {
     const [users, prescriptions] = await Promise.all([
-      SanityStore.fetchAll('user', 'role == "OPTOMETRIST" && isActive != false'),
-      SanityStore.fetchAll('prescription', 'defined(doctorName) && doctorName != ""'),
+      SanityStore.fetchAllCached('user', 'role == "OPTOMETRIST" && isActive != false'),
+      SanityStore.fetchAllCached('prescription', 'defined(doctorName) && doctorName != ""'),
     ]);
 
     const regNumbers = new Map<string, string>();

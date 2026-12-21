@@ -26,9 +26,9 @@ export async function GET(req: Request) {
     // Independent reads, run together rather than one after another.
     const [at, products, categories, allMovements] = (await Promise.all([
       reportBranch(req),
-      SanityStore.fetchAll('product'),
-      SanityStore.fetchAll('category'),
-      SanityStore.fetchAll('inventoryMovement'),
+      SanityStore.fetchAllCached('product'),
+      SanityStore.fetchAllCached('category'),
+      SanityStore.fetchAllCached('inventoryMovement'),
     ])) as [Awaited<ReturnType<typeof reportBranch>>, any[], any[], any[]];
     const stockHere = (p: any) => (at.branch ? stockAt(p, at) : stockOf(p));
 

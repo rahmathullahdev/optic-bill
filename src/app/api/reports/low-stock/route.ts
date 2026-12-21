@@ -12,8 +12,8 @@ export async function GET(req: Request) {
   try {
     const [at, products, categories] = (await Promise.all([
       reportBranch(req),
-      SanityStore.fetchAll('product'),
-      SanityStore.fetchAll('category'),
+      SanityStore.fetchAllCached('product'),
+      SanityStore.fetchAllCached('category'),
     ])) as [Awaited<ReturnType<typeof reportBranch>>, any[], any[]];
     const categoryName = new Map(categories.map((c: any) => [shortCategoryId(c.id), c.name]));
 

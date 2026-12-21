@@ -33,9 +33,9 @@ export const expenseLedgerId = (purpose: unknown) => `expense:${String(purpose |
 /** The fixed ledgers, one per expense purpose, and those the shop added. Customers and suppliers are added by the books. */
 export async function loadLedgers(): Promise<Map<string, Ledger>> {
   const [own, expenses, merges] = await Promise.all([
-    SanityStore.fetchAll<any>('ledgerAccount', '!defined(deletedAt)'),
-    SanityStore.fetchAll<any>('expense', '!defined(cancelledAt)'),
-    SanityStore.fetchAll<any>('ledgerMerge', '!defined(undoneAt)'),
+    SanityStore.fetchAllCached<any>('ledgerAccount', '!defined(deletedAt)'),
+    SanityStore.fetchAllCached<any>('expense', '!defined(cancelledAt)'),
+    SanityStore.fetchAllCached<any>('ledgerMerge', '!defined(undoneAt)'),
   ]);
   const ledgers = new Map<string, Ledger>();
   for (const [id, l] of Object.entries(SYSTEM_LEDGERS)) ledgers.set(id, { id, name: l.name, type: l.type, own: false });
@@ -66,7 +66,7 @@ export function mergedLedger(ledgers: Map<string, Ledger>, id: string): string {
 
 /** Vouchers entered by hand. */
 export async function loadOwnVouchers(): Promise<Voucher[]> {
-  const rows = await SanityStore.fetchAll<any>('voucher', '!defined(cancelledAt)');
+  const rows = await SanityStore.fetchAllCached<any>('voucher', '!defined(cancelledAt)');
   return rows.map((v) => ({
     id: String(v.id), number: v.number, type: v.type, date: v.date, narration: v.narration || '', href: null, own: true,
     branchId: v.branchId, branchName: v.branchName, lines: v.lines || [],

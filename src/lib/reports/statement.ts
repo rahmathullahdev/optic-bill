@@ -9,7 +9,7 @@ import { cashByMethod, loadCashBook } from '@/lib/reports/cash-book';
  * Amounts in paise; `method` limits the money side to one payment method.
  */
 export async function statementSummary(range: DateRange, method = 'ALL', only: BranchOnly = everyBranch) {
-  const [allInvoices, cash, returns] = await Promise.all([loadInvoices(only), loadCashBook(range, only), SanityStore.fetchAll<any>('salesReturn')]);
+  const [allInvoices, cash, returns] = await Promise.all([loadInvoices(only), loadCashBook(range, only), SanityStore.fetchAllCached<any>('salesReturn')]);
   const invoices = invoicesInRange(allInvoices, range);
   const rangeReturns = returns.filter(only).filter((r) => { const d = new Date(r.returnDate || r.createdAt); return d >= range.start && d <= range.end; });
   const entries = method === 'ALL' ? cash : cash.filter((e) => e.method === method);

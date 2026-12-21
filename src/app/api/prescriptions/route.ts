@@ -35,7 +35,7 @@ export async function GET(req: Request) {
     // from the customer document so lists never show a raw id.
     const missing = prescriptions.some((p: any) => p.customerId && (!p.customerName || !p.customerPhone));
     if (missing) {
-      const customers = (await SanityStore.fetchAll('customer')) as any[];
+      const customers = (await SanityStore.fetchAllCached('customer')) as any[];
       const byId = new Map<string, any>();
       for (const c of customers) {
         byId.set(String(c.id), c);
