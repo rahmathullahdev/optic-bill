@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Users, Trophy, Handshake, ArrowRight, Gift } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
-import Link from "next/link";
+import { RecordLink } from "@/components/shared/RecordLink";
 import { StockPagination } from "@/components/inventory/StockPagination";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { OpticsLoader } from "@/components/ui/optics-loader";
@@ -98,9 +98,9 @@ export default function ReferralsPage() {
                       </div>
                       <div>
                         <div className="font-semibold text-foreground group-hover:text-primary transition-colors">
-                          <Link href={`/customers/${referrer.id}`}>
+                          <RecordLink href={`/customers/${referrer.id}`}>
                             {referrer.fullName}
-                          </Link>
+                          </RecordLink>
                         </div>
                         <div className="text-sm text-muted-foreground mt-0.5">
                           {referrer.phone} {referrer.email && `• ${referrer.email}`}

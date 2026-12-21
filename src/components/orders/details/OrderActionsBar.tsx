@@ -19,7 +19,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import Link from "next/link";
+import { RecordLink } from "@/components/shared/RecordLink";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import { isOrder } from "@/lib/invoices/stage";
@@ -92,9 +92,9 @@ export function OrderActionsBar({ invoice, onRecordPayment }: { invoice: ApiInvo
       
       {!isVoided && invoice.status !== "CANCELLED" && (
         <Button variant="outline" asChild>
-          <Link href={`/orders/${invoice.id}/edit`}>
+          <RecordLink href={`/orders/${invoice.id}/edit`}>
             <Edit className="mr-2 h-4 w-4" /> Edit
-          </Link>
+          </RecordLink>
         </Button>
       )}
 

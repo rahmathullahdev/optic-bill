@@ -28,7 +28,7 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { FolderTree, MoreHorizontal, Search, Trash, Pencil } from "lucide-react";
 import { ProductStatusBadge } from "@/components/products/ProductStatusBadge";
 import { DataTablePagination } from "@/components/tables/DataTablePagination";
-import Link from "next/link";
+import { RecordLink } from "@/components/shared/RecordLink";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -84,10 +84,10 @@ function CategoryActionsCell({ category, onDelete }: { category: ApiCategory, on
             <DropdownMenuSeparator />
             <RequireRole allowedRoles={["ADMIN", "CASHIER"]}>
               <DropdownMenuItem asChild className="cursor-pointer">
-                <Link href={`/categories/${category.id}`}>
+                <RecordLink href={`/categories/${category.id}`}>
                   <Pencil className="mr-2 h-4 w-4" />
                   Edit
-                </Link>
+                </RecordLink>
               </DropdownMenuItem>
             </RequireRole>
             <RequireRole allowedRoles={["ADMIN"]}>

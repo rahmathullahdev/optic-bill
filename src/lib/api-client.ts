@@ -1,3 +1,5 @@
+import { readCookie } from "@/lib/cookies-client";
+
 let dynamicApiUrl = "";
 
 async function getApiBaseUrl(): Promise<string> {
@@ -130,7 +132,7 @@ function sessionHeaders(endpoint: string, forReport = false): Record<string, str
   try {
     const branch = JSON.parse(localStorage.getItem("activeBranch") || "null");
     if (branch?.id) headers["X-Branch-Id"] = String(branch.id);
-    const reportBranch = sessionStorage.getItem("reportBranch");
+    const reportBranch = readCookie("ob_report_branch");
     if (reportBranch && (forReport || /^\/?(reports|exports|accounts)\//.test(endpoint))) headers["X-Report-Branch"] = reportBranch;
   } catch {
     // A damaged entry means the main branch.

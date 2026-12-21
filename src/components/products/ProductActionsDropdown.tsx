@@ -3,7 +3,7 @@
 import { ApiProduct } from "@/services/product.service";
 import { Button } from "@/components/ui/button";
 import { MoreHorizontal, Trash, Edit, Eye, PackagePlus } from "lucide-react";
-import Link from "next/link";
+import { RecordLink } from "@/components/shared/RecordLink";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -63,16 +63,16 @@ export function ProductActionsDropdown({ product, onDelete, onQuickStockUpdate }
           <DropdownMenuGroup>
             <DropdownMenuLabel>Actions</DropdownMenuLabel>
             <DropdownMenuItem asChild>
-              <Link href={`/products/${product.id}`} onClick={(e) => e.stopPropagation()}>
+              <RecordLink href={`/products/${product.id}`} onClick={(e) => e.stopPropagation()}>
                 <Eye className="mr-2 h-4 w-4" />
                 View details
-              </Link>
+              </RecordLink>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
-              <Link href={`/products/${product.id}/edit`} onClick={(e) => e.stopPropagation()}>
+              <RecordLink href={`/products/${product.id}/edit`} onClick={(e) => e.stopPropagation()}>
                 <Edit className="mr-2 h-4 w-4" />
                 Edit product
-              </Link>
+              </RecordLink>
             </DropdownMenuItem>
             <DropdownMenuItem onClick={handleQuickStock}>
               <PackagePlus className="mr-2 h-4 w-4" />

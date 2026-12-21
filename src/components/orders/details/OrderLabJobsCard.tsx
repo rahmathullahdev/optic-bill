@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { RecordLink } from "@/components/shared/RecordLink";
 import { FlaskConical, FileText, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LabJobStatusBadge } from "@/components/lab-jobs/LabJobStatusBadge";
@@ -46,7 +47,7 @@ export function OrderLabJobsCard({ invoice, shopName, shopPhone, onChanged }: Or
         <h2 className="text-lg font-semibold text-foreground flex items-center gap-2"><FlaskConical className="h-5 w-5 text-primary" /> Lab Jobs</h2>
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" asChild>
-            <Link href={`/orders/${invoice.id}/order-form`} target="_blank"><FileText className="mr-2 h-4 w-4" /> Order Form</Link>
+            <RecordLink href={`/orders/${invoice.id}/order-form`} target="_blank"><FileText className="mr-2 h-4 w-4" /> Order Form</RecordLink>
           </Button>
           {jobs && jobs.length === 0 && (
             <Button variant="outline" size="sm" asChild>
@@ -72,7 +73,7 @@ export function OrderLabJobsCard({ invoice, shopName, shopPhone, onChanged }: Or
                 </div>
                 <div className="text-xs text-muted-foreground mt-0.5">
                   {job.prescriptionId ? (
-                    <Link href={`/prescriptions/${job.prescriptionId}`} className="text-primary hover:underline">Rx {job.prescriptionNumber || "#"}</Link>
+                    <RecordLink href={`/prescriptions/${job.prescriptionId}`} className="text-primary hover:underline">Rx {job.prescriptionNumber || "#"}</RecordLink>
                   ) : (
                     <span className="italic">No prescription attached</span>
                   )}

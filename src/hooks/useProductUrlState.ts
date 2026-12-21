@@ -1,56 +1,14 @@
-import { useRouter, useSearchParams, usePathname } from "next/navigation";
+import { useSearchParams, usePathname } from "next/navigation";
 import { useCallback } from "react";
+import { parseProductUrlState, type ProductUrlState } from "@/lib/products/url-state";
 
-export interface ProductUrlState {
-  search: string;
-  categoryId: string;
-  stockStatus: string; // "all", "in-stock", "low-stock", "out-of-stock"
-  status: string;      // "all", "active", "inactive"
-  minPrice: string;
-  maxPrice: string;
-  /** Purchase price, shown only to people who may see it. */
-  minCost: string;
-  maxCost: string;
-  trayNo: string;
-  /** "all", "yes", "no" */
-  trackInventory: string;
-  negativeInventory: string;
-  sort: string;
-  page: number;
-  size: number;
-  [key: string]: any; // For dynamic custom fields
-}
+export type { ProductUrlState } from "@/lib/products/url-state";
 
 export function useProductUrlState() {
-  const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  // Extract all dynamic custom fields from URL
-  const customFieldParams: Record<string, string> = {};
-  searchParams.forEach((value, key) => {
-    if (key.startsWith("custom_")) {
-      customFieldParams[key] = value;
-    }
-  });
-
-  const state: ProductUrlState = {
-    search: searchParams.get("search") || "",
-    categoryId: searchParams.get("categoryId") || "all",
-    stockStatus: searchParams.get("stockStatus") || "all",
-    status: searchParams.get("status") || "all",
-    minPrice: searchParams.get("minPrice") || "",
-    maxPrice: searchParams.get("maxPrice") || "",
-    minCost: searchParams.get("minCost") || "",
-    maxCost: searchParams.get("maxCost") || "",
-    trayNo: searchParams.get("trayNo") || "",
-    trackInventory: searchParams.get("trackInventory") || "all",
-    negativeInventory: searchParams.get("negativeInventory") || "all",
-    sort: searchParams.get("sort") || "newest",
-    page: parseInt(searchParams.get("page") || "0", 10),
-    size: parseInt(searchParams.get("size") || "10", 10),
-    ...customFieldParams,
-  };
+  const state: ProductUrlState = parseProductUrlState(searchParams);
 
   const updateState = useCallback((updates: Partial<ProductUrlState>) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -78,8 +36,10 @@ export function useProductUrlState() {
       params.delete("page");
     }
 
-    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
-  }, [searchParams, pathname, router]);
+    // In the browser only: the page is rendered on the server, and router.replace would render it there again
+    // (and wait for that) on every keystroke. The list loads the new filter itself; useSearchParams follows.
+    window.history.replaceState(null, "", `${pathname}?${params.toString()}`);
+  }, [searchParams, pathname]);
 
   const clearFilters = useCallback(() => {
     // Keep only search and sort, clear all other filters

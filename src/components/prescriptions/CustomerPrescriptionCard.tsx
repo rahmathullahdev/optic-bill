@@ -1,7 +1,7 @@
 import { Customer } from "@/types/customer";
 import { Prescription } from "@/types/prescription";
 import { User, Phone, MapPin, Activity } from "lucide-react";
-import Link from "next/link";
+import { RecordLink } from "@/components/shared/RecordLink";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
@@ -27,7 +27,7 @@ export function CustomerPrescriptionCard({ customer, latestPrescription }: Custo
           </div>
         </div>
         <Button variant="outline" size="sm" asChild>
-          <Link href={`/customers/${customer.id}`}>View Profile</Link>
+          <RecordLink href={`/customers/${customer.id}`}>View Profile</RecordLink>
         </Button>
       </div>
 

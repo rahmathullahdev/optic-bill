@@ -2,6 +2,7 @@
 
 import { ReactNode, useState } from "react";
 import Link from "next/link";
+import { RecordLink } from "@/components/shared/RecordLink";
 import { MessageSquareText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -86,7 +87,7 @@ export function ReturnsTable({ rows, billHeader, partyHeader, extraHeader, foote
               <td className="px-3 py-3 font-mono font-medium whitespace-nowrap">{r.returnNumber}</td>
               <td className="px-3 py-3 whitespace-nowrap">
                 {r.billHref ? (
-                  <Link href={r.billHref} className="font-mono text-primary hover:underline">{r.billLabel}</Link>
+                  <RecordLink href={r.billHref} className="font-mono text-primary hover:underline">{r.billLabel}</RecordLink>
                 ) : (
                   <span className="font-mono">{r.billLabel}</span>
                 )}
@@ -94,7 +95,7 @@ export function ReturnsTable({ rows, billHeader, partyHeader, extraHeader, foote
               </td>
               <td className="px-3 py-3 min-w-[140px]">
                 {r.partyHref ? (
-                  <Link href={r.partyHref} className="text-primary hover:underline" data-testid="return-party">{r.partyLabel}</Link>
+                  <RecordLink href={r.partyHref} className="text-primary hover:underline" data-testid="return-party">{r.partyLabel}</RecordLink>
                 ) : (
                   <span className="text-muted-foreground" data-testid="return-party">{r.partyLabel}</span>
                 )}

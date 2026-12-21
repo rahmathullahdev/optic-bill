@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { RecordLink } from "@/components/shared/RecordLink";
 import { ArrowDownUp, CalendarDays, ChevronLeft, ChevronRight, Download, MessageCircle, Plus, Search, Stethoscope } from "lucide-react";
 import { exportToXLSX } from "@/lib/export";
 import { appointmentMessage, whatsappLink } from "@/lib/whatsapp";
@@ -220,7 +221,7 @@ export default function AppointmentsPage() {
                     </TableCell>
                     <TableCell>
                       <div className="font-medium">
-                        {r.customerId ? <Link href={`/customers/${r.customerId}`} className="hover:underline">{r.customerName}</Link> : r.customerName}
+                        {r.customerId ? <RecordLink href={`/customers/${r.customerId}`} className="hover:underline">{r.customerName}</RecordLink> : r.customerName}
                       </div>
                       <div className="text-xs text-muted-foreground">{r.customerPhone || "—"} · {r.appointmentNumber}</div>
                       {r.notes && <div className="text-xs text-muted-foreground mt-0.5 line-clamp-1">{r.notes}</div>}

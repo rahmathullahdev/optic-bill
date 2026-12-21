@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Prescription } from "@/types/prescription";
 import Link from "next/link";
+import { RecordLink } from "@/components/shared/RecordLink";
 import { MoreHorizontal, Search, Printer, Eye, Edit, Trash2, ShoppingCart, StickyNote, FileText, MessageCircle, CreditCard } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -163,8 +164,8 @@ export function PrescriptionTable({ data, onDeleted, hideSearch }: PrescriptionT
             <DropdownMenuContent align="end" className="w-56">
               <DropdownMenuGroup>
                 <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                <DropdownMenuItem asChild><Link href={`/prescriptions/${rx.id}`}><Eye className="mr-2 h-4 w-4" />View details</Link></DropdownMenuItem>
-                <DropdownMenuItem asChild><Link href={`/prescriptions/${rx.id}/edit`}><Edit className="mr-2 h-4 w-4" />Edit Rx</Link></DropdownMenuItem>
+                <DropdownMenuItem asChild><RecordLink href={`/prescriptions/${rx.id}`}><Eye className="mr-2 h-4 w-4" />View details</RecordLink></DropdownMenuItem>
+                <DropdownMenuItem asChild><RecordLink href={`/prescriptions/${rx.id}/edit`}><Edit className="mr-2 h-4 w-4" />Edit Rx</RecordLink></DropdownMenuItem>
                 <DropdownMenuItem asChild><Link href={printUrl([rx.id], "rx")}><Printer className="mr-2 h-4 w-4" />Print prescription</Link></DropdownMenuItem>
                 <DropdownMenuItem asChild><Link href={printUrl([rx.id], "report")}><FileText className="mr-2 h-4 w-4" />Medical report</Link></DropdownMenuItem>
                 <DropdownMenuItem asChild><Link href={printUrl([rx.id], "card")}><CreditCard className="mr-2 h-4 w-4" />Print Rx card</Link></DropdownMenuItem>

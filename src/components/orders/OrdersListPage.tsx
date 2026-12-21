@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -21,9 +21,12 @@ import { StockPagination } from "@/components/inventory/StockPagination";
 import { OrderService, type BulkOrderResult, type DeliveryStatus } from "@/services/order.service";
 import { UserService } from "@/services/user.service";
 import { ApiInvoice } from "@/types/order";
-import { requestKey, rememberResponse, rememberedResponse } from "@/lib/api-client";
+import { fetchClient, requestKey, rememberResponse, rememberedResponse } from "@/lib/api-client";
+import { ordersListEndpoint, readOrdersPage, type OrdersView } from "@/lib/orders/list";
+import { useServedFresh, type Served } from "@/lib/served";
 
-export type OrdersView = "all" | "pending" | "invoices";
+export type { OrdersView } from "@/lib/orders/list";
+export type OrdersResponse = { data?: unknown; meta?: { totalRecords?: number } };
 
 const VIEWS: Record<OrdersView, { title: string; heading: string; description: string }> = {
   all: { title: "Sales History", heading: "All Orders", description: "Every bill: search, filter by date, staff or product, print and collect." },
@@ -37,7 +40,7 @@ const VIEWS: Record<OrdersView, { title: string; heading: string; description: s
  * the view only fixes which bills are included, like the reference ERP's
  * Sales History / Pending Orders screens.
  */
-export function OrdersListPage(props: { view?: OrdersView }) {
+export function OrdersListPage(props: { view?: OrdersView; served?: Served<OrdersResponse> | null }) {
   return (
     <Suspense fallback={<OrderSkeleton />}>
       <OrdersList {...props} />
@@ -48,7 +51,7 @@ export function OrdersListPage(props: { view?: OrdersView }) {
 /** One remembered list per view, page, page size and filters, for this person and branch. */
 const listKey = (view: OrdersView, page: number, size: number, filters: OrderFilters) => requestKey(`/invoices#${view}#${page}#${size}#${JSON.stringify(filters)}`);
 
-function OrdersList({ view = "all" }: { view?: OrdersView }) {
+function OrdersList({ view = "all", served = null }: { view?: OrdersView; served?: Served<OrdersResponse> | null }) {
   const searchParams = useSearchParams();
   const { user } = useAuth();
   const canSeeCost = user?.role === "ADMIN" || user?.role === "OPTOMETRIST";
@@ -58,15 +61,21 @@ function OrdersList({ view = "all" }: { view?: OrdersView }) {
   const isSettled = view === "invoices";
   const copy = VIEWS[view];
 
-  // Coming back to this list shows the rows it showed last time (same view, page and filters) while they load again.
+  // The first page comes from the server (page.tsx). Without it, coming back to this list shows the rows it showed
+  // last time (same view, page and filters) while they load again.
   const [shownBefore] = useState(() =>
-    typeof window === "undefined"
-      ? null
-      : rememberedResponse<{ data: ApiInvoice[]; total: number }>(listKey(view, 1, 10, { ...DEFAULT_ORDER_FILTERS, search: searchParams.get("search") || "" }))
+    served
+      ? readOrdersPage(served.data)
+      : typeof window === "undefined"
+        ? null
+        : rememberedResponse<{ data: ApiInvoice[]; total: number }>(listKey(view, 1, 10, { ...DEFAULT_ORDER_FILTERS, search: searchParams.get("search") || "" }))
   );
+  // The server has just loaded the first page: the first load in the browser is skipped (lib/served).
+  const servedNow = useServedFresh(served);
+  const skipLoad = useRef(servedNow);
   const [orders, setOrders] = useState<ApiInvoice[]>(shownBefore?.data || []);
   const [totalItems, setTotalItems] = useState(shownBefore?.total || 0);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(!served);
   const [isProcessingBulk, setIsProcessingBulk] = useState(false);
   const [error, setError] = useState(false);
   const [refresh, setRefresh] = useState(0);
@@ -102,28 +111,19 @@ function OrdersList({ view = "all" }: { view?: OrdersView }) {
   }, []);
 
   useEffect(() => {
+    if (skipLoad.current && shownBefore) {
+      skipLoad.current = false;
+      rememberResponse(listKey(view, currentPage, pageSize, filters), shownBefore);
+      return;
+    }
+    skipLoad.current = false;
     let alive = true;
     const timer = setTimeout(async () => {
       setIsLoading(true);
       setError(false);
       try {
-        const { data, total } = await OrderService.getOrders({
-          page: currentPage,
-          limit: pageSize,
-          search: filters.search,
-          status: filters.status,
-          paymentStatus: isSettled ? undefined : filters.paymentStatus,
-          deliveryStatus: filters.deliveryStatus,
-          dateField: filters.dateField,
-          dateFrom: filters.dateFrom,
-          dateTo: filters.dateTo,
-          salespersonId: filters.salespersonId,
-          productType: filters.productType,
-          sortBy: filters.sortBy,
-          sortDirection: filters.sortDirection,
-          pending: isPending || undefined,
-          settled: isSettled || undefined,
-        });
+        // The same request the server page makes for the first page (lib/orders/list).
+        const { data, total } = readOrdersPage(await fetchClient<OrdersResponse>(ordersListEndpoint(view, currentPage, pageSize, filters)));
         if (!alive) return;
         setOrders(data);
         setTotalItems(total);
@@ -135,7 +135,7 @@ function OrdersList({ view = "all" }: { view?: OrdersView }) {
       }
     }, 300);
     return () => { alive = false; clearTimeout(timer); };
-  }, [currentPage, pageSize, filters, isPending, isSettled, refresh, view]);
+  }, [currentPage, pageSize, filters, refresh, view, shownBefore]);
 
   // Bulk actions
   const handleSelectToggle = (id: string) => setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));

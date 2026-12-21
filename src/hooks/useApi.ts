@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { fetchClient, ApiError, requestKey, rememberResponse, rememberedResponse } from "@/lib/api-client";
+import { useServedFresh, type Served } from "@/lib/served";
+import { isServerRendered } from "@/lib/ssr-routes";
 
 interface UseFetchOptions<T> {
   onSuccess?: (data: T) => void;
@@ -11,16 +13,37 @@ interface UseFetchOptions<T> {
    * fills an edit form, which must start from the current values.
    */
   instant?: boolean;
+  /**
+   * The answer the server already loaded for this endpoint while rendering the page (lib/server/api serverGet).
+   * Shown from the first render. Not asked for again on load when lib/served trustServed() says it can stand;
+   * otherwise (a router-cache copy, another user or branch) it is refreshed at once. refetch() and a change of endpoint always ask.
+   * null or undefined (no session on the server, or the route refused) means: load it in the browser as before.
+   */
+  served?: Served<T> | null;
 }
 
 export function useFetch<T>(endpoint: string, options: UseFetchOptions<T> = {}) {
-  const { enabled = true, onSuccess, onError, instant = false } = options;
+  const { enabled = true, onSuccess, onError, instant = false, served } = options;
+  const fromServer = served?.data ?? null;
   // With `instant`, coming back to a page shows what it showed last time; the fresh answer replaces it when it arrives.
-  const [remembered] = useState<T | null>(() => (instant && enabled && typeof window !== "undefined" ? rememberedResponse<T>(requestKey(endpoint)) : null));
+  // What the server rendered comes first, so the browser's first render matches the server's HTML.
+  // Not on a page rendered on the server: its first render in the browser must match the server's HTML.
+  const [remembered] = useState<T | null>(() =>
+    fromServer ?? (instant && enabled && typeof window !== "undefined" && !isServerRendered(window.location.pathname) ? rememberedResponse<T>(requestKey(endpoint)) : null)
+  );
   const [data, setData] = useState<T | null>(remembered);
   const dataRef = useRef<T | null>(remembered);
   const [isLoading, setIsLoading] = useState<boolean>(enabled && !remembered);
-  const [isFetching, setIsFetching] = useState<boolean>(enabled);
+  // The endpoint the server has just answered: the first automatic load of it is skipped.
+  const firstSight = useServedFresh(served);
+  const servedRef = useRef<string | null>(served ? endpoint : null);
+  const [isFetching, setIsFetching] = useState<boolean>(enabled && !fromServer);
+  useEffect(() => {
+    // The server's answer counts as the last one seen, for the next visit's instant display.
+    if (servedRef.current && instant && dataRef.current) rememberResponse(requestKey(servedRef.current), dataRef.current);
+    // Once, for what the first render showed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [error, setError] = useState<Error | null>(null);
 
   // Store latest callbacks in refs to prevent infinite re-renders
@@ -67,6 +90,13 @@ export function useFetch<T>(endpoint: string, options: UseFetchOptions<T> = {}) 
     if (!enabled) {
       return;
     }
+    if (servedRef.current === endpoint && firstSight) {
+      servedRef.current = null;
+      // Callers that act on the data (fill other state from it) get the server's answer like a fetched one.
+      if (dataRef.current) onSuccessRef.current?.(dataRef.current);
+      return;
+    }
+    servedRef.current = null;
     const abortController = new AbortController();
     Promise.resolve().then(() => {
       if (!abortController.signal.aborted) {
@@ -77,6 +107,8 @@ export function useFetch<T>(endpoint: string, options: UseFetchOptions<T> = {}) 
     return () => {
       abortController.abort();
     };
+    // endpoint is read through fetchData, which changes with it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fetchData, enabled]);
 
   return { data, isLoading, isFetching, error, refetch: () => fetchData(undefined, true) };

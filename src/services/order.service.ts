@@ -1,4 +1,5 @@
 import { fetchClient, ApiResponse } from "@/lib/api-client";
+import { invoicesEndpoint, readOrdersPage } from "@/lib/orders/list";
 import { ApiInvoice, InvoiceEditItem, InvoiceEditTotals, PaymentMethod } from "@/types/order";
 import type { RxEye } from "@/lib/prescriptions/power";
 import type { TaxMode } from "@/lib/billing";
@@ -84,12 +85,8 @@ async function oneByOne(ids: string[], change: (id: string) => Promise<unknown>)
 
 export class OrderService {
   static async getOrders(params?: OrderListParams, options: { reportBranch?: boolean } = {}): Promise<{ data: ApiInvoice[]; total: number }> {
-    const query = new URLSearchParams();
-    if (params) Object.entries(params).forEach(([key, value]) => { if (value !== undefined && value !== null && value !== "" && value !== "all") query.append(key, value.toString()); });
-    const queryString = query.toString();
-    const response = await fetchClient<ApiResponse<ApiInvoice[]>>(queryString ? `/invoices?${queryString}` : "/invoices", options);
-    const rows = Array.isArray(response.data) ? response.data : ((response as any).data?.data ?? []);
-    return { data: rows.map((i:any)=>({ ...i, id: String(i.id ?? i._id ?? "") })), total: response.meta?.totalRecords || rows.length || 0 };
+    const response = await fetchClient<ApiResponse<ApiInvoice[]>>(invoicesEndpoint(params), options);
+    return readOrdersPage(response);
   }
 
   static async getOrderById(id: number | string): Promise<ApiInvoice> {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import Link from "next/link";
+import { RecordLink } from "@/components/shared/RecordLink";
 import { useReactToPrint } from "react-to-print";
 import { Download, Printer } from "lucide-react";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
@@ -128,7 +128,7 @@ function DailyStatement() {
                   <TableRow key={i} data-testid="statement-entry">
                     <TableCell className="whitespace-nowrap">{new Date(e.at).toLocaleString("en-IN", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}</TableCell>
                     <TableCell>{KIND[e.kind]}</TableCell>
-                    <TableCell>{e.href ? <Link href={e.href} className="text-primary hover:underline print:text-black">{e.reference || "Open"}</Link> : e.reference || "—"}</TableCell>
+                    <TableCell>{e.href ? <RecordLink href={e.href} className="text-primary hover:underline print:text-black">{e.reference || "Open"}</RecordLink> : e.reference || "—"}</TableCell>
                     <TableCell>{e.party}</TableCell>
                     <TableCell>{paymentMethodLabel(e.method)}</TableCell>
                     <TableCell className="text-right">{e.amount > 0 ? formatCurrency(e.amount) : ""}</TableCell>

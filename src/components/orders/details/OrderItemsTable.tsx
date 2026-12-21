@@ -2,7 +2,7 @@ import { ApiInvoiceLine } from "@/types/order";
 import { formatCurrency } from "@/lib/utils";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PackageIcon } from "lucide-react";
-import Link from "next/link";
+import { RecordLink } from "@/components/shared/RecordLink";
 import { lineDetails } from "@/lib/invoices/line-detail";
 import { powerSnapshotLines } from "@/lib/prescriptions/power";
 
@@ -68,9 +68,9 @@ export function OrderItemsTable({ lines, returnedByProduct = {} }: OrderItemsTab
                           <div>
                             Rx{" "}
                             {line.prescriptionId ? (
-                              <Link href={`/prescriptions/${line.prescriptionId}`} className="text-primary hover:underline">
+                              <RecordLink href={`/prescriptions/${line.prescriptionId}`} className="text-primary hover:underline">
                                 {line.prescriptionNumber || `#${line.prescriptionId}`}
-                              </Link>
+                              </RecordLink>
                             ) : line.prescriptionNumber}
                             {line.rxPower.patientName ? ` · ${line.rxPower.patientName}` : ""}
                           </div>

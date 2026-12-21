@@ -42,6 +42,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { WearingDialog } from "@/components/lab-jobs/WearingDialog";
 import { PrescriptionPickerDialog } from "@/components/orders/PrescriptionPickerDialog";
 import Link from "next/link";
+import { RecordLink } from "@/components/shared/RecordLink";
 import { useBarcodeScanner } from "@/hooks/useBarcodeScanner";
 import { useFetch } from "@/hooks/useApi";
 import { PrintableInvoice } from "@/components/orders/print/PrintableInvoice";
@@ -683,9 +684,9 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
 
           <div className="flex flex-col sm:flex-row gap-4 w-full justify-center pt-4 border-t border-border">
             <Button asChild variant="ghost">
-              <Link href={`/orders/${successInvoice.id}`}>
+              <RecordLink href={`/orders/${successInvoice.id}`}>
                 View Invoice Details
-              </Link>
+              </RecordLink>
             </Button>
             {isAdvance && (
               <Button asChild variant="ghost">

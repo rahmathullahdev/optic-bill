@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useRef, useState } from "react";
-import Link from "next/link";
+import { RecordLink } from "@/components/shared/RecordLink";
 import { useSearchParams } from "next/navigation";
 import { useReactToPrint } from "react-to-print";
 import { toast } from "sonner";
@@ -86,7 +86,7 @@ function Vouchers() {
               <TableRow key={v.id} className="align-top" data-testid="voucher-row">
                 <TableCell className="whitespace-nowrap">{new Date(v.date).toLocaleDateString("en-IN")}</TableCell>
                 <TableCell>
-                  {v.href && !v.own ? <Link href={v.href} className="font-medium hover:underline">{v.number}</Link> : <span className="font-medium">{v.number}</span>}
+                  {v.href && !v.own ? <RecordLink href={v.href} className="font-medium hover:underline">{v.number}</RecordLink> : <span className="font-medium">{v.number}</span>}
                   <div><Badge variant={v.own ? "default" : "secondary"}>{VOUCHER_TYPES[v.type]}</Badge></div>
                 </TableCell>
                 <TableCell>{v.lines.map((l, i) => <div key={i} className={l.credit ? "pl-6" : ""}>{l.ledger}</div>)}{v.narration && <div className="text-xs text-muted-foreground">{v.narration}</div>}</TableCell>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import { RecordLink } from "@/components/shared/RecordLink";
 import { Eye, FileText, MessageCircle, Ruler, Stethoscope } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -69,7 +69,7 @@ export function LabJobActions({ job, shopName, shopPhone, hideViewOrder, onChang
     <div className="flex items-center justify-end gap-1" onClick={stop}>
       {job.invoiceId && (
         <Button variant="ghost" size="icon" className="h-8 w-8" asChild title="Print order form (lab sheet)">
-          <Link href={`/orders/${job.invoiceId}/order-form?print=1`} target="_blank" data-testid="job-print-form"><FileText className="h-4 w-4" /></Link>
+          <RecordLink href={`/orders/${job.invoiceId}/order-form?print=1`} target="_blank" data-testid="job-print-form"><FileText className="h-4 w-4" /></RecordLink>
         </Button>
       )}
       {cancelled ? null : waHref ? (
@@ -88,7 +88,7 @@ export function LabJobActions({ job, shopName, shopPhone, hideViewOrder, onChang
       {wearingOpen && <WearingDialog productName={job.productName} value={job.wearing} onClose={() => setWearingOpen(false)} onSave={saveWearing} />}
       {!hideViewOrder && job.invoiceId && (
         <Button variant="ghost" size="icon" className="h-8 w-8" asChild title="View order">
-          <Link href={`/orders/${job.invoiceId}`}><Eye className="h-4 w-4" /></Link>
+          <RecordLink href={`/orders/${job.invoiceId}`}><Eye className="h-4 w-4" /></RecordLink>
         </Button>
       )}
       <PrescriptionPickerDialog

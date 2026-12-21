@@ -4,6 +4,7 @@ import { Prescription } from "@/types/prescription";
 import { Printer, Edit, FileText } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import Link from "next/link";
+import { RecordLink } from "@/components/shared/RecordLink";
 
 interface PrescriptionHeaderProps {
   prescription: Prescription;
@@ -34,10 +35,10 @@ export function PrescriptionHeader({ prescription, children }: PrescriptionHeade
       <div className="flex flex-wrap items-center gap-3 sm:shrink-0">
         {children}
         <Button variant="outline" asChild>
-          <Link href={`/prescriptions/${prescription.id}/edit`}>
+          <RecordLink href={`/prescriptions/${prescription.id}/edit`}>
             <Edit className="mr-2 h-4 w-4" />
             Edit
-          </Link>
+          </RecordLink>
         </Button>
         <Button variant="outline" asChild>
           <Link href={`/prescriptions/print?ids=${encodeURIComponent(prescription.id)}&type=report`}>Medical report</Link>

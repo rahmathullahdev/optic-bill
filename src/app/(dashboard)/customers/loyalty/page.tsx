@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Gift, Medal, ArrowRight, User } from "lucide-react";
 import { toast } from "sonner";
 import Link from "next/link";
+import { RecordLink } from "@/components/shared/RecordLink";
 import { Button } from "@/components/ui/button";
 import { StockPagination } from "@/components/inventory/StockPagination";
 import { PageContainer } from "@/components/layout/PageContainer";
@@ -93,9 +94,9 @@ export default function LoyaltyPage() {
                       </div>
                       <div>
                         <div className="font-semibold text-foreground group-hover:text-primary transition-colors">
-                          <Link href={`/customers/${customer.id}`}>
+                          <RecordLink href={`/customers/${customer.id}`}>
                             {customer.fullName}
-                          </Link>
+                          </RecordLink>
                         </div>
                         <div className="text-sm text-muted-foreground mt-0.5">
                           {customer.phone}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import { RecordLink } from "@/components/shared/RecordLink";
 import { ReportCard } from "@/components/reports/ReportCard";
 import { AlertCircle, Wallet, Clock, Building2 } from "lucide-react";
 import { ReportService, DuesReportData } from "@/services/report.service";
@@ -66,9 +66,9 @@ export function DuesTab() {
               <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground py-8">Nothing outstanding. 🎉</TableCell></TableRow>
             ) : data.dues.map((r) => (
               <TableRow key={r.id} data-testid="due-row">
-                <TableCell><Link href={`/invoices/${r.id}`} className="font-mono text-primary hover:underline">{r.invoiceNumber}</Link></TableCell>
+                <TableCell><RecordLink href={`/invoices/${r.id}`} className="font-mono text-primary hover:underline">{r.invoiceNumber}</RecordLink></TableCell>
                 <TableCell>
-                  <div className="font-medium">{r.customerId ? <Link href={`/customers/${r.customerId}`} className="hover:underline">{r.customerName}</Link> : r.customerName}</div>
+                  <div className="font-medium">{r.customerId ? <RecordLink href={`/customers/${r.customerId}`} className="hover:underline">{r.customerName}</RecordLink> : r.customerName}</div>
                   <div className="text-xs text-muted-foreground">{r.customerPhone}</div>
                 </TableCell>
                 <TableCell className="text-muted-foreground">{dateOf(r.date)}</TableCell>
@@ -99,7 +99,7 @@ export function DuesTab() {
             <TableBody>
               {data.advances.map((r) => (
                 <TableRow key={r.id}>
-                  <TableCell><Link href={`/invoices/${r.id}`} className="font-mono text-primary hover:underline">{r.invoiceNumber}</Link></TableCell>
+                  <TableCell><RecordLink href={`/invoices/${r.id}`} className="font-mono text-primary hover:underline">{r.invoiceNumber}</RecordLink></TableCell>
                   <TableCell className="font-medium">{r.customerName}</TableCell>
                   <TableCell className="text-muted-foreground">{dateOf(r.date)}</TableCell>
                   <TableCell className="text-right">{formatCurrency(r.total)}</TableCell>
@@ -130,7 +130,7 @@ export function DuesTab() {
               <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground py-8">No supplier is owed anything.</TableCell></TableRow>
             ) : data.payables.map((v) => (
               <TableRow key={v.id} data-testid="payable-row">
-                <TableCell><Link href={`/vendors/${v.id}`} className="font-medium hover:underline">{v.name}</Link>{v.phone && <div className="text-xs text-muted-foreground">{v.phone}</div>}</TableCell>
+                <TableCell><RecordLink href={`/vendors/${v.id}`} className="font-medium hover:underline">{v.name}</RecordLink>{v.phone && <div className="text-xs text-muted-foreground">{v.phone}</div>}</TableCell>
                 <TableCell className="text-right">{formatCurrency(v.purchases)}</TableCell>
                 <TableCell className="text-right">{formatCurrency(v.returns)}</TableCell>
                 <TableCell className="text-right">{formatCurrency(v.payments)}</TableCell>

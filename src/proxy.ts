@@ -25,6 +25,7 @@ import { extractBearerToken, verifyToken } from '@/lib/jwt';
 const PUBLIC_API_PATHS = new Set<string>([
   '/api/auth/login',
   '/api/auth/unlock',
+  '/api/auth/logout',
   '/api/health',
   '/api/license/status',
   '/api/license/hardware-id',

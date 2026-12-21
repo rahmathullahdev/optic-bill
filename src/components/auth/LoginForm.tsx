@@ -89,7 +89,8 @@ export function LoginForm() {
   }, [form]);
 
   useEffect(() => {
-    if (user) {
+    // Only a session this browser holds: a leftover session cookie alone is cleared by the AuthProvider instead.
+    if (user && localStorage.getItem("optics_session")) {
       router.push("/");
     }
   }, [user, router]);

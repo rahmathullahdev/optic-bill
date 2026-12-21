@@ -3,6 +3,9 @@
 import { createContext, Fragment, useContext, useState, useEffect, ReactNode } from "react";
 import { ApiLocation } from "@/types/location";
 
+/** Same name as BRANCH_COOKIE in lib/auth/session-cookie.ts (a server file, so not imported here). */
+const BRANCH_COOKIE = "ob_branch";
+
 interface BranchContextType {
   activeBranch: ApiLocation | null;
   setActiveBranch: (branch: ApiLocation | null) => void;
@@ -14,6 +17,13 @@ interface BranchContextType {
 
 const BranchContext = createContext<BranchContextType | undefined>(undefined);
 
+/** Saves the branch in a cookie too, so the server renders pages for it (lib/server/session getServerBranch). */
+function writeBranchCookie(branch: ApiLocation | null) {
+  document.cookie = branch
+    ? `${BRANCH_COOKIE}=${encodeURIComponent(JSON.stringify(branch))}; path=/; max-age=31536000; samesite=lax`
+    : `${BRANCH_COOKIE}=; path=/; max-age=0; samesite=lax`;
+}
+
 export function BranchProvider({ children }: { children: ReactNode }) {
   const [activeBranch, setActiveBranchState] = useState<ApiLocation | null>(null);
   const [switchCount, setSwitchCount] = useState(0);
@@ -23,11 +33,18 @@ export function BranchProvider({ children }: { children: ReactNode }) {
     const savedBranch = localStorage.getItem("activeBranch");
     if (savedBranch) {
       try {
+        const branch = JSON.parse(savedBranch);
         // eslint-disable-next-line react-hooks/set-state-in-effect
-        setActiveBranchState(JSON.parse(savedBranch));
+        setActiveBranchState(branch);
+        // Picked before the cookie existed (or the cookie was lost): save it there too. A page the server rendered
+        // for another branch is not trusted and loads again by itself (lib/served).
+        if (!document.cookie.includes(`${BRANCH_COOKIE}=${encodeURIComponent(JSON.stringify(branch))}`)) writeBranchCookie(branch);
       } catch (e) {
         console.error("Failed to parse saved branch from localStorage");
       }
+    } else if (document.cookie.includes(`${BRANCH_COOKIE}=`)) {
+      // No branch in this browser's storage: the cookie must not name one either.
+      writeBranchCookie(null);
     }
   }, []);
 
@@ -38,6 +55,7 @@ export function BranchProvider({ children }: { children: ReactNode }) {
     } else {
       localStorage.removeItem("activeBranch");
     }
+    writeBranchCookie(branch);
   };
 
   const switchBranch = (branch: ApiLocation) => {

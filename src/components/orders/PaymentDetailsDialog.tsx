@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import { RecordLink } from "@/components/shared/RecordLink";
 import { Loader2, Wallet } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -82,7 +82,7 @@ export function PaymentDetailsDialog({ open, onOpenChange, invoice }: PaymentDet
 
         <DialogFooter>
           {invoice && balance > 0 && !refunded && (
-            <Button asChild variant="outline"><Link href={`/orders/${invoice.id}`}>Record payment</Link></Button>
+            <Button asChild variant="outline"><RecordLink href={`/orders/${invoice.id}`}>Record payment</RecordLink></Button>
           )}
           <Button onClick={() => onOpenChange(false)}>Close</Button>
         </DialogFooter>

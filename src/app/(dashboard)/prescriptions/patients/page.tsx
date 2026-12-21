@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { RecordLink } from "@/components/shared/RecordLink";
 import { Download, Plus, Search, Users } from "lucide-react";
 import { toast } from "sonner";
 import { PageContainer } from "@/components/layout/PageContainer";
@@ -146,9 +147,9 @@ export default function PatientsPage() {
                     <TableCell className="text-muted-foreground">{r.lastVisit ? new Date(r.lastVisit).toLocaleDateString() : "—"}</TableCell>
                     <TableCell>
                       {r.lastPrescriptionId ? (
-                        <Link href={`/prescriptions/${r.lastPrescriptionId}`} className="text-primary hover:underline font-mono text-sm">
+                        <RecordLink href={`/prescriptions/${r.lastPrescriptionId}`} className="text-primary hover:underline font-mono text-sm">
                           {r.lastPrescriptionNumber || "View"}
-                        </Link>
+                        </RecordLink>
                       ) : <span className="text-muted-foreground">None yet</span>}
                       {r.lastDoctor && <div className="text-xs text-muted-foreground">{r.lastDoctor}</div>}
                     </TableCell>
@@ -156,10 +157,10 @@ export default function PatientsPage() {
                       <div className="flex flex-wrap justify-end gap-1 max-w-44 ml-auto 2xl:max-w-none">
                         {r.customerId && (
                           <Button size="sm" variant="ghost" asChild>
-                            <Link href={`/customers/${r.customerId}`}>Profile</Link>
+                            <RecordLink href={`/customers/${r.customerId}`}>Profile</RecordLink>
                           </Button>
                         )}
-                        {r.self && r.customerId && <Button size="sm" variant="ghost" asChild><Link href={`/customers/${r.customerId}/edit`}>Edit</Link></Button>}
+                        {r.self && r.customerId && <Button size="sm" variant="ghost" asChild><RecordLink href={`/customers/${r.customerId}/edit`}>Edit</RecordLink></Button>}
                         {!r.self && r.customerId && <Button size="sm" variant="ghost" onClick={() => setDialog({ open: true, patient: r })}>Edit</Button>}
                         {r.patientId && r.prescriptionCount === 0 && user?.role === "ADMIN" && (
                           <Button size="sm" variant="ghost" className="text-destructive" onClick={() => setRemoving(r)}>Delete</Button>

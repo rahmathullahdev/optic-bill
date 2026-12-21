@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { RecordLink } from "@/components/shared/RecordLink";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { useFetch } from "@/hooks/useApi";
 import { useDebounce } from "@/hooks/useDebounce";
@@ -80,7 +81,7 @@ export default function VendorsPage() {
                 return (
                   <tr key={vendor.id} className="hover:bg-muted/30" data-testid="vendor-row">
                     <td className="px-4 py-3 min-w-44 whitespace-normal text-sm font-medium">
-                      <Link href={`/vendors/${encodeURIComponent(vendor.id)}`} className="hover:underline">{vendor.name || vendor.companyName}</Link>
+                      <RecordLink href={`/vendors/${encodeURIComponent(vendor.id)}`} className="hover:underline">{vendor.name || vendor.companyName}</RecordLink>
                       {vendor.code && <div className="text-xs text-muted-foreground font-mono">{vendor.code}</div>}
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap text-sm">{vendor.contactPerson || "-"}</td>
@@ -92,7 +93,7 @@ export default function VendorsPage() {
                       {payable < 0 ? `Adv ${formatCurrency(-payable)}` : formatCurrency(payable)}
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap text-right space-x-2">
-                      <Button size="sm" variant="outline" asChild><Link href={`/vendors/${encodeURIComponent(vendor.id)}`}>Ledger</Link></Button>
+                      <Button size="sm" variant="outline" asChild><RecordLink href={`/vendors/${encodeURIComponent(vendor.id)}`}>Ledger</RecordLink></Button>
                       <Button size="sm" onClick={() => setPayFor({ ...vendor, id: String(vendor.id), name: vendor.name || vendor.companyName })} data-testid="vendor-pay"><Wallet className="h-3.5 w-3.5 mr-1" />Pay</Button>
                     </td>
                   </tr>

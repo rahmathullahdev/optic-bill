@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 
 import { CategoryService, ApiCategory } from "@/services/category.service";
+import { useServed, type Served } from "@/lib/served";
 import { ProductService, ApiProduct } from "@/services/product.service";
 
 import { CustomField } from "@/types/custom-field";
@@ -302,13 +303,17 @@ function ProductFormInner({ initialData, categories }: ProductFormInnerProps) {
 
 export interface ProductFormProps {
   initialData?: ApiProduct;
+  /** Categories loaded with the page on the server (lib/served); the form asks again only when they cannot stand. */
+  servedCategories?: Served<ApiCategory[]> | null;
 }
 
-export function ProductForm({ initialData }: ProductFormProps) {
-  const [categories, setCategories] = useState<ApiCategory[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+export function ProductForm({ initialData, servedCategories }: ProductFormProps) {
+  const { data: first, fresh } = useServed(servedCategories);
+  const [categories, setCategories] = useState<ApiCategory[]>(() => first ?? []);
+  const [isLoading, setIsLoading] = useState(!first);
 
   useEffect(() => {
+    if (fresh) return;
     const fetchData = async () => {
       try {
         const catData = await CategoryService.getCategories();
@@ -320,7 +325,7 @@ export function ProductForm({ initialData }: ProductFormProps) {
       }
     };
     fetchData();
-  }, []);
+  }, [fresh]);
 
   if (isLoading) {
     return (

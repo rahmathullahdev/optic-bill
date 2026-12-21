@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { ApiCustomer } from "@/types/customer";
 import { Edit, FileText, Phone, Mail, MapPin, Stethoscope, CreditCard } from "lucide-react";
 import Link from "next/link";
+import { RecordLink } from "@/components/shared/RecordLink";
 import { Badge } from "@/components/ui/badge";
 
 interface CustomerProfileHeaderProps {
@@ -70,10 +71,10 @@ export function CustomerProfileHeader({ customer, children }: CustomerProfileHea
           </Link>
         </Button>
         <Button variant="outline" asChild>
-          <Link href={`/customers/${customer.id}/edit`}>
+          <RecordLink href={`/customers/${customer.id}/edit`}>
             <Edit className="mr-2 h-4 w-4" />
             Edit Profile
-          </Link>
+          </RecordLink>
         </Button>
         <Button asChild>
           <Link href={`/orders/create?customerId=${customer.id}`}>

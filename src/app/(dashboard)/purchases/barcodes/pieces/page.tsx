@@ -2,6 +2,7 @@
 
 import { Suspense, useRef, useState } from "react";
 import Link from "next/link";
+import { RecordLink } from "@/components/shared/RecordLink";
 import { useSearchParams } from "next/navigation";
 import { Printer, Search } from "lucide-react";
 import { useReactToPrint } from "react-to-print";
@@ -94,11 +95,11 @@ function Pieces() {
                 <TableRow key={p.id} data-testid="piece-row">
                   <TableCell><input type="checkbox" aria-label={`Select ${p.barcode}`} checked={isOn(p)} onChange={() => toggle(p)} /></TableCell>
                   <TableCell><button type="button" className="font-mono font-medium text-primary hover:underline" onClick={() => setOpen(p)}>{p.barcode}</button></TableCell>
-                  <TableCell><Link href={`/products/${p.productId}`} className="hover:underline">{p.productName}</Link><div className="text-xs text-muted-foreground">{p.sku}</div></TableCell>
+                  <TableCell><RecordLink href={`/products/${p.productId}`} className="hover:underline">{p.productName}</RecordLink><div className="text-xs text-muted-foreground">{p.sku}</div></TableCell>
                   <TableCell><Badge variant={p.status === "AVAILABLE" ? "default" : "secondary"}>{UNIT_STATUS[p.status as UnitStatus]}</Badge></TableCell>
                   <TableCell>{p.branchName || "—"}</TableCell>
                   <TableCell>{p.purchaseNumber || "—"}</TableCell>
-                  <TableCell>{p.invoiceId ? <Link href={`/orders/${p.invoiceId}`} className="text-primary hover:underline">{p.invoiceNumber}</Link> : "—"}</TableCell>
+                  <TableCell>{p.invoiceId ? <RecordLink href={`/orders/${p.invoiceId}`} className="text-primary hover:underline">{p.invoiceNumber}</RecordLink> : "—"}</TableCell>
                   <TableCell className="text-xs text-muted-foreground">{p.printedAt ? "Printed" : "Not printed"}</TableCell>
                 </TableRow>
               ))}

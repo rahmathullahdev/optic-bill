@@ -3,7 +3,7 @@ import { InventoryLedgerRecord } from "@/services/inventory.service";
 import { MovementTypeBadge } from "./MovementTypeBadge";
 import { ArrowRight, ArrowDown, ArrowUp } from "lucide-react";
 import { cn } from "@/lib/utils";
-import Link from "next/link";
+import { RecordLink } from "@/components/shared/RecordLink";
 
 /** Where a movement came from: the purchase bill, challan or invoice that caused it. */
 function referenceHref(m: InventoryLedgerRecord): string | null {
@@ -122,7 +122,7 @@ export function StockHistoryTable({ movements, isLoading }: StockHistoryTablePro
                 {movement.referenceId ? (() => {
                   const href = referenceHref(movement);
                   return href ? (
-                    <Link href={href} className="text-sm text-primary hover:underline font-mono" title="Open the source document">{movement.referenceId}</Link>
+                    <RecordLink href={href} className="text-sm text-primary hover:underline font-mono" title="Open the source document">{movement.referenceId}</RecordLink>
                   ) : (
                     <span className="text-sm font-mono">{movement.referenceId}</span>
                   );

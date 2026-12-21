@@ -27,6 +27,7 @@ import { DataTablePagination } from "@/components/tables/DataTablePagination";
 import { FilterBar } from "@/components/shared/FilterBar";
 import { RoleBadge } from "./RoleBadge";
 import Link from "next/link";
+import { RecordLink } from "@/components/shared/RecordLink";
 import { Eye, Edit } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { getColumnLabel, handleRowClick } from "@/lib/table-utils";
@@ -83,10 +84,10 @@ export function UserTable({ data }: UserTableProps) {
         return (
           <div className="flex gap-2">
             <Button variant="ghost" size="sm" asChild>
-              <Link href={`/users/${row.original.id}`}>
+              <RecordLink href={`/users/${row.original.id}`}>
                 <Eye className="h-4 w-4 mr-2" />
                 View
-              </Link>
+              </RecordLink>
             </Button>
             <Button variant="ghost" size="sm" asChild>
               <Link href={`/users/new?edit=${row.original.id}`}>

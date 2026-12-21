@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import { RecordLink } from "@/components/shared/RecordLink";
 import { Download, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
 import { PageContainer } from "@/components/layout/PageContainer";
@@ -68,7 +68,7 @@ export default function DndPage() {
             {rows.map((r) => (
               <TableRow key={r.key} data-testid="dnd-row">
                 <TableCell className="font-mono">{r.phone}</TableCell>
-                <TableCell>{r.customerId ? <Link href={`/customers/${r.customerId}`} className="hover:underline">{r.name}</Link> : <span className="text-muted-foreground">Not a customer yet</span>}</TableCell>
+                <TableCell>{r.customerId ? <RecordLink href={`/customers/${r.customerId}`} className="hover:underline">{r.name}</RecordLink> : <span className="text-muted-foreground">Not a customer yet</span>}</TableCell>
                 <TableCell className="text-muted-foreground">{when(r.addedAt) || "—"}</TableCell>
                 <TableCell className="text-muted-foreground">{r.addedBy || "—"}</TableCell>
                 <TableCell className="text-right">{user?.role === "ADMIN" && <Button size="sm" variant="ghost" disabled={busy} onClick={() => remove(r)}>Remove</Button>}</TableCell>

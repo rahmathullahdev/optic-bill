@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import { RecordLink } from "@/components/shared/RecordLink";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -81,7 +81,7 @@ export function ProductPriceFixList({ products: all, field, idPrefix, emptyText,
         {paged.map((p: any) => (
           <div key={p.id} className="flex items-center gap-2 px-3 py-2 text-sm" data-testid={`${idPrefix}-row`}>
             <div className="min-w-0 flex-1">
-              <Link href={`/products/${p.id}/edit`} className="font-medium truncate block hover:underline">{p.name}</Link>
+              <RecordLink href={`/products/${p.id}/edit`} className="font-medium truncate block hover:underline">{p.name}</RecordLink>
               <div className="text-xs text-muted-foreground font-mono">{p.sku || p.barcode || "—"}</div>
             </div>
             <div className="relative w-28">

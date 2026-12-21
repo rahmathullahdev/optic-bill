@@ -13,7 +13,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { ApiCustomer } from "@/types/customer";
 import { CustomField } from "@/types/custom-field";
 import { CustomerService } from "@/services/customer.service";
-import { SettingsService } from "@/services/settings.service";
+import { SettingsService, type ApiSettings } from "@/services/settings.service";
+import { useServed, type Served } from "@/lib/served";
 import { DynamicFieldRenderer } from "@/components/products/DynamicFieldRenderer";
 import { buildDynamicSchema } from "@/lib/dynamic-schema";
 import { Switch } from "@/components/ui/switch";
@@ -387,14 +388,18 @@ function CustomerFormInner({ initialData, customFields, requiredFields }: Custom
 
 export interface CustomerFormProps {
   initialData?: ApiCustomer;
+  /** Shop settings loaded with the page on the server (lib/served); the form asks again only when they cannot stand. */
+  settings?: Served<ApiSettings> | null;
 }
 
-export function CustomerForm({ initialData }: CustomerFormProps) {
-  const [customFields, setCustomFields] = useState<CustomField[]>([]);
-  const [requiredFields, setRequiredFields] = useState<string[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+export function CustomerForm({ initialData, settings }: CustomerFormProps) {
+  const { data: servedSettings, fresh } = useServed(settings);
+  const [customFields, setCustomFields] = useState<CustomField[]>(() => servedSettings?.customFieldDefinitions?.customers || []);
+  const [requiredFields, setRequiredFields] = useState<string[]>(() => servedSettings?.customerRequiredFields || []);
+  const [isLoading, setIsLoading] = useState(!servedSettings);
 
   useEffect(() => {
+    if (fresh) return;
     const fetchFields = async () => {
       try {
         const settingsData = await SettingsService.getSettings();
@@ -407,7 +412,7 @@ export function CustomerForm({ initialData }: CustomerFormProps) {
       }
     };
     fetchFields();
-  }, []);
+  }, [fresh]);
 
   if (isLoading) {
     return (

@@ -2,7 +2,7 @@ import { Prescription } from "@/types/prescription";
 import { Badge } from "@/components/ui/badge";
 import { Clock, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import Link from "next/link";
+import { RecordLink } from "@/components/shared/RecordLink";
 
 interface PrescriptionHistoryTimelineProps {
   prescriptions: Prescription[];
@@ -49,7 +49,7 @@ export function PrescriptionHistoryTimeline({ prescriptions }: PrescriptionHisto
                   </p>
                 </div>
                 <Button variant="outline" size="sm" asChild>
-                  <Link href={`/prescriptions/${rx.id}`}>View Full Details</Link>
+                  <RecordLink href={`/prescriptions/${rx.id}`}>View Full Details</RecordLink>
                 </Button>
               </div>
               

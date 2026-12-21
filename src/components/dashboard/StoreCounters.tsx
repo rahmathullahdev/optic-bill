@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { SectionCard } from "@/components/dashboard/SectionCard";
 import { useFetch } from "@/hooks/useApi";
+import { periodEndpoints } from "@/lib/dashboard/period";
+import type { Served } from "@/lib/served";
 import type { DashboardCounters } from "@/lib/reports/counters";
 import { formatCurrency } from "@/lib/utils";
 
@@ -26,8 +28,10 @@ const FLOW: { key: keyof Period; label: string; href: string; money?: boolean }[
 const show = (value: number | null, money?: boolean) => (money ? formatCurrency(value || 0) : String(value || 0));
 
 /** Today beside the chosen period, and the jobs waiting right now. */
-export function StoreCounters({ start, end, periodLabel }: { start?: string; end?: string; periodLabel: string }) {
-  const { data, error } = useFetch<{ data: DashboardCounters }>(`/reports/counters?startDate=${encodeURIComponent(start || "")}&endDate=${encodeURIComponent(end || "")}`, { instant: true });
+export type CountersResponse = { data: DashboardCounters };
+
+export function StoreCounters({ start, end, periodLabel, served }: { start?: string; end?: string; periodLabel: string; served?: Served<CountersResponse> | null }) {
+  const { data, error } = useFetch<CountersResponse>(periodEndpoints(start, end).counters, { instant: true, served });
   const c = data?.data;
   if (error) return null;
 

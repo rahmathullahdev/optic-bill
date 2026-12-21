@@ -27,6 +27,13 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+/** sessionStorage flag: this tab has already made the session cookie match its session. */
+const COOKIE_SYNCED = "ob_cookie_synced";
+
+/**
+ * The session lives in localStorage (every API call sends its token) and, for pages rendered on the server, in an
+ * httpOnly cookie. The layouts are static, so the user is known in the browser only: `isLoading` until it has looked.
+ */
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -48,6 +55,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             setUser(parsed.user);
             setLocked(Boolean(parsed.lockPass));
             setOpenedLocked(Boolean(parsed.lockPass));
+            // Once per tab, make the session cookie match this browser's session: it may predate the cookie, or the
+            // cookie may be someone else's (pages rendered for it are not trusted anyway, see lib/served). Locked:
+            // remove any cookie left, so nothing is rendered behind the lock.
+            if (!sessionStorage.getItem(COOKIE_SYNCED)) {
+              sessionStorage.setItem(COOKIE_SYNCED, "1");
+              const sync = parsed.token && !parsed.lockPass ? "/auth/session" : "/auth/logout";
+              fetchClient(sync, { method: "POST" }).catch(() => sessionStorage.removeItem(COOKIE_SYNCED));
+            }
           }
         } catch (error) {
           console.error("Failed to parse session data", error);
@@ -56,7 +71,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       setIsLoading(false);
     };
-    
+
     loadSession();
     // Locking, unlocking or signing out in one tab does the same in the others.
     const follow = (e: StorageEvent) => {
@@ -111,8 +126,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = () => {
     clearApiCache();
     localStorage.removeItem("optics_session");
+    sessionStorage.removeItem(COOKIE_SYNCED);
     setUser(null);
-    window.location.href = "/login";
+    // The session cookie is httpOnly, so only the server can remove it.
+    fetchClient("/auth/logout", { method: "POST" })
+      .catch(() => {})
+      .finally(() => { window.location.href = "/login"; });
   };
 
   return (

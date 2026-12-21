@@ -3,6 +3,7 @@
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, Edit, Trash2, PackagePlus } from "lucide-react";
 import Link from "next/link";
+import { RecordLink } from "@/components/shared/RecordLink";
 import { ProductStatusBadge } from "./ProductStatusBadge";
 
 interface ProductProfileHeaderProps {
@@ -45,10 +46,10 @@ export function ProductProfileHeader({
           Update Stock
         </Button>
         <Button variant="outline" asChild>
-          <Link href={`/products/${productId}/edit`}>
+          <RecordLink href={`/products/${productId}/edit`}>
             <Edit className="mr-2 h-4 w-4" />
             Edit
-          </Link>
+          </RecordLink>
         </Button>
         <Button variant="destructive" onClick={onDelete}>
           <Trash2 className="mr-2 h-4 w-4" />

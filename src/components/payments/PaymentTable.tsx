@@ -11,7 +11,7 @@ import { Payment } from "@/types/payment";
 import { PaymentMethodBadge, PaymentStatusBadge } from "./PaymentBadges";
 import { FilterBar } from "@/components/shared/FilterBar";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import Link from "next/link";
+import { RecordLink } from "@/components/shared/RecordLink";
 import { Eye } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { getColumnLabel, handleRowClick } from "@/lib/table-utils";
@@ -52,7 +52,7 @@ export function PaymentTable({ data }: PaymentTableProps) {
     { accessorKey: "createdAt", header: "Date", cell: ({ row }) => <div className="text-sm">{new Date(row.getValue("createdAt")).toLocaleDateString()}</div> },
     { id: "actions", cell: ({ row }) => (
       <Button variant="ghost" size="sm" asChild>
-        <Link href={`/payments/${row.original.id}`}><Eye className="h-4 w-4 mr-2" />View</Link>
+        <RecordLink href={`/payments/${row.original.id}`}><Eye className="h-4 w-4 mr-2" />View</RecordLink>
       </Button>
     ) },
   ];

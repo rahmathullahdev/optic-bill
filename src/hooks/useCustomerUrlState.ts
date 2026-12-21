@@ -1,32 +1,14 @@
-import { useRouter, useSearchParams, usePathname } from "next/navigation";
+import { useSearchParams, usePathname } from "next/navigation";
 import { useCallback } from "react";
+import { parseCustomerUrlState, type CustomerUrlState } from "@/lib/customers/url-state";
 
-export interface CustomerUrlState {
-  q: string;
-  status: string;
-  date: string;
-  hasFields: string;
-  category: string;
-  sort: string;
-  page: number;
-  size: number;
-}
+export type { CustomerUrlState } from "@/lib/customers/url-state";
 
 export function useCustomerUrlState() {
-  const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  const state: CustomerUrlState = {
-    q: searchParams.get("q") || "",
-    status: searchParams.get("status") || "all",
-    date: searchParams.get("date") || "all",
-    hasFields: searchParams.get("hasFields") || "all",
-    category: searchParams.get("category") || "",
-    sort: searchParams.get("sort") || "createdAt-desc",
-    page: parseInt(searchParams.get("page") || "0", 10),
-    size: parseInt(searchParams.get("size") || "10", 10),
-  };
+  const state: CustomerUrlState = parseCustomerUrlState(searchParams);
 
   const updateState = useCallback((updates: Partial<CustomerUrlState>) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -53,8 +35,10 @@ export function useCustomerUrlState() {
       params.delete("page");
     }
 
-    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
-  }, [searchParams, pathname, router]);
+    // In the browser only: the page is rendered on the server, and router.replace would render it there again
+    // (and wait for that) on every keystroke. The list loads the new filter itself; useSearchParams follows.
+    window.history.replaceState(null, "", `${pathname}?${params.toString()}`);
+  }, [searchParams, pathname]);
 
   const clearFilters = useCallback(() => {
     updateState({

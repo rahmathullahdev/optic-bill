@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { RecordLink } from "@/components/shared/RecordLink";
 import { MessageCircle, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { PageContainer } from "@/components/layout/PageContainer";
@@ -66,7 +67,7 @@ export default function MessagesPage() {
                 <Badge className={TONE[row.status]}>{MESSAGE_STATUS[row.status] || row.status}</Badge>
                 <span className="text-muted-foreground">{when(row.createdAt)}</span>
               </div>
-              <p className="text-sm text-muted-foreground">{row.customerId ? <Link href={`/customers/${row.customerId}`} className="text-foreground hover:underline">{row.name}</Link> : row.name} {[row.phone, row.email].filter(Boolean).join(" · ")}</p>
+              <p className="text-sm text-muted-foreground">{row.customerId ? <RecordLink href={`/customers/${row.customerId}`} className="text-foreground hover:underline">{row.name}</RecordLink> : row.name} {[row.phone, row.email].filter(Boolean).join(" · ")}</p>
               <p className="whitespace-pre-wrap break-words text-sm">{row.text}</p>
               {row.status === "FAILED" && row.detail && <p className="break-words text-sm text-destructive">{row.detail}</p>}
               {row.status === "SENT" && <p className="text-xs text-muted-foreground">{row.sentByName ? `Sent by ${row.sentByName}` : `Sent by ${[row.whatsapp === "sent" && "WhatsApp", row.emailStatus === "sent" && "email"].filter(Boolean).join(" and ")}`}</p>}

@@ -1,6 +1,6 @@
 ﻿import { AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import Link from "next/link";
+import { RecordLink } from "@/components/shared/RecordLink";
 
 export function LowStockCard({ alert }: { alert: any }) {
   const product = alert?.product || alert;
@@ -22,7 +22,7 @@ export function LowStockCard({ alert }: { alert: any }) {
         </div>
       </div>
       <div className="flex gap-2">
-        <Button variant="outline" size="sm" asChild><Link href={`/products/${id}`}>View</Link></Button>
+        <Button variant="outline" size="sm" asChild><RecordLink href={`/products/${id}`}>View</RecordLink></Button>
       </div>
     </div>
   );

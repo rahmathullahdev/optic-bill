@@ -3,6 +3,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { MoreHorizontal, Eye, PackagePlus, CheckCircle, ShoppingCart } from "lucide-react";
 import { ApiProduct } from "@/services/product.service";
 import Link from "next/link";
+import { RecordLink } from "@/components/shared/RecordLink";
 
 interface AlertActionDropdownProps {
   product: ApiProduct;
@@ -21,10 +22,10 @@ export function AlertActionDropdown({ product, onAdjustStock, onMarkReviewed }: 
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-[200px]">
         <DropdownMenuItem asChild>
-          <Link href={`/products/${product.id}`} className="cursor-pointer flex items-center">
+          <RecordLink href={`/products/${product.id}`} className="cursor-pointer flex items-center">
             <Eye className="mr-2 h-4 w-4 text-muted-foreground" />
             View Product
-          </Link>
+          </RecordLink>
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => onAdjustStock(product)} className="cursor-pointer flex items-center">
           <PackagePlus className="mr-2 h-4 w-4 text-muted-foreground" />

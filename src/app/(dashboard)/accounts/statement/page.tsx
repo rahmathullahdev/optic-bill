@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useRef, useState } from "react";
-import Link from "next/link";
+import { RecordLink } from "@/components/shared/RecordLink";
 import { useSearchParams } from "next/navigation";
 import { useReactToPrint } from "react-to-print";
 import { Download, Printer } from "lucide-react";
@@ -54,7 +54,7 @@ function AccountStatement() {
               {d.rows.map((r) => (
                 <TableRow key={r.id}>
                   <TableCell className="whitespace-nowrap">{day(r.date)}</TableCell>
-                  <TableCell>{r.href ? <Link className="hover:underline" href={r.href}>{r.number}</Link> : r.number}<div className="text-xs text-muted-foreground">{VOUCHER_TYPES[r.type]}</div></TableCell>
+                  <TableCell>{r.href ? <RecordLink className="hover:underline" href={r.href}>{r.number}</RecordLink> : r.number}<div className="text-xs text-muted-foreground">{VOUCHER_TYPES[r.type]}</div></TableCell>
                   <TableCell>{r.particulars}{r.narration && <div className="text-xs text-muted-foreground">{r.narration}</div>}</TableCell>
                   <TableCell className="text-right">{r.debit ? formatCurrency(r.debit) : ""}</TableCell><TableCell className="text-right">{r.credit ? formatCurrency(r.credit) : ""}</TableCell>
                   <TableCell className="text-right whitespace-nowrap">{signed(r.balance)}</TableCell>

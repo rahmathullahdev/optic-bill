@@ -3,6 +3,7 @@
 import { Suspense, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { RecordLink } from "@/components/shared/RecordLink";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -408,7 +409,7 @@ function PurchasesHistoryPageContent() {
                 {slice(productRows).map((r) => (
                   <tr key={r.productId || r.productName} className="hover:bg-muted/30">
                     <td className="px-4 py-3 text-sm font-medium">
-                      {r.productId ? <Link href={`/products/${encodeURIComponent(r.productId)}`} className="hover:underline">{r.productName}</Link> : r.productName}
+                      {r.productId ? <RecordLink href={`/products/${encodeURIComponent(r.productId)}`} className="hover:underline">{r.productName}</RecordLink> : r.productName}
                     </td>
                     <td className="px-4 py-3 text-sm text-right font-mono">{r.bills.size}</td>
                     <td className="px-4 py-3 text-sm text-right font-mono">{r.quantity}</td>

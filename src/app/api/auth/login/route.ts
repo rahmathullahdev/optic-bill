@@ -4,6 +4,7 @@ import { SanityStore } from '@/lib/sanity/db';
 import { signToken } from '@/lib/jwt';
 import { recordLogin } from '@/lib/audit';
 import { clearPinFailures } from '@/lib/auth/pin';
+import { setSessionCookie } from '@/lib/auth/session-cookie';
 
 /**
  * In-memory login throttling.
@@ -152,7 +153,7 @@ export async function POST(req: Request) {
       role: String(user.role || '').toUpperCase(),
     };
 
-    return NextResponse.json({ success: true, data: { token, user: safeUser } });
+    return setSessionCookie(NextResponse.json({ success: true, data: { token, user: safeUser } }), req, token);
   } catch (error: any) {
     console.error('Login error:', error);
     return NextResponse.json(

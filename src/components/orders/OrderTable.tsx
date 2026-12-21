@@ -16,6 +16,7 @@ import {
   DropdownMenuTrigger 
 } from "@/components/ui/dropdown-menu";
 import Link from "next/link";
+import { RecordLink } from "@/components/shared/RecordLink";
 import { formatCurrency } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import { handleRowClick } from "@/lib/table-utils";
@@ -240,22 +241,22 @@ export function OrderTable({
                       <DropdownMenuGroup>
                         <DropdownMenuLabel>Actions</DropdownMenuLabel>
                         <DropdownMenuItem asChild>
-                          <Link href={`/orders/${order.id}`}>
+                          <RecordLink href={`/orders/${order.id}`}>
                             <Eye className="mr-2 h-4 w-4" /> View Details
-                          </Link>
+                          </RecordLink>
                         </DropdownMenuItem>
                         <DropdownMenuItem asChild>
-                          <Link href={`/orders/${order.id}/edit`}>
+                          <RecordLink href={`/orders/${order.id}/edit`}>
                             <Edit className="mr-2 h-4 w-4" /> Edit Order
-                          </Link>
+                          </RecordLink>
                         </DropdownMenuItem>
                         
                         <DropdownMenuSeparator />
                         
                         <DropdownMenuItem asChild>
-                          <Link href={`/orders/${order.id}`}>
+                          <RecordLink href={`/orders/${order.id}`}>
                             <Printer className="mr-2 h-4 w-4" /> Print
-                          </Link>
+                          </RecordLink>
                         </DropdownMenuItem>
                         <DropdownMenuItem onClick={(e: React.MouseEvent) => {
                           e.stopPropagation();
@@ -287,9 +288,9 @@ export function OrderTable({
                         )}
                         {(order.labJobIds?.length ?? 0) > 0 && (
                           <DropdownMenuItem asChild>
-                            <Link href={`/orders/${order.id}/order-form?print=1`} target="_blank" data-testid="order-print-form">
+                            <RecordLink href={`/orders/${order.id}/order-form?print=1`} target="_blank" data-testid="order-print-form">
                               <FileText className="mr-2 h-4 w-4" /> Print Order Form
-                            </Link>
+                            </RecordLink>
                           </DropdownMenuItem>
                         )}
                         {!isOrder(order) && !["VOID", "DRAFT", "CANCELLED"].includes(String(order.status)) && (

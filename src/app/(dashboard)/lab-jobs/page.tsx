@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { RecordLink } from "@/components/shared/RecordLink";
 import { Boxes, Building2, Calendar, RefreshCw, Search, Upload, X } from "lucide-react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { Button } from "@/components/ui/button";
@@ -163,7 +164,7 @@ export default function LabJobsPage() {
                       <div className="text-xs font-mono text-muted-foreground">{job.jobTicketNumber}{Number(job.quantity) > 1 ? ` · × ${job.quantity}` : ""}</div>
                       <div className="text-xs text-muted-foreground mt-0.5">
                         {job.prescriptionId ? (
-                          <Link href={`/prescriptions/${job.prescriptionId}`} className="text-primary hover:underline">Rx {job.prescriptionNumber || "#"}</Link>
+                          <RecordLink href={`/prescriptions/${job.prescriptionId}`} className="text-primary hover:underline">Rx {job.prescriptionNumber || "#"}</RecordLink>
                         ) : (
                           <span className="italic">No Rx</span>
                         )}
@@ -177,7 +178,7 @@ export default function LabJobsPage() {
                     </td>
                     <td className="px-4 py-3 text-sm whitespace-nowrap">
                       {job.invoiceId ? (
-                        <Link href={`/orders/${job.invoiceId}`} className="text-primary hover:underline font-mono">{job.invoiceNumber || job.invoice?.invoiceNumber || "#"}</Link>
+                        <RecordLink href={`/orders/${job.invoiceId}`} className="text-primary hover:underline font-mono">{job.invoiceNumber || job.invoice?.invoiceNumber || "#"}</RecordLink>
                       ) : (
                         <span className="text-muted-foreground">—</span>
                       )}

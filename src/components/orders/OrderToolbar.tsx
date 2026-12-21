@@ -6,35 +6,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Badge } from "@/components/ui/badge";
 import { PRODUCT_TYPES } from "@/lib/products/product-type";
+import type { OrderFilters } from "@/lib/orders/list";
 
-/** Everything the sales history can be narrowed and ordered by (mirrors the reference ERP's search bar). */
-export interface OrderFilters {
-  search: string;
-  status: string;
-  paymentStatus: string;
-  deliveryStatus: string;
-  dateField: "order" | "invoice" | "delivery";
-  dateFrom: string;
-  dateTo: string;
-  salespersonId: string;
-  productType: string;
-  sortBy: string;
-  sortDirection: "asc" | "desc";
-}
-
-export const DEFAULT_ORDER_FILTERS: OrderFilters = {
-  search: "",
-  status: "all",
-  paymentStatus: "all",
-  deliveryStatus: "all",
-  dateField: "order",
-  dateFrom: "",
-  dateTo: "",
-  salespersonId: "all",
-  productType: "all",
-  sortBy: "date",
-  sortDirection: "desc",
-};
+export { DEFAULT_ORDER_FILTERS, type OrderFilters } from "@/lib/orders/list";
 
 export const ORDER_SORT_OPTIONS: { value: string; label: string }[] = [
   { value: "date", label: "Order date" },

@@ -23,6 +23,7 @@ import {
   Eye, Edit, MoreHorizontal, Trash, ArrowUpDown, BookOpen, StickyNote, MessageCircle, CreditCard, Tag
 } from "lucide-react";
 import Link from "next/link";
+import { RecordLink } from "@/components/shared/RecordLink";
 import { ApiCustomer } from "@/types/customer";
 import { CustomerStatusBadge } from "./CustomerStatusBadge";
 import { CustomerPagination } from "./CustomerPagination";
@@ -90,17 +91,17 @@ function CustomerRowActions({ row, onDelete }: { row: ApiCustomer; onDelete: (id
           <DropdownMenuGroup>
             <DropdownMenuLabel>Actions</DropdownMenuLabel>
             <DropdownMenuItem asChild>
-              <Link href={`/customers/${row.id}`}>
+              <RecordLink href={`/customers/${row.id}`}>
                 <Eye className="mr-2 h-4 w-4" /> View Details
-              </Link>
+              </RecordLink>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
-              <Link href={`/customers/${row.id}/edit`}>
+              <RecordLink href={`/customers/${row.id}/edit`}>
                 <Edit className="mr-2 h-4 w-4" /> Edit Customer
-              </Link>
+              </RecordLink>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
-              <Link href={`/customers/${row.id}?tab=ledger`}><BookOpen className="mr-2 h-4 w-4" /> View Statement</Link>
+              <RecordLink href={`/customers/${row.id}?tab=ledger`}><BookOpen className="mr-2 h-4 w-4" /> View Statement</RecordLink>
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => setNotesOpen(true)}><StickyNote className="mr-2 h-4 w-4" /> View Notes</DropdownMenuItem>
             <DropdownMenuItem onClick={openWhatsApp}><MessageCircle className="mr-2 h-4 w-4" /> WhatsApp{row.isDnd ? " (DND)" : ""}</DropdownMenuItem>

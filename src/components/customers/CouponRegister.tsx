@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Link from "next/link";
+import { RecordLink } from "@/components/shared/RecordLink";
 import { Download, Edit2, MessageCircle, Search, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -99,7 +99,7 @@ export function CouponRegister({ coupons, shopName, onEdit, onDelete }: { coupon
                   <TableCell className="text-muted-foreground whitespace-nowrap">{day(o.createdAt)}</TableCell>
                   <TableCell className="text-muted-foreground whitespace-nowrap">{day(o.endDate) || "Never"}</TableCell>
                   <TableCell>
-                    {(o.orders || []).length ? o.orders!.map((b) => <div key={b.id} className="whitespace-nowrap"><Link href={`/orders/${b.id}`} className="font-mono text-sm text-primary hover:underline">{b.invoiceNumber}</Link> <span className="text-xs text-muted-foreground">{day(b.date)}</span></div>) : <span className="text-muted-foreground">Not used</span>}
+                    {(o.orders || []).length ? o.orders!.map((b) => <div key={b.id} className="whitespace-nowrap"><RecordLink href={`/orders/${b.id}`} className="font-mono text-sm text-primary hover:underline">{b.invoiceNumber}</RecordLink> <span className="text-xs text-muted-foreground">{day(b.date)}</span></div>) : <span className="text-muted-foreground">Not used</span>}
                   </TableCell>
                   <TableCell><Badge variant={s === "open" ? "default" : "secondary"}>{STATES[s]}</Badge></TableCell>
                   <TableCell>
