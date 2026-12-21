@@ -12,7 +12,7 @@ import { Switch } from "@/components/ui/switch";
 import { useEffect, useState } from "react";
 import { UserService } from "@/services/user.service";
 import { toast } from "sonner";
-import { OpticsLoader } from "@/components/ui/optics-loader";
+import { FormSkeleton } from "@/components/shared/Skeletons";
 
 const userSchema = z.object({
   fullName: z.string().min(2, "Name must be at least 2 characters"),
@@ -96,13 +96,7 @@ export function UserForm() {
     }
   };
 
-  if (isLoading) {
-    return (
-      <div className="flex justify-center items-center h-64">
-        <OpticsLoader size="lg" />
-      </div>
-    );
-  }
+  if (isLoading) return <FormSkeleton fields={6} />;
 
   return (
     <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6 max-w-2xl bg-card rounded-lg border border-border shadow-sm p-6">

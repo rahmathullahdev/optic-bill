@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { RecordLink } from "@/components/shared/RecordLink";
-import { Boxes, Building2, Calendar, RefreshCw, Search, Upload, X } from "lucide-react";
+import { Boxes, Building2, Calendar, Search, Upload, X } from "lucide-react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,6 +17,9 @@ import { SettingsService, type ApiSettings } from "@/services/settings.service";
 import { LAB_JOB_STATUSES, LAB_JOB_STATUS_CONFIG } from "@/lib/lab-jobs/status";
 import { powerSnapshotLines } from "@/lib/prescriptions/power";
 import { formatCurrency } from "@/lib/utils";
+import { useInstantLoad } from "@/hooks/useApi";
+import { TableSkeleton } from "@/components/shared/Skeletons";
+import { useDebounce } from "@/hooks/use-debounce";
 
 const fmtDate = (value?: string | null) =>
   value ? new Date(value).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : null;
@@ -34,14 +37,16 @@ export default function LabJobsPage() {
   const [expectedTo, setExpectedTo] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
-  const [refresh, setRefresh] = useState(0);
   // Taken once per visit so "overdue" is not recomputed from the clock on every render.
   const [now] = useState(() => Date.now());
 
-  const [jobs, setJobs] = useState<ApiLabJob[]>([]);
-  const [total, setTotal] = useState(0);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState(false);
+  const debouncedSearch = useDebounce(search, 250);
+  // Shows last time's queue at once while the current one loads (lib/browser-store); the rows stay while a filter changes.
+  const listParams = { status: statusFilter, search: debouncedSearch, expectedFrom, expectedTo, page: currentPage, limit: pageSize };
+  const { data: page, isLoading, error: loadError, reload } = useInstantLoad(`lab-jobs:${JSON.stringify(listParams)}`, () => LabJobService.getLabJobs(listParams));
+  const jobs: ApiLabJob[] = page?.data || [];
+  const total = page?.total || 0;
+  const error = Boolean(loadError);
   const [settings, setSettings] = useState<ApiSettings | null>(null);
 
   useEffect(() => {
@@ -50,20 +55,7 @@ export default function LabJobsPage() {
     return () => { alive = false; };
   }, []);
 
-  useEffect(() => {
-    let alive = true;
-    const timer = setTimeout(() => {
-      setIsLoading(true);
-      setError(false);
-      LabJobService.getLabJobs({ status: statusFilter, search, expectedFrom, expectedTo, page: currentPage, limit: pageSize })
-        .then((res) => { if (!alive) return; setJobs(res.data); setTotal(res.total); })
-        .catch(() => { if (alive) setError(true); })
-        .finally(() => { if (alive) setIsLoading(false); });
-    }, 250);
-    return () => { alive = false; clearTimeout(timer); };
-  }, [statusFilter, search, expectedFrom, expectedTo, currentPage, pageSize, refresh]);
-
-  const triggerRefresh = useCallback(() => setRefresh((r) => r + 1), []);
+  const triggerRefresh = useCallback(() => reload(), [reload]);
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const hasFilters = !!(statusFilter || search || expectedFrom || expectedTo);
   const clearFilters = () => { setStatusFilter(""); setSearch(""); setExpectedFrom(""); setExpectedTo(""); setCurrentPage(1); };
@@ -124,9 +116,7 @@ export default function LabJobsPage() {
       </div>
 
       {isLoading && jobs.length === 0 ? (
-        <div className="flex items-center justify-center py-16 text-muted-foreground">
-          <RefreshCw className="h-5 w-5 animate-spin mr-2" /> Loading lab jobs…
-        </div>
+        <TableSkeleton rows={8} cols={7} />
       ) : error ? (
         <div className="p-4 rounded bg-destructive/10 text-destructive border border-destructive/20 flex flex-col items-center">
           Failed to load lab jobs.

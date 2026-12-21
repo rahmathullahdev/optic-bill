@@ -3,6 +3,7 @@ import { invoicesEndpoint, readOrdersPage } from "@/lib/orders/list";
 import { ApiInvoice, InvoiceEditItem, InvoiceEditTotals, PaymentMethod } from "@/types/order";
 import type { RxEye } from "@/lib/prescriptions/power";
 import type { TaxMode } from "@/lib/billing";
+import { rememberSavedRow } from "@/lib/remembered-lists";
 
 export interface CheckoutPayload {
   invoiceId?: string;
@@ -112,11 +113,13 @@ export class OrderService {
 
   static async updateDeliveryStatus(id: string | number, status: string): Promise<ApiInvoice> {
     const response = await fetchClient<{ success: boolean; data: ApiInvoice; }>(`/invoices/${encodeURIComponent(String(id))}/delivery-status`, { method: "PUT", data: { deliveryStatus: status } });
+    rememberSavedRow("/invoices?", response.data);
     return response.data;
   }
 
   static async updateOrder(id: string | number, payload: Partial<ApiInvoice>): Promise<ApiInvoice> {
     const response = await fetchClient<{ success: boolean; data: ApiInvoice; }>(`/invoices/${encodeURIComponent(String(id))}`, { method: "PUT", data: { customerId: payload.customerId, deliveryStatus: payload.deliveryStatus, notes: payload.notes, dueDate: payload.dueDate } });
+    rememberSavedRow("/invoices?", response.data);
     return response.data;
   }
 

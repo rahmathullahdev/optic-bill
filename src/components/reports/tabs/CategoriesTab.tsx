@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { ReportCard } from "@/components/reports/ReportCard";
 import { Grid, DollarSign, Package } from "lucide-react";
 import { ReportService, CategoryReportData } from "@/services/report.service";
@@ -9,40 +8,20 @@ import { formatCurrency } from "@/lib/utils";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { ArrowRight } from "lucide-react";
-import { OpticsLoader } from "@/components/ui/optics-loader";
+import { useInstantLoad } from "@/hooks/useApi";
+import { ReportSkeleton } from "@/components/shared/Skeletons";
 
 export function CategoriesTab() {
-  const [data, setData] = useState<CategoryReportData | null>(null);
-  const [loading, setLoading] = useState(true);
+  // Shows last time's figures at once while the current ones load (lib/browser-store).
+  const { data, isLoading: loading } = useInstantLoad<CategoryReportData>("reports:categories:30d", () => {
+    // Default to a 30-day view for the quick overview tab
+    const end = new Date();
+    const start = new Date();
+    start.setDate(start.getDate() - 30);
+    return ReportService.getCategoryReport(start.toISOString(), end.toISOString());
+  });
 
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        setLoading(true);
-        // Default to a 30-day view for the quick overview tab
-        const end = new Date();
-        const start = new Date();
-        start.setDate(start.getDate() - 30);
-        
-        const res = await ReportService.getCategoryReport(start.toISOString(), end.toISOString());
-        setData(res);
-      } catch (error) {
-        console.error("Failed to fetch category data", error);
-      } finally {
-        setLoading(false);
-      }
-    };
-    
-    fetchData();
-  }, []);
-
-  if (loading) {
-    return (
-      <div className="flex h-64 items-center justify-center">
-        <OpticsLoader size="lg" />
-      </div>
-    );
-  }
+  if (loading) return <ReportSkeleton />;
 
   if (!data) {
     return <div className="p-4 text-center text-muted-foreground">Failed to load category data.</div>;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { ProductHeader } from "@/components/products/ProductHeader";
 import { PaymentTable } from "@/components/payments/PaymentTable";
@@ -9,25 +9,19 @@ import Link from "next/link";
 import { Clock } from "lucide-react";
 import { PaymentService, ApiPayment } from "@/services/payment.service";
 import { toast } from "sonner";
+import { useInstantLoad } from "@/hooks/useApi";
+import { TableSkeleton } from "@/components/shared/Skeletons";
 
 export default function PaymentListPage() {
-  const [payments, setPayments] = useState<ApiPayment[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Shows last time's list at once while the current one loads (lib/browser-store).
+  const { data: response, isLoading: loading, error } = useInstantLoad("payments", () => PaymentService.getPayments());
+  const payments: ApiPayment[] = response?.data || [];
 
   useEffect(() => {
-    async function loadPayments() {
-      try {
-        const response = await PaymentService.getPayments();
-        setPayments(response.data);
-      } catch (error) {
-        console.error("Failed to load payments:", error);
-        toast.error("Failed to load payment records.");
-      } finally {
-        setLoading(false);
-      }
-    }
-    loadPayments();
-  }, []);
+    if (!error) return;
+    console.error("Failed to load payments:", error);
+    toast.error("Failed to load payment records.");
+  }, [error]);
 
   return (
     <PageContainer title="Payments" description="Manage incoming payments and transaction history.">
@@ -44,7 +38,7 @@ export default function PaymentListPage() {
       </ProductHeader>
       
       {loading ? (
-        <div className="flex justify-center p-8">Loading payments...</div>
+        <TableSkeleton rows={8} cols={6} />
       ) : (
         <PaymentTable data={payments as any} />
       )}

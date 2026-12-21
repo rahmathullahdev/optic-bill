@@ -8,7 +8,7 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { useFetch } from "@/hooks/useApi";
 import { ApiProduct } from "@/services/product.service";
 import type { ApiCategory } from "@/services/category.service";
-import { OpticsLoader } from "@/components/ui/optics-loader";
+import { FormSkeleton } from "@/components/shared/Skeletons";
 
 export type EditProductViewResponse = { success: boolean, data: ApiProduct };
 
@@ -21,9 +21,7 @@ export function EditProductView({ id, served, categories }: { id: string; served
   if (isLoading) {
     return (
       <PageContainer title="Products" description="Update product details.">
-        <div className="flex h-64 items-center justify-center">
-          <OpticsLoader size="lg" />
-        </div>
+        <FormSkeleton fields={12} />
       </PageContainer>
     );
   }

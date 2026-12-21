@@ -12,9 +12,10 @@ import { exportToXLSX } from "@/lib/export";
 import { powerSummary, primaryTest } from "@/lib/prescriptions/power";
 import { PrescriptionService } from "@/services/prescription.service";
 import { Prescription } from "@/types/prescription";
-import { useFetch } from "@/hooks/useApi";
+import { useFetch, useInstantLoad } from "@/hooks/useApi";
 import { endOfDay, parseDay, startOfDay } from "@/lib/dates";
 import { toast } from "sonner";
+import { TableSkeleton } from "@/components/shared/Skeletons";
 
 const RANGES: { value: string; label: string; months?: number }[] = [
   { value: "all", label: "All dates" },
@@ -35,8 +36,6 @@ function fromFor(range: string): string | undefined {
 
 /** Prescription database: every Rx with customer, patient, doctor and power, filterable like the reference ERP. */
 export default function PrescriptionListPage() {
-  const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
-  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [debounced, setDebounced] = useState("");
   const [doctor, setDoctor] = useState("all");
@@ -51,24 +50,25 @@ export default function PrescriptionListPage() {
     return () => clearTimeout(t);
   }, [search]);
 
+  // Shows last time's list at once while the current one loads (lib/browser-store); the rows stay while a filter changes.
+  const listParams = {
+    limit: 1000,
+    search: debounced || undefined,
+    doctor: doctor === "all" ? undefined : doctor,
+    from: range === "custom" ? (customFrom ? startOfDay(parseDay(customFrom)).toISOString() : undefined) : (range === "all" ? undefined : `months:${RANGES.find((x) => x.value === range)?.months}`),
+    to: range === "custom" && customTo ? endOfDay(parseDay(customTo)).toISOString() : undefined,
+  };
+  const { data: loaded, isLoading: loading, error: loadError } = useInstantLoad(`prescriptions:${JSON.stringify(listParams)}`, () =>
+    PrescriptionService.getPrescriptions({ ...listParams, from: range === "custom" ? listParams.from : fromFor(range) })
+  );
+  // Deleting a row drops it at once; the next load brings the list back in step.
+  const [removed, setRemoved] = useState<string[]>([]);
+  const prescriptions: Prescription[] = (loaded?.data || []).filter((p) => !removed.includes(p.id));
   useEffect(() => {
-    let active = true;
-    Promise.resolve().then(() => { if (active) setLoading(true); });
-    PrescriptionService.getPrescriptions({
-      limit: 1000,
-      search: debounced || undefined,
-      doctor: doctor === "all" ? undefined : doctor,
-      from: range === "custom" ? (customFrom ? startOfDay(parseDay(customFrom)).toISOString() : undefined) : fromFor(range),
-      to: range === "custom" && customTo ? endOfDay(parseDay(customTo)).toISOString() : undefined,
-    })
-      .then((res) => { if (active) setPrescriptions(res.data); })
-      .catch((error) => {
-        console.error("Failed to load prescriptions:", error);
-        toast.error("Failed to load prescription records.");
-      })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [debounced, doctor, range, customFrom, customTo]);
+    if (!loadError) return;
+    console.error("Failed to load prescriptions:", loadError);
+    toast.error("Failed to load prescription records.");
+  }, [loadError]);
 
   const exportExcel = () => {
     exportToXLSX(
@@ -135,12 +135,12 @@ export default function PrescriptionListPage() {
       </div>
 
       {loading && prescriptions.length === 0 ? (
-        <div className="flex justify-center p-8 text-muted-foreground">Loading prescriptions...</div>
+        <TableSkeleton rows={8} cols={7} />
       ) : (
         <PrescriptionTable
           data={prescriptions}
           hideSearch
-          onDeleted={(id) => setPrescriptions((prev) => prev.filter((p) => p.id !== id))}
+          onDeleted={(id) => setRemoved((prev) => [...prev, id])}
         />
       )}
     </PageContainer>

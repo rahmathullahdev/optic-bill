@@ -1,5 +1,6 @@
 ﻿import { fetchClient } from "@/lib/api-client";
 import { ApiCustomer } from "@/types/customer";
+import { rememberSavedRow } from "@/lib/remembered-lists";
 
 export class CustomerService {
   static async getCustomers(search?: string, limit?: number): Promise<ApiCustomer[]> {
@@ -30,12 +31,14 @@ export class CustomerService {
   static async createCustomer(data: any): Promise<ApiCustomer> {
     const response = await fetchClient<{ success: boolean; data: ApiCustomer }>("/customers", { method: "POST", data });
     if (!response.success) throw new Error("Failed to create customer");
+    rememberSavedRow("/customers?", response.data, true);
     return response.data;
   }
 
   static async updateCustomer(id: string | number, data: any): Promise<ApiCustomer> {
     const response = await fetchClient<{ success: boolean; data: ApiCustomer }>(`/customers/${encodeURIComponent(String(id))}`, { method: "PUT", data });
     if (!response.success) throw new Error("Failed to update customer");
+    rememberSavedRow("/customers?", response.data);
     return response.data;
   }
 }

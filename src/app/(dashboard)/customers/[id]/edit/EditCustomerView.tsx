@@ -10,7 +10,7 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { useFetch } from "@/hooks/useApi";
 import { ApiCustomer } from "@/types/customer";
 import type { ApiSettings } from "@/services/settings.service";
-import { OpticsLoader } from "@/components/ui/optics-loader";
+import { FormSkeleton } from "@/components/shared/Skeletons";
 
 export type EditCustomerViewResponse = { success: boolean; data: ApiCustomer };
 
@@ -24,10 +24,8 @@ export function EditCustomerView({ id, served, settings }: { id: string; served:
 
   if (isLoading) {
     return (
-      <PageContainer title="Customers">
-        <div className="flex items-center justify-center h-64">
-          <OpticsLoader size="lg" />
-        </div>
+      <PageContainer title="Customers" description="Update customer details.">
+        <SectionCard className="max-w-4xl mx-auto"><FormSkeleton fields={10} /></SectionCard>
       </PageContainer>
     );
   }

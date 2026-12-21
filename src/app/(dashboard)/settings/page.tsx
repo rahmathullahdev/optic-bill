@@ -24,8 +24,8 @@ import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import { fetchClient } from "@/lib/api-client";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
-import { OpticsLoader } from "@/components/ui/optics-loader";
 import { TAX_MODES, normalizeTaxMode } from "@/lib/billing";
+import { FormSkeleton } from "@/components/shared/Skeletons";
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -113,9 +113,7 @@ export default function SettingsPage() {
   if (isLoading) {
     return (
       <PageContainer title="System Settings" description="Configure your ERP/POS system preferences.">
-        <div className="flex justify-center items-center p-20">
-          <OpticsLoader size="lg" />
-        </div>
+        <FormSkeleton fields={10} />
       </PageContainer>
     );
   }

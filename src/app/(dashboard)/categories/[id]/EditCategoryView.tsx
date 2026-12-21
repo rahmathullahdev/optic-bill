@@ -8,7 +8,7 @@ import { ProductHeader } from "@/components/products/ProductHeader";
 import { SectionCard } from "@/components/dashboard/SectionCard";
 import { CategoryForm } from "@/components/categories/CategoryForm";
 import { CategoryService, ApiCategory } from "@/services/category.service";
-import { OpticsLoader } from "@/components/ui/optics-loader";
+import { FormSkeleton } from "@/components/shared/Skeletons";
 
 export type EditCategoryResponse = { success: boolean; data: ApiCategory };
 
@@ -40,9 +40,7 @@ export function EditCategoryView({ id, served }: { id: string; served: Served<Ed
   if (isLoading) {
     return (
       <PageContainer title="Edit Category" description="Loading category...">
-        <div className="flex items-center justify-center py-24">
-          <OpticsLoader size="lg" />
-        </div>
+        <FormSkeleton fields={4} />
       </PageContainer>
     );
   }

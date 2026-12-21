@@ -1,39 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { ReportCard } from "@/components/reports/ReportCard";
 import { Package, TrendingUp } from "lucide-react";
 import { ReportService, InventoryReportData } from "@/services/report.service";
-import { OpticsLoader } from "@/components/ui/optics-loader";
 import { formatCurrency } from "@/lib/utils";
+import { useInstantLoad } from "@/hooks/useApi";
+import { ReportSkeleton } from "@/components/shared/Skeletons";
 
 export function InventoryTab() {
-  const [data, setData] = useState<InventoryReportData | null>(null);
-  const [loading, setLoading] = useState(true);
+  // Shows last time's figures at once while today's load (lib/browser-store).
+  const { data, isLoading: loading } = useInstantLoad<InventoryReportData>("reports:inventory", () => ReportService.getInventoryReport());
 
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        setLoading(true);
-        const inv = await ReportService.getInventoryReport();
-        setData(inv);
-      } catch (error) {
-        console.error("Failed to fetch inventory data", error);
-      } finally {
-        setLoading(false);
-      }
-    };
-    
-    fetchData();
-  }, []);
-
-  if (loading) {
-    return (
-      <div className="flex h-64 items-center justify-center">
-        <OpticsLoader size="lg" />
-      </div>
-    );
-  }
+  if (loading) return <ReportSkeleton />;
 
   if (!data) {
     return <div className="p-4 text-center text-muted-foreground">Failed to load inventory data.</div>;

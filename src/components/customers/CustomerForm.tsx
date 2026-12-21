@@ -19,11 +19,11 @@ import { DynamicFieldRenderer } from "@/components/products/DynamicFieldRenderer
 import { buildDynamicSchema } from "@/lib/dynamic-schema";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
-import { OpticsLoader } from "@/components/ui/optics-loader";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ApiMasterItem, MasterService } from "@/services/master.service";
 import { CUSTOMER_REQUIRED_FIELDS } from "@/lib/settings/shop";
+import { FormSkeleton } from "@/components/shared/Skeletons";
 
 const GENDERS = ["Male", "Female", "Other"] as const;
 
@@ -414,13 +414,7 @@ export function CustomerForm({ initialData, settings }: CustomerFormProps) {
     fetchFields();
   }, [fresh]);
 
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center py-12">
-        <OpticsLoader size="lg" />
-      </div>
-    );
-  }
+  if (isLoading) return <FormSkeleton fields={10} />;
 
   return <CustomerFormInner initialData={initialData} customFields={customFields} requiredFields={requiredFields} />;
 }

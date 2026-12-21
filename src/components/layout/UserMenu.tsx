@@ -37,7 +37,7 @@ export function UserMenu() {
       <Badge variant="secondary" className="hidden sm:inline-flex">{user.role}</Badge>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center text-sm font-medium text-primary hover:bg-primary/20 transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2">
+          <button aria-label="Account menu" className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center text-sm font-medium text-primary hover:bg-primary/20 transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2">
             {initials}
           </button>
         </DropdownMenuTrigger>

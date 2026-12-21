@@ -1,4 +1,5 @@
 import { readCookie } from "@/lib/cookies-client";
+import { loadEntries, queueEntry, trimStore, wipeStore, roughBytes, MAX_ENTRIES, MAX_ENTRY_BYTES, MAX_AGE_MS } from "@/lib/browser-store";
 
 let dynamicApiUrl = "";
 
@@ -30,49 +31,128 @@ interface FetchOptions extends RequestInit {
 }
 
 /**
- * Lists that rarely change and that many screens ask for (shop settings,
- * branches, categories, masters, staff, doctors, attribute definitions).
- * A GET for one of these is shared between the components asking at the same
- * moment and kept for a short while, so a page does not load them twice.
- * Any write clears the whole cache.
+ * Reference lists: they rarely change and many screens ask for them (shop
+ * settings, branches, categories, masters, staff, doctors, attribute
+ * definitions, suppliers). A GET for one of these is shared between the
+ * components asking at the same moment, kept for REFERENCE_TTL_MS, and kept in
+ * the browser between visits (lib/browser-store): a form opens without asking
+ * for them at all. Any write forgets them, so an edit shows at once.
  */
-const CACHED_PATHS = [/^\/settings$/, /^\/locations$/, /^\/categories$/, /^\/masters\/[^/]+$/, /^\/users\/staff$/, /^\/doctors$/, /^\/product-attributes$/];
-const CACHE_TTL_MS = 60_000;
+const CACHED_PATHS = [/^\/settings$/, /^\/locations$/, /^\/categories$/, /^\/masters\/[^/]+$/, /^\/users\/staff$/, /^\/doctors$/, /^\/product-attributes(\/|$)/, /^\/vendors$/];
+const REFERENCE_TTL_MS = 5 * 60_000;
+/** Older than this, a kept reference list is not shown before the server answers. */
+const REFERENCE_STALE_MAX_MS = 60 * 60_000;
 const responseCache = new Map<string, { at: number; value: Promise<unknown> }>();
+const REFERENCE_PREFIX = "ref|";
 
 /** Forget every cached list and every remembered screen, e.g. after signing out. */
 export function clearApiCache(): void {
   responseCache.clear();
   lastResponses.clear();
+  void wipeStore();
+}
+
+/** Forget the reference lists (a write may have changed one); what screens showed last stays. */
+export function forgetReferenceLists(): void {
+  responseCache.clear();
+  for (const key of Array.from(lastResponses.keys())) {
+    if (key.startsWith(REFERENCE_PREFIX)) {
+      lastResponses.delete(key);
+      queueEntry(key, null);
+    }
+  }
 }
 
 /**
  * The last answer each screen got, so coming back to a page shows it at once
  * while the fresh answer loads (see useFetch). Kept per person and branch,
- * for the most recent LAST_RESPONSES_MAX requests.
+ * in memory for this tab and in the browser store for the next visit.
  */
-const LAST_RESPONSES_MAX = 60;
-const lastResponses = new Map<string, unknown>();
+const lastResponses = new Map<string, { at: number; value: unknown }>();
+let preloaded: Promise<void> | null = null;
+
+/**
+ * Load what the browser kept from earlier visits into memory. Awaited once when
+ * the app opens (AuthProvider), before any page renders.
+ */
+export function preloadRemembered(): Promise<void> {
+  if (!preloaded) {
+    preloaded = loadEntries()
+      .then((entries) => {
+        for (const e of entries) if (!lastResponses.has(e.key)) lastResponses.set(e.key, { at: e.at, value: e.value });
+        void trimStore();
+      })
+      .catch(() => {});
+  }
+  return preloaded;
+}
+
+/** Who is signed in, from the session in localStorage. */
+function sessionUserId(): string {
+  try {
+    return String(JSON.parse(localStorage.getItem("optics_session") || "null")?.user?.id ?? "");
+  } catch {
+    return "";
+  }
+}
 
 /** Who is asking and for which branch, so one person's or branch's answer is never shown for another. */
 export function requestKey(endpoint: string): string {
   const h = sessionHeaders(endpoint);
-  return [endpoint, h.Authorization || "", h["X-Branch-Id"] || "", h["X-Report-Branch"] || ""].join("|");
+  return [endpoint, sessionUserId(), h["X-Branch-Id"] || "", h["X-Report-Branch"] || ""].join("|");
 }
 
 export function rememberResponse(key: string, value: unknown): void {
+  const entry = { at: Date.now(), value };
   lastResponses.delete(key);
-  lastResponses.set(key, value);
-  if (lastResponses.size > LAST_RESPONSES_MAX) lastResponses.delete(lastResponses.keys().next().value as string);
+  lastResponses.set(key, entry);
+  if (lastResponses.size > MAX_ENTRIES) {
+    const oldest = lastResponses.keys().next().value as string;
+    lastResponses.delete(oldest);
+    queueEntry(oldest, null);
+  }
+  if (roughBytes(value) <= MAX_ENTRY_BYTES) queueEntry(key, { key, ...entry });
 }
 
 export function rememberedResponse<T>(key: string): T | null {
-  return (lastResponses.get(key) as T | undefined) ?? null;
+  const hit = lastResponses.get(key);
+  return hit && Date.now() - hit.at <= MAX_AGE_MS ? (hit.value as T) : null;
+}
+
+/**
+ * Change what screens remember after a write, so the next view shows the saved
+ * record before the server answers. `update` gets each remembered answer whose
+ * endpoint starts with `endpointPrefix` and returns the new one (or null to leave it).
+ */
+export function updateRemembered(endpointPrefix: string, update: (value: any, endpoint: string) => unknown | null): void {
+  const who = sessionUserId();
+  for (const [key, hit] of Array.from(lastResponses.entries())) {
+    const [endpoint, userId] = key.split("|");
+    if (userId !== who || !endpoint.startsWith(endpointPrefix)) continue;
+    try {
+      const next = update(structuredClone(hit.value), endpoint);
+      if (next != null) rememberResponse(key, next);
+    } catch {
+      // A shape this updater does not know: the fresh answer replaces it anyway.
+    }
+  }
 }
 
 function isCacheable(endpoint: string): boolean {
   const path = (endpoint.startsWith("/") ? endpoint : `/${endpoint}`).split("?")[0];
   return CACHED_PATHS.some((re) => re.test(path));
+}
+
+/**
+ * Ask for `endpoint` now so the page that needs it opens with the answer (see
+ * useFetch `instant`). Skipped when a fresh enough answer is already kept.
+ */
+export function warmEndpoint(endpoint: string, maxAgeMs = 60_000): void {
+  if (typeof window === "undefined") return;
+  const key = requestKey(endpoint);
+  const hit = lastResponses.get(key);
+  if (hit && Date.now() - hit.at < maxAgeMs) return;
+  fetchClient<unknown>(endpoint).then((value) => rememberResponse(key, value)).catch(() => {});
 }
 
 /** The shared promise, but rejected with an AbortError for this caller alone when its signal aborts. */
@@ -181,25 +261,39 @@ export async function fetchClient<T>(endpoint: string, options: FetchOptions = {
   const url = `${baseUrl}${endpoint.startsWith("/") ? endpoint : `/${endpoint}`}`;
 
   if (String(config.method).toUpperCase() !== "GET") {
-    // A write may change any of the cached lists, so forget them before and after it.
-    clearApiCache();
+    // A write may change any of the reference lists, so forget them before and after it.
+    forgetReferenceLists();
     try {
       return await request<T>(url, config);
     } finally {
-      clearApiCache();
+      forgetReferenceLists();
     }
   }
   if (!isCacheable(endpoint)) return request<T>(url, config);
 
   const key = [url, mergedHeaders.Authorization || "", mergedHeaders["X-Branch-Id"] || "", mergedHeaders["X-Report-Branch"] || ""].join("|");
   let hit = responseCache.get(key);
-  if (!hit || useCache === false || Date.now() - hit.at > CACHE_TTL_MS) {
+  if (!hit || useCache === false || Date.now() - hit.at > REFERENCE_TTL_MS) {
+    const keptKey = REFERENCE_PREFIX + requestKey(endpoint);
+    const kept = useCache === false ? undefined : lastResponses.get(keptKey);
+    const age = kept ? Date.now() - kept.at : Infinity;
     // Shared by every caller, so no one caller's signal may cancel it.
-    const entry = { at: Date.now(), value: request<unknown>(url, { ...config, signal: undefined }) };
+    const ask = () => request<unknown>(url, { ...config, signal: undefined }).then((value) => { rememberResponse(keptKey, value); return value; });
+    let entry: { at: number; value: Promise<unknown> };
+    if (kept && age <= REFERENCE_TTL_MS) {
+      // Kept from an earlier visit and still fresh: no request at all.
+      entry = { at: kept.at, value: Promise.resolve(kept.value) };
+    } else if (kept && age <= REFERENCE_STALE_MAX_MS) {
+      // Shown as kept; the server's answer replaces it for the next asker.
+      entry = { at: Date.now(), value: Promise.resolve(kept.value) };
+      ask().then((value) => { if (responseCache.get(key) === entry) responseCache.set(key, { at: Date.now(), value: Promise.resolve(value) }); }).catch(() => {});
+    } else {
+      entry = { at: Date.now(), value: ask() };
+      entry.value.catch(() => {
+        if (responseCache.get(key) === entry) responseCache.delete(key);
+      });
+    }
     responseCache.set(key, entry);
-    entry.value.catch(() => {
-      if (responseCache.get(key) === entry) responseCache.delete(key);
-    });
     hit = entry;
   }
   // Each caller gets its own copy, so one screen changing its data cannot change another's.

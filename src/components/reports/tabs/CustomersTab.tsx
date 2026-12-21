@@ -1,39 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { ReportCard } from "@/components/reports/ReportCard";
 import { Users, TrendingUp } from "lucide-react";
 import { ReportService, CustomerReportData } from "@/services/report.service";
 import { CustomerTrendChart as CustomerGrowthChart } from "@/components/charts/lazy";
-import { OpticsLoader } from "@/components/ui/optics-loader";
+import { useInstantLoad } from "@/hooks/useApi";
+import { ReportSkeleton } from "@/components/shared/Skeletons";
 
 export function CustomersTab() {
-  const [data, setData] = useState<CustomerReportData | null>(null);
-  const [loading, setLoading] = useState(true);
+  // Shows last time's figures at once while this month's load (lib/browser-store).
+  const { data, isLoading: loading } = useInstantLoad<CustomerReportData>("reports:customers", () => ReportService.getCustomerReport());
 
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        setLoading(true);
-        const res = await ReportService.getCustomerReport();
-        setData(res);
-      } catch (error) {
-        console.error("Failed to fetch customer data", error);
-      } finally {
-        setLoading(false);
-      }
-    };
-    
-    fetchData();
-  }, []);
-
-  if (loading) {
-    return (
-      <div className="flex h-64 items-center justify-center">
-        <OpticsLoader size="lg" />
-      </div>
-    );
-  }
+  if (loading) return <ReportSkeleton />;
 
   if (!data) {
     return <div className="p-4 text-center text-muted-foreground">Failed to load customer data.</div>;

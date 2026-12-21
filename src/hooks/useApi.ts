@@ -113,3 +113,45 @@ export function useFetch<T>(endpoint: string, options: UseFetchOptions<T> = {}) 
 
   return { data, isLoading, isFetching, error, refetch: () => fetchData(undefined, true) };
 }
+
+/**
+ * For a page that loads through a service call rather than useFetch. Shows what the same `key` showed last time at
+ * once (kept between visits, lib/browser-store) and replaces it when `load` answers; kept per person and branch.
+ * `load` runs again whenever `key` changes, and the rows shown stay until the new ones arrive. For lists and
+ * summaries only, never for a record that fills an edit form.
+ */
+export function useInstantLoad<T>(key: string, load: () => Promise<T>, options: { enabled?: boolean } = {}) {
+  const { enabled = true } = options;
+  const storeKey = requestKey(`instant:${key}`);
+  const [state, setState] = useState<{ data: T | null; error: Error | null; isLoading: boolean; isFetching: boolean }>(() => {
+    const kept = enabled && typeof window !== "undefined" ? rememberedResponse<T>(storeKey) : null;
+    return { data: kept, error: null, isLoading: enabled && !kept, isFetching: enabled };
+  });
+  const [version, setVersion] = useState(0);
+  const loadRef = useRef(load);
+  useEffect(() => {
+    loadRef.current = load;
+  }, [load]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    let alive = true;
+    const kept = rememberedResponse<T>(storeKey);
+    Promise.resolve().then(() => {
+      if (alive) setState((s) => ({ data: s.data ?? kept, error: null, isLoading: !(s.data ?? kept), isFetching: true }));
+    });
+    loadRef.current()
+      .then((data) => {
+        if (!alive) return;
+        rememberResponse(storeKey, data);
+        setState({ data, error: null, isLoading: false, isFetching: false });
+      })
+      .catch((error: Error) => {
+        if (alive) setState((s) => ({ ...s, error, isLoading: false, isFetching: false }));
+      });
+    return () => { alive = false; };
+  }, [storeKey, enabled, version]);
+
+  const reload = useCallback(() => setVersion((v) => v + 1), []);
+  return { ...state, reload };
+}

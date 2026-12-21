@@ -1,30 +1,21 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { ReportCard } from "@/components/reports/ReportCard";
 import { Boxes, DollarSign, Tag } from "lucide-react";
 import { ReportService, ClosingStockData } from "@/services/report.service";
-import { OpticsLoader } from "@/components/ui/optics-loader";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatCurrency } from "@/lib/utils";
 import { exportToCSV } from "@/lib/export";
+import { useInstantLoad } from "@/hooks/useApi";
+import { ReportSkeleton } from "@/components/shared/Skeletons";
 
 /** Stock on hand right now, valued at cost and at selling price, per category. */
 export function ClosingStockTab() {
-  const [data, setData] = useState<ClosingStockData | null>(null);
-  const [loading, setLoading] = useState(true);
+  // Shows last time's figures at once while today's load (lib/browser-store).
+  const { data, isLoading: loading } = useInstantLoad<ClosingStockData>("reports:closing-stock", () => ReportService.getClosingStock());
 
-  useEffect(() => {
-    let active = true;
-    ReportService.getClosingStock()
-      .then((d) => { if (active) setData(d); })
-      .catch((error) => console.error("Failed to fetch closing stock", error))
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, []);
-
-  if (loading) return <div className="flex h-64 items-center justify-center"><OpticsLoader size="lg" /></div>;
+  if (loading) return <ReportSkeleton />;
   if (!data) return <div className="p-4 text-center text-muted-foreground">Failed to load closing stock.</div>;
 
   const { totals } = data;

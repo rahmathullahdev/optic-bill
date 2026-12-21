@@ -1,51 +1,33 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { ReportCard } from "@/components/reports/ReportCard";
 import { DollarSign, TrendingUp, Receipt } from "lucide-react";
 import { ReportService, SalesReportData, RevenueTrendData } from "@/services/report.service";
 import { RevenueLineChart, TopProductsPieChart } from "@/components/charts/lazy";
-import { OpticsLoader } from "@/components/ui/optics-loader";
 import { formatCurrency } from "@/lib/utils";
+import { useInstantLoad } from "@/hooks/useApi";
+import { ReportSkeleton } from "@/components/shared/Skeletons";
+
+/** This month's sales and daily revenue; also asked for when the Reports link is pointed at (lib/warm-routes). */
+export async function loadSalesTab(): Promise<{ sales: SalesReportData; trend: RevenueTrendData[] }> {
+  // Get first day of current month as default start date
+  const startDate = new Date();
+  startDate.setDate(1);
+  startDate.setHours(0, 0, 0, 0);
+  const [sales, trend] = await Promise.all([
+    ReportService.getSalesReport(startDate.toISOString(), new Date().toISOString()),
+    ReportService.getRevenueTrend(startDate.toISOString(), new Date().toISOString(), "daily"),
+  ]);
+  return { sales, trend };
+}
 
 export function SalesTab() {
-  const [salesData, setSalesData] = useState<SalesReportData | null>(null);
-  const [trendData, setTrendData] = useState<RevenueTrendData[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Shows last time's figures at once while this month's load (lib/browser-store).
+  const { data, isLoading: loading } = useInstantLoad("reports:sales:month", loadSalesTab);
+  const salesData = data?.sales ?? null;
+  const trendData = data?.trend ?? [];
 
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        setLoading(true);
-        // Get first day of current month as default start date
-        const startDate = new Date();
-        startDate.setDate(1);
-        startDate.setHours(0, 0, 0, 0);
-        
-        const [sales, trend] = await Promise.all([
-          ReportService.getSalesReport(startDate.toISOString(), new Date().toISOString()),
-          ReportService.getRevenueTrend(startDate.toISOString(), new Date().toISOString(), "daily")
-        ]);
-        
-        setSalesData(sales);
-        setTrendData(trend);
-      } catch (error) {
-        console.error("Failed to fetch sales data", error);
-      } finally {
-        setLoading(false);
-      }
-    };
-    
-    fetchData();
-  }, []);
-
-  if (loading) {
-    return (
-      <div className="flex h-64 items-center justify-center">
-        <OpticsLoader size="lg" />
-      </div>
-    );
-  }
+  if (loading) return <ReportSkeleton />;
 
   if (!salesData) {
     return <div className="p-4 text-center text-muted-foreground">Failed to load sales data.</div>;

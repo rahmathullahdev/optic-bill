@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
-import { clearApiCache, fetchClient } from "@/lib/api-client";
+import { clearApiCache, fetchClient, preloadRemembered } from "@/lib/api-client";
 
 export type Role = "ADMIN" | "CASHIER" | "OPTOMETRIST";
 
@@ -41,8 +41,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [openedLocked, setOpenedLocked] = useState(false);
 
   useEffect(() => {
-    const loadSession = () => {
+    const loadSession = async () => {
       const storedSession = localStorage.getItem("optics_session");
+      // What earlier visits showed, so the first page opens with it (lib/browser-store).
+      if (storedSession) await preloadRemembered();
       if (storedSession) {
         try {
           const parsed = JSON.parse(storedSession);
@@ -72,7 +74,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setIsLoading(false);
     };
 
-    loadSession();
+    void loadSession();
     // Locking, unlocking or signing out in one tab does the same in the others.
     const follow = (e: StorageEvent) => {
       if (e.key !== "optics_session") return;
@@ -87,6 +89,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const res = await fetchClient<{ data: { lockPass: string } }>("/auth/lock", { method: "POST" });
     const { user: who, expiresAt } = JSON.parse(localStorage.getItem("optics_session") || "{}");
     localStorage.setItem("optics_session", JSON.stringify({ user: who, expiresAt, lockPass: res.data.lockPass }));
+    // Nothing shown behind the lock may be read from the browser's store.
+    clearApiCache();
     setLocked(true);
   };
 

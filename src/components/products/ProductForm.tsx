@@ -30,7 +30,7 @@ import { ProductFormActions } from "./ProductFormActions";
 import { ProductUpdateActions } from "./ProductUpdateActions";
 import { ProductEditHeader } from "./ProductEditHeader";
 import { UnsavedChangesGuard } from "./UnsavedChangesGuard";
-import { OpticsLoader } from "@/components/ui/optics-loader";
+import { FormSkeleton } from "@/components/shared/Skeletons";
 
 const productSchema = z.object({
   name: z.string().min(2, "Name is required"),
@@ -327,13 +327,7 @@ export function ProductForm({ initialData, servedCategories }: ProductFormProps)
     fetchData();
   }, [fresh]);
 
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center py-24">
-        <OpticsLoader size="lg" />
-      </div>
-    );
-  }
+  if (isLoading) return <FormSkeleton fields={12} />;
 
   return <ProductFormInner initialData={initialData} categories={categories} />;
 }

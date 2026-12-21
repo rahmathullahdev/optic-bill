@@ -1,34 +1,27 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { ProductHeader } from "@/components/products/ProductHeader";
 import { UserTable } from "@/components/users/UserTable";
 import { UserService, User } from "@/services/user.service";
 import { toast } from "sonner";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
-import { OpticsLoader } from "@/components/ui/optics-loader";
+import { useInstantLoad } from "@/hooks/useApi";
+import { TableSkeleton } from "@/components/shared/Skeletons";
 
 export default function UsersListPage() {
-  const [users, setUsers] = useState<User[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  // Shows last time's list at once while the current one loads (lib/browser-store).
+  const { data: usersResponse, isLoading, error } = useInstantLoad("users", () => UserService.getAll({ limit: 1000 })); // fetch large amount for client table
+  const users: User[] = usersResponse?.records || [];
+
+  useEffect(() => {
+    if (error) toast.error(error.message || "Failed to load users");
+  }, [error]);
 
   useEffect(() => {
     let isMounted = true;
-    const fetchUsers = async () => {
-      try {
-        setIsLoading(true);
-        const response = await UserService.getAll({ limit: 1000 }); // fetch large amount for client table
-        if (isMounted) setUsers(response.records);
-      } catch (error: any) {
-        if (isMounted) toast.error(error.message || "Failed to load users");
-      } finally {
-        if (isMounted) setIsLoading(false);
-      }
-    };
-    
-    fetchUsers();
-    
+
     return () => {
       isMounted = false;
     };
@@ -43,9 +36,7 @@ export default function UsersListPage() {
         />
         
         {isLoading ? (
-          <div className="flex justify-center items-center h-64">
-            <OpticsLoader size="lg" />
-          </div>
+          <TableSkeleton rows={6} cols={5} />
         ) : (
           <UserTable data={users} />
         )}

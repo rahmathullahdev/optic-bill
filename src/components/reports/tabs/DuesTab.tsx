@@ -1,29 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { RecordLink } from "@/components/shared/RecordLink";
 import { ReportCard } from "@/components/reports/ReportCard";
 import { AlertCircle, Wallet, Clock, Building2 } from "lucide-react";
 import { ReportService, DuesReportData } from "@/services/report.service";
-import { OpticsLoader } from "@/components/ui/optics-loader";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatCurrency } from "@/lib/utils";
+import { useInstantLoad } from "@/hooks/useApi";
+import { ReportSkeleton } from "@/components/shared/Skeletons";
 
 /** Who owes the shop (unpaid invoice balances, aged) and who has paid ahead. */
 export function DuesTab() {
-  const [data, setData] = useState<DuesReportData | null>(null);
-  const [loading, setLoading] = useState(true);
+  // Shows last time's figures at once while today's load (lib/browser-store).
+  const { data, isLoading: loading } = useInstantLoad<DuesReportData>("reports:dues", () => ReportService.getDuesReport());
 
-  useEffect(() => {
-    let active = true;
-    ReportService.getDuesReport()
-      .then((d) => { if (active) setData(d); })
-      .catch((error) => console.error("Failed to fetch dues", error))
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, []);
-
-  if (loading) return <div className="flex h-64 items-center justify-center"><OpticsLoader size="lg" /></div>;
+  if (loading) return <ReportSkeleton />;
   if (!data) return <div className="p-4 text-center text-muted-foreground">Failed to load dues.</div>;
 
   const { totals } = data;
