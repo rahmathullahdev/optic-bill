@@ -382,6 +382,7 @@ export function ProductListTable({
                           tabIndex={0}
                           onClick={(e) => handleRowClick(e, router, `/products/${row.original.id}`)}
                           onKeyDown={(e) => handleRowClick(e, router, `/products/${row.original.id}`)}
+                onMouseEnter={() => router.prefetch(`/products/${row.original.id}`)}
                         >
                           {row.getVisibleCells().map((cell) => (
                             <TableCell key={cell.id} data-label={getColumnLabel(cell.column)}>

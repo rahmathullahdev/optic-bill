@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ReportCard } from "@/components/reports/ReportCard";
 import { Users, TrendingUp } from "lucide-react";
 import { ReportService, CustomerReportData } from "@/services/report.service";
-import { CustomerGrowthChart } from "../charts/CustomerGrowthChart";
+import { CustomerTrendChart as CustomerGrowthChart } from "@/components/charts/lazy";
 import { OpticsLoader } from "@/components/ui/optics-loader";
 
 export function CustomersTab() {

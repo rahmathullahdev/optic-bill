@@ -493,7 +493,7 @@ export default function SettingsPage() {
                     
                     <div className="mt-4 pt-4 border-t flex flex-col sm:flex-row gap-3 sm:justify-between sm:items-center">
                       <p className="text-xs text-muted-foreground font-mono break-all">HWID: {license?.hardwareId || 'N/A'}</p>
-                      <Button variant="outline" onClick={() => window.location.href = '/activation'} className="w-full sm:w-auto">
+                      <Button variant="outline" onClick={() => router.push('/activation')} className="w-full sm:w-auto">
                         Manage Activation
                       </Button>
                     </div>

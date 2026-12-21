@@ -1,17 +1,25 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { fetchClient, ApiError } from "@/lib/api-client";
+import { fetchClient, ApiError, requestKey, rememberResponse, rememberedResponse } from "@/lib/api-client";
 
 interface UseFetchOptions<T> {
   onSuccess?: (data: T) => void;
   onError?: (error: Error) => void;
   enabled?: boolean;
+  /**
+   * Show what this request returned last time at once, and replace it when the
+   * fresh answer arrives. For lists and summaries only: never for a record that
+   * fills an edit form, which must start from the current values.
+   */
+  instant?: boolean;
 }
 
 export function useFetch<T>(endpoint: string, options: UseFetchOptions<T> = {}) {
-  const { enabled = true, onSuccess, onError } = options;
-  const [data, setData] = useState<T | null>(null);
-  const dataRef = useRef<T | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(enabled);
+  const { enabled = true, onSuccess, onError, instant = false } = options;
+  // With `instant`, coming back to a page shows what it showed last time; the fresh answer replaces it when it arrives.
+  const [remembered] = useState<T | null>(() => (instant && enabled && typeof window !== "undefined" ? rememberedResponse<T>(requestKey(endpoint)) : null));
+  const [data, setData] = useState<T | null>(remembered);
+  const dataRef = useRef<T | null>(remembered);
+  const [isLoading, setIsLoading] = useState<boolean>(enabled && !remembered);
   const [isFetching, setIsFetching] = useState<boolean>(enabled);
   const [error, setError] = useState<Error | null>(null);
 
@@ -41,6 +49,7 @@ export function useFetch<T>(endpoint: string, options: UseFetchOptions<T> = {}) 
       if (abortController?.signal.aborted) return;
       setData(result);
       dataRef.current = result;
+      if (instant) rememberResponse(requestKey(endpoint), result);
       onSuccessRef.current?.(result);
       setIsLoading(false);
       setIsFetching(false);
@@ -52,7 +61,7 @@ export function useFetch<T>(endpoint: string, options: UseFetchOptions<T> = {}) 
       setIsLoading(false);
       setIsFetching(false);
     }
-  }, [endpoint]);
+  }, [endpoint, instant]);
 
   useEffect(() => {
     if (!enabled) {

@@ -44,7 +44,7 @@ function Vouchers() {
   const { data: settingsRes } = useFetch<{ data: ApiSettings }>("/settings");
 
   const filters = new URLSearchParams({ search: useDebounce(search, 300), startDate: dates.startDate, endDate: dates.endDate, ...(type === "own" ? { own: "1" } : { type }) });
-  const { data: res, isLoading, error, refetch } = useFetch<{ data: Row[]; meta: { total: number; pageCount: number } }>(`/accounts/vouchers?${filters}&page=${page - 1}&limit=${pageSize}`);
+  const { data: res, isLoading, error, refetch } = useFetch<{ data: Row[]; meta: { total: number; pageCount: number } }>(`/accounts/vouchers?${filters}&page=${page - 1}&limit=${pageSize}`, { instant: true });
   const rows = res?.data || [];
 
   const remove = async (v: Row) => {

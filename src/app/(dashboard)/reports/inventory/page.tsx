@@ -11,14 +11,12 @@ import { toast } from "sonner";
 import { startOfDay, endOfDay, startOfWeek, startOfMonth } from "date-fns";
 
 import { InventoryOverviewCards } from "@/components/reports/inventory/InventoryOverviewCards";
-import dynamic from "next/dynamic";
 import { LowStockTable, LowStockItem } from "@/components/reports/inventory/LowStockTable";
 import { StockMovementReport, StockMovement } from "@/components/reports/inventory/StockMovementReport";
 import { InventoryFilterBar } from "@/components/reports/inventory/InventoryFilterBar";
 import { OpticsLoader } from "@/components/ui/optics-loader";
 
-const StockHealthChart = dynamic(() => import("@/components/reports/inventory/StockHealthChart").then(m => m.StockHealthChart), { ssr: false });
-const CategoryBreakdownChart = dynamic(() => import("@/components/reports/inventory/CategoryBreakdownChart").then(m => m.CategoryBreakdownChart), { ssr: false });
+import { StockHealthChart, CategoryBreakdownChart } from "@/components/charts/lazy";
 
 export default function InventoryReportPage() {
   const [categories, setCategories] = useState<ApiCategory[]>([]);

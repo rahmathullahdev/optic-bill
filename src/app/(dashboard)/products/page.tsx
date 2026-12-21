@@ -68,7 +68,7 @@ export default function ProductsPage() {
     success: boolean;
     data: ApiProduct[];
     meta?: { total: number; stockCounts?: { total: number; healthy: number; lowStock: number; outOfStock: number } };
-  }>(productsUrl);
+  }>(productsUrl, { instant: true });
   const { data: catResponse } = useFetch<{ success: boolean, data: ApiCategory[] }>("/categories");
   const [customFields, setCustomFields] = useState<CustomField[]>([]);
 

@@ -54,7 +54,7 @@ export default function CustomersPage() {
     serverMode ? `page=${state.page}` : null,
     serverMode ? `limit=${state.size}` : "limit=5000",
   ].filter(Boolean).join("&");
-  const { data: response, isLoading, isFetching, error, refetch } = useFetch<{ success: boolean, data: ApiCustomer[], meta?: { total: number } }>(`/customers?${customersUrl}`);
+  const { data: response, isLoading, isFetching, error, refetch } = useFetch<{ success: boolean, data: ApiCustomer[], meta?: { total: number } }>(`/customers?${customersUrl}`, { instant: true });
   
   const allCustomers = response?.data || [];
   const serverTotal = response?.meta?.total ?? allCustomers.length;

@@ -32,7 +32,7 @@ export default function MessagesPage() {
   // Searched once typing stops, not on every key.
   const debouncedSearch = useDebounce(search, 300);
   const query = new URLSearchParams({ page: String(page), limit: String(LIMIT), ...(status === "ALL" ? {} : { status }), ...(event === "ALL" ? {} : { event }), ...(debouncedSearch.trim() ? { search: debouncedSearch.trim() } : {}) });
-  const { data, isLoading, refetch } = useFetch<{ data: Row[]; meta: { total: number; pageCount: number } }>(`/messages?${query}`);
+  const { data, isLoading, refetch } = useFetch<{ data: Row[]; meta: { total: number; pageCount: number } }>(`/messages?${query}`, { instant: true });
   const events = [...MESSAGE_EVENT_KEYS.filter((e) => admin || MESSAGE_EVENTS[e].to !== "OWNER"), "BIRTHDAY_OFFER"];
   const rows = data?.data || [];
   const pages = data?.meta.pageCount || 1;

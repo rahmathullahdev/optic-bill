@@ -23,17 +23,21 @@ export async function GET(req: Request) {
     const categoryFilter = url.searchParams.get('categoryId');
     const stockStatus = url.searchParams.get('stockStatus');
 
-    const at = await reportBranch(req);
+    // Independent reads, run together rather than one after another.
+    const [at, products, categories, allMovements] = (await Promise.all([
+      reportBranch(req),
+      SanityStore.fetchAll('product'),
+      SanityStore.fetchAll('category'),
+      SanityStore.fetchAll('inventoryMovement'),
+    ])) as [Awaited<ReturnType<typeof reportBranch>>, any[], any[], any[]];
     const stockHere = (p: any) => (at.branch ? stockAt(p, at) : stockOf(p));
-    const products = (await SanityStore.fetchAll('product')) as any[];
-    const categories = (await SanityStore.fetchAll('category')) as any[];
 
     const productById = new Map(products.map((p: any) => [String(p.id), p]));
 
     // Movements come from the actual inventoryMovement ledger rather than the
     // hardcoded { stockIn: 50, stockOut: 20, adjustments: 5 } this route
     // returned before.
-    const movements = ((await SanityStore.fetchAll('inventoryMovement')) as any[]).filter(at.only);
+    const movements = allMovements.filter(at.only);
     const inRange = movements.filter((m: any) => {
       const raw = m.movementDate || m.createdAt || m._createdAt;
       if (!raw) return false;

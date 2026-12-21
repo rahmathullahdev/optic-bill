@@ -38,9 +38,34 @@ const CACHED_PATHS = [/^\/settings$/, /^\/locations$/, /^\/categories$/, /^\/mas
 const CACHE_TTL_MS = 60_000;
 const responseCache = new Map<string, { at: number; value: Promise<unknown> }>();
 
-/** Forget every cached list, e.g. after signing out. */
+/** Forget every cached list and every remembered screen, e.g. after signing out. */
 export function clearApiCache(): void {
   responseCache.clear();
+  lastResponses.clear();
+}
+
+/**
+ * The last answer each screen got, so coming back to a page shows it at once
+ * while the fresh answer loads (see useFetch). Kept per person and branch,
+ * for the most recent LAST_RESPONSES_MAX requests.
+ */
+const LAST_RESPONSES_MAX = 60;
+const lastResponses = new Map<string, unknown>();
+
+/** Who is asking and for which branch, so one person's or branch's answer is never shown for another. */
+export function requestKey(endpoint: string): string {
+  const h = sessionHeaders(endpoint);
+  return [endpoint, h.Authorization || "", h["X-Branch-Id"] || "", h["X-Report-Branch"] || ""].join("|");
+}
+
+export function rememberResponse(key: string, value: unknown): void {
+  lastResponses.delete(key);
+  lastResponses.set(key, value);
+  if (lastResponses.size > LAST_RESPONSES_MAX) lastResponses.delete(lastResponses.keys().next().value as string);
+}
+
+export function rememberedResponse<T>(key: string): T | null {
+  return (lastResponses.get(key) as T | undefined) ?? null;
 }
 
 function isCacheable(endpoint: string): boolean {
@@ -179,10 +204,16 @@ export async function fetchClient<T>(endpoint: string, options: FetchOptions = {
   return withSignal(hit.value, rest.signal).then((value) => structuredClone(value) as T);
 }
 
+/** An API call slower than this is noted in the browser console, to find what makes pages slow. */
+const SLOW_REQUEST_MS = 1500;
+
 async function request<T>(url: string, config: RequestInit): Promise<T> {
   let response: Response;
   try {
+    const started = performance.now();
     response = await fetch(url, config);
+    const ms = Math.round(performance.now() - started);
+    if (ms >= SLOW_REQUEST_MS) console.warn(`[slow API] ${ms} ms: ${config.method || "GET"} ${url}`);
   } catch (error: any) {
     if (error.name === "AbortError") {
       throw error;

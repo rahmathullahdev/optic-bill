@@ -41,7 +41,12 @@ const nextConfig: NextConfig = {
     formats: ['image/avif', 'image/webp'],
   },
   experimental: {
-    optimizePackageImports: ['lucide-react', 'recharts', 'date-fns'],
+    // recharts is left out: rewriting its imports per page built a separate copy of it for every page with charts.
+    optimizePackageImports: ['lucide-react', 'date-fns'],
+    // Record pages (/customers/[id] and the like) are rendered on demand, and by default the browser asks the
+    // server for them again on every visit. No page reads data on the server (every page loads its data in the
+    // browser), so what the server sends for them never goes stale: keep it for 5 minutes, like static pages.
+    staleTimes: { dynamic: 300 },
   },
   poweredByHeader: false,
   async headers() {

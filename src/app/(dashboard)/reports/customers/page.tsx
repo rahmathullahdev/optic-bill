@@ -10,9 +10,7 @@ import { toast } from "sonner";
 import { startOfDay, endOfDay } from "date-fns";
 
 import { CustomerOverviewCards } from "@/components/reports/customers/CustomerOverviewCards";
-import dynamic from "next/dynamic";
-const CustomerGrowthChart = dynamic(() => import("@/components/reports/customers/CustomerGrowthChart").then(mod => mod.CustomerGrowthChart), { ssr: false });
-const CustomerSegmentsChart = dynamic(() => import("@/components/reports/customers/CustomerSegmentsChart").then(mod => mod.CustomerSegmentsChart), { ssr: false });
+import { CustomerGrowthChart, CustomerSegmentsChart } from "@/components/charts/lazy";
 import { TopCustomersAnalytics } from "@/components/reports/customers/TopCustomersAnalytics";
 import { CustomerFilters } from "@/components/reports/customers/CustomerFilters";
 import { OpticsLoader } from "@/components/ui/optics-loader";

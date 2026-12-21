@@ -43,7 +43,7 @@ function Expenses() {
   const receiptRef = useRef<HTMLDivElement>(null);
 
   const query = new URLSearchParams({ search: useDebounce(search, 300), type, status, from, to });
-  const { data: res, isLoading, error, refetch } = useFetch<{ data: Expense[]; meta: { total: number; paid: number; pending: number; gst: number } }>(`/expenses?${query}`);
+  const { data: res, isLoading, error, refetch } = useFetch<{ data: Expense[]; meta: { total: number; paid: number; pending: number; gst: number } }>(`/expenses?${query}`, { instant: true });
   const { data: vendorRes } = useFetch<{ data: any[] }>("/vendors");
   const { data: settingsRes } = useFetch<{ data: ApiSettings }>("/settings");
   const print = useReactToPrint({ contentRef: receiptRef, documentTitle: receipt?.voucherNumber || "expense" });

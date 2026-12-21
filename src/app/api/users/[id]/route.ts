@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { SanityStore } from '@/lib/sanity/db';
 import bcrypt from 'bcryptjs';
-import { requireAuth, isAuthResponse } from '@/lib/auth';
+import { requireAuth, isAuthResponse, forgetUserChecks } from '@/lib/auth';
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const authGuard = await requireAuth(req, ['ADMIN']);
@@ -36,6 +36,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     }
 
     const updated = await SanityStore.update('user', id, patchData);
+    forgetUserChecks();
     const { passwordHash, ...safeUser } = updated;
     return NextResponse.json({ success: true, data: safeUser });
   } catch (error: any) {
@@ -50,6 +51,7 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
   try {
     const { id } = await params;
     await SanityStore.delete(id);
+    forgetUserChecks();
     return NextResponse.json({ success: true, message: 'User deleted' });
   } catch (error: any) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });

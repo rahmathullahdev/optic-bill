@@ -62,7 +62,7 @@ function SalesReturnsContent() {
   if (debouncedSearch.trim()) query.set("search", debouncedSearch.trim());
   if (dateFrom) query.set("dateFrom", dateFrom);
   if (dateTo) query.set("dateTo", dateTo);
-  const { data, isLoading, error, refetch } = useFetch<{ success: boolean; data: any[]; meta: ListMeta }>(`/sales-returns?${query.toString()}`);
+  const { data, isLoading, error, refetch } = useFetch<{ success: boolean; data: any[]; meta: ListMeta }>(`/sales-returns?${query.toString()}`, { instant: true });
   const returns = data?.data || [];
   const meta = data?.meta;
   const hasFilter = Boolean(search || dateFrom || dateTo);

@@ -14,8 +14,27 @@ export interface Branch {
   stockKey: string | null;
 }
 
+/** Branches change rarely, so the list is kept this long instead of being read on every request. */
+const BRANCHES_TTL_MS = 60_000;
+let remembered: { at: number; list: Promise<Branch[]> } | null = null;
+
+/** Forget the remembered branch list. Call after adding, changing or removing a branch. */
+export function forgetBranches(): void {
+  remembered = null;
+}
+
 /** All branches, oldest first. The oldest is the main branch; a shop with none works as one. */
 export async function loadBranches(): Promise<Branch[]> {
+  if (!remembered || Date.now() - remembered.at > BRANCHES_TTL_MS) {
+    const entry = { at: Date.now(), list: readBranches() };
+    remembered = entry;
+    entry.list.catch(() => { if (remembered === entry) remembered = null; });
+  }
+  // A copy, so a caller changing it cannot change the remembered list.
+  return (await remembered.list).map((b) => ({ ...b }));
+}
+
+async function readBranches(): Promise<Branch[]> {
   const rows = await SanityStore.fetchAll<any>('location');
   return rows
     .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))

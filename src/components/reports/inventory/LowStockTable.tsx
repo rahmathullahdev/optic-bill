@@ -41,6 +41,7 @@ export function LowStockTable({ items }: { items: LowStockItem[] }) {
                   tabIndex={0}
                   onClick={(e) => handleRowClick(e, router, `/products/${item.id}`)}
                   onKeyDown={(e) => handleRowClick(e, router, `/products/${item.id}`)}
+                onMouseEnter={() => router.prefetch(`/products/${item.id}`)}
                 >
                   <TableCell data-label="Product">
                     <div className="flex flex-col">

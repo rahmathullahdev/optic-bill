@@ -110,13 +110,16 @@ export async function GET(req: Request) {
       '_createdAt desc'
     );
     const filterStr = filters.join(' && ');
-    const { data, total } = await SanityStore.fetchPaged<any>('product', filterStr, params, order, groqSlice(paging));
+    // The page, and (for a paged list) the stock summary of the whole filtered set, together.
+    const [{ data, total }, summary] = await Promise.all([
+      SanityStore.fetchPaged<any>('product', filterStr, params, order, groqSlice(paging)),
+      paging.enabled ? SanityStore.fetchPaged('product', filterStr, params, 'order(_createdAt desc)', '', '{ "s": coalesce(stockQuantity, stock, 0), "m": coalesce(minStockAlert, 5) }') : null,
+    ]);
     for (const p of data) if (piece && p.id === piece.productId) p.matchedUnit = piece.barcode;
 
     // Stock summary of the whole filtered set (not just this page), for the list header cards.
     let stockCounts: { total: number; healthy: number; lowStock: number; outOfStock: number } | undefined;
-    if (paging.enabled) {
-      const summary = await SanityStore.fetchPaged('product', filterStr, params, 'order(_createdAt desc)', '', '{ "s": coalesce(stockQuantity, stock, 0), "m": coalesce(minStockAlert, 5) }');
+    if (summary) {
       stockCounts = { total: summary.total, healthy: 0, lowStock: 0, outOfStock: 0 };
       for (const row of summary.data as any[]) {
         if (row.s <= 0) stockCounts.outOfStock += 1;

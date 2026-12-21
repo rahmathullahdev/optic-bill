@@ -27,7 +27,7 @@ const show = (value: number | null, money?: boolean) => (money ? formatCurrency(
 
 /** Today beside the chosen period, and the jobs waiting right now. */
 export function StoreCounters({ start, end, periodLabel }: { start?: string; end?: string; periodLabel: string }) {
-  const { data, error } = useFetch<{ data: DashboardCounters }>(`/reports/counters?startDate=${encodeURIComponent(start || "")}&endDate=${encodeURIComponent(end || "")}`);
+  const { data, error } = useFetch<{ data: DashboardCounters }>(`/reports/counters?startDate=${encodeURIComponent(start || "")}&endDate=${encodeURIComponent(end || "")}`, { instant: true });
   const c = data?.data;
   if (error) return null;
 

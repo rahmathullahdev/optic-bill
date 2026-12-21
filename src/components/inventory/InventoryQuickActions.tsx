@@ -52,12 +52,11 @@ export function InventoryQuickActions() {
             <span className="text-sm">Add / Import</span>
           </Link>
         </Button>
-        <Button variant="outline" className="h-24 flex flex-col items-center justify-center gap-2 hover:border-primary hover:text-primary transition-colors" onClick={() => {
-          // This will trigger the global export or route to products for export
-          window.location.href = "/products";
-        }}>
-          <Download className="h-6 w-6" />
-          <span className="text-sm">Export Inventory</span>
+        <Button variant="outline" className="h-24 flex flex-col items-center justify-center gap-2 hover:border-primary hover:text-primary transition-colors" asChild>
+          <Link href="/products">
+            <Download className="h-6 w-6" />
+            <span className="text-sm">Export Inventory</span>
+          </Link>
         </Button>
       </CardContent>
     </Card>

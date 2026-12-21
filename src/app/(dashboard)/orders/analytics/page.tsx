@@ -8,12 +8,10 @@ import type { OrderAnalytics } from "@/lib/invoices/analytics";
 import { DateRange } from "react-day-picker";
 
 import { OrdersAnalyticsCards } from "@/components/orders/analytics/OrdersAnalyticsCards";
-import dynamic from "next/dynamic";
 import type { RevenueDataPoint } from "@/components/orders/analytics/RevenueChart";
 import type { PaymentStatusDataPoint } from "@/components/orders/analytics/PaymentStatusChart";
 
-const RevenueChart = dynamic(() => import("@/components/orders/analytics/RevenueChart").then(m => m.RevenueChart), { ssr: false });
-const PaymentStatusChart = dynamic(() => import("@/components/orders/analytics/PaymentStatusChart").then(m => m.PaymentStatusChart), { ssr: false });
+import { RevenueChart, PaymentStatusChart } from "@/components/charts/lazy";
 import { TopCustomersTable, TopCustomer } from "@/components/orders/analytics/TopCustomersTable";
 import { OrderAnalyticsFilters } from "@/components/orders/analytics/OrderAnalyticsFilters";
 import { format, startOfDay, endOfDay } from "date-fns";

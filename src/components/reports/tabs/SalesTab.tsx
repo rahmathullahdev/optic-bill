@@ -4,8 +4,7 @@ import { useEffect, useState } from "react";
 import { ReportCard } from "@/components/reports/ReportCard";
 import { DollarSign, TrendingUp, Receipt } from "lucide-react";
 import { ReportService, SalesReportData, RevenueTrendData } from "@/services/report.service";
-import { RevenueLineChart } from "../charts/RevenueLineChart";
-import { TopProductsPieChart } from "../charts/TopProductsPieChart";
+import { RevenueLineChart, TopProductsPieChart } from "@/components/charts/lazy";
 import { OpticsLoader } from "@/components/ui/optics-loader";
 import { formatCurrency } from "@/lib/utils";
 

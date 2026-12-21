@@ -399,6 +399,7 @@ export function CustomerTable({
                   tabIndex={0}
                   onClick={(e) => handleRowClick(e, router, `/customers/${row.original.id}`)}
                   onKeyDown={(e) => handleRowClick(e, router, `/customers/${row.original.id}`)}
+                onMouseEnter={() => router.prefetch(`/customers/${row.original.id}`)}
                 >
                   {row.getVisibleCells().map((cell) => (
                     <TableCell key={cell.id} className="py-2" data-label={getColumnLabel(cell.column)}>

@@ -9,8 +9,7 @@ import { DateRange } from "react-day-picker";
 import { startOfDay, endOfDay, startOfWeek, startOfMonth } from "date-fns";
 
 import { SalesOverviewCards } from "@/components/reports/sales/SalesOverviewCards";
-import dynamic from "next/dynamic";
-const SalesTrendChart = dynamic(() => import("@/components/reports/sales/SalesTrendChart").then(m => m.SalesTrendChart), { ssr: false });
+import { SalesTrendChart } from "@/components/charts/lazy";
 import { TopProductsReport } from "@/components/reports/sales/TopProductsReport";
 import { TopCustomersReport } from "@/components/reports/sales/TopCustomersReport";
 import { SalesReportToolbar } from "@/components/reports/sales/SalesReportToolbar";

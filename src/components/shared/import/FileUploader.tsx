@@ -1,8 +1,6 @@
 import { useState, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { UploadCloud, FileType, X, Download } from "lucide-react";
-import Papa from "papaparse";
-import * as XLSX from "xlsx";
 
 interface FileUploaderProps {
   title?: string;
@@ -31,11 +29,17 @@ export function FileUploader({
     }
   };
 
+  // The CSV and Excel readers (xlsx alone is ~420 KB) download only once a file is picked, not with the page.
   const processFile = (file: File) => {
+    readFile(file).catch(() => setError("Could not load the file reader. Check the connection and try again."));
+  };
+
+  const readFile = async (file: File) => {
     setError(null);
     const fileExt = file.name.split('.').pop()?.toLowerCase();
 
     if (fileExt === 'csv') {
+      const { default: Papa } = await import("papaparse");
       Papa.parse(file, {
         header: true,
         skipEmptyLines: true,
@@ -55,6 +59,7 @@ export function FileUploader({
         }
       });
     } else if (fileExt === 'xlsx' || fileExt === 'xls') {
+      const XLSX = await import("xlsx");
       const reader = new FileReader();
       reader.onload = (e) => {
         try {

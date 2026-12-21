@@ -8,9 +8,12 @@ export async function GET(req: Request) {
   if (isAuthResponse(authGuard)) return authGuard;
 
   try {
-    const offers = await SanityStore.fetchAll<any>('offer');
-    if (new URL(req.url).searchParams.get('withOrders') === '1') {
-      const bills = await SanityStore.fetchAll<any>('invoice', 'defined(couponCode) && status != "VOID"');
+    const withOrders = new URL(req.url).searchParams.get('withOrders') === '1';
+    const [offers, bills] = await Promise.all([
+      SanityStore.fetchAll<any>('offer'),
+      withOrders ? SanityStore.fetchAll<any>('invoice', 'defined(couponCode) && status != "VOID"') : null,
+    ]);
+    if (bills) {
       const byCode = new Map<string, any[]>();
       for (const b of bills) byCode.set(b.couponCode, [...(byCode.get(b.couponCode) || []), { id: b.id, invoiceNumber: b.invoiceNumber, date: b.invoiceDate || b.createdAt }]);
       for (const o of offers) if (o.code) o.orders = byCode.get(o.code) || [];

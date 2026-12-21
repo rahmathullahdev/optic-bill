@@ -107,7 +107,8 @@ export function PaymentTable({ data }: PaymentTableProps) {
             {table.getRowModel().rows?.length ? table.getRowModel().rows.map((row) => (
               <TableRow key={row.id} data-state={row.getIsSelected() && "selected"} className="hover:bg-muted/50 cursor-pointer transition-colors" tabIndex={0}
                 onClick={(e) => handleRowClick(e, router, `/payments/${row.original.id}`)}
-                onKeyDown={(e) => handleRowClick(e, router, `/payments/${row.original.id}`)}>
+                onKeyDown={(e) => handleRowClick(e, router, `/payments/${row.original.id}`)}
+                onMouseEnter={() => router.prefetch(`/payments/${row.original.id}`)}>
                 {row.getVisibleCells().map((cell) => <TableCell key={cell.id} data-label={getColumnLabel(cell.column)}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</TableCell>)}
               </TableRow>
             )) : (

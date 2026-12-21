@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ReportCard } from "@/components/reports/ReportCard";
 import { Grid, DollarSign, Package } from "lucide-react";
 import { ReportService, CategoryReportData } from "@/services/report.service";
-import { CategoryRevenueChart } from "../categories/CategoryRevenueChart";
+import { CategoryRevenueChart } from "@/components/charts/lazy";
 import { formatCurrency } from "@/lib/utils";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";

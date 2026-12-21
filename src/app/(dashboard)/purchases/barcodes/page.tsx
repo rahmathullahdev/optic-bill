@@ -99,7 +99,7 @@ export default function BarcodesDashboardPage() {
   const narrowed = !!(debouncedSearch.trim() || dates.startDate || dates.endDate) || categoryFilter !== "all" || vendorId !== "all";
   /** A filter changed, so what was ticked may no longer be in the list. */
   const filtered = () => { setSelectedIds([]); setCurrentPage(1); };
-  const { data: response, isLoading, refetch } = useFetch<{ success: boolean; data: BarcodeRow[]; meta?: { counts: Record<BarcodeTab, number> } }>(query);
+  const { data: response, isLoading, refetch } = useFetch<{ success: boolean; data: BarcodeRow[]; meta?: { counts: Record<BarcodeTab, number> } }>(query, { instant: true });
   const { data: catRes } = useFetch<{ success: boolean; data: { id: string; name: string }[] }>("/categories");
   const { data: settingsRes } = useFetch<{ data: ApiSettings }>("/settings");
   const label = labelOptions(settingsRes?.data);

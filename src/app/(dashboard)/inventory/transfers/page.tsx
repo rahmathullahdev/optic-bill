@@ -36,7 +36,7 @@ function TransferList({ pending, initialSearch = "", onOpen }: { pending?: boole
   if (pending) q.set("status", "PENDING");
   if (term.trim()) q.set("search", term.trim());
   if (from) { q.set("startDate", from); q.set("endDate", to || new Date().toLocaleDateString("en-CA")); }
-  const { data, isLoading, error, refetch } = useFetch<{ data: StockTransfer[] }>(`/inventory/transfers?${q}`);
+  const { data, isLoading, error, refetch } = useFetch<{ data: StockTransfer[] }>(`/inventory/transfers?${q}`, { instant: true });
   const all = data?.data || [];
   const pages = Math.max(1, Math.ceil(all.length / size));
   const current = Math.min(page, pages);

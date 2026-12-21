@@ -19,16 +19,18 @@ export async function GET(req: Request) {
 
   try {
     const range = parseRange(req.url);
-    const invoices = await loadInvoices((await reportBranch(req)).only);
+    // Independent reads, run together rather than one after another.
+    const [invoices, customers, products] = (await Promise.all([
+      reportBranch(req).then((at) => loadInvoices(at.only)),
+      SanityStore.fetchAll('customer'),
+      SanityStore.fetchAll('product'),
+    ])) as [Awaited<ReturnType<typeof loadInvoices>>, any[], any[]];
     const scoped = invoicesInRange(invoices, range);
 
     const revenue = sumBy(scoped, invoiceTotal);
     const counts = paymentStatusCounts(scoped);
     const totalInvoices = scoped.length;
     const averageInvoiceValue = totalInvoices > 0 ? Math.round(revenue / totalInvoices) : 0;
-
-    const customers = (await SanityStore.fetchAll('customer')) as any[];
-    const products = (await SanityStore.fetchAll('product')) as any[];
 
     const orderCountByCustomer = new Map<string, number>();
     for (const inv of scoped) {

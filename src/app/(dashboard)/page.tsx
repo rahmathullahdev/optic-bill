@@ -24,8 +24,8 @@ import { useAuth } from "@/lib/auth-context";
 import { Input } from "@/components/ui/input";
 import { SectionCard } from "@/components/dashboard/SectionCard";
 import { OrderTable } from "@/components/orders/OrderTable";
-import { RevenueChart, RevenueDataPoint } from "@/components/orders/analytics/RevenueChart";
-import { PaymentStatusChart, PaymentStatusDataPoint } from "@/components/orders/analytics/PaymentStatusChart";
+import type { RevenueDataPoint } from "@/components/orders/analytics/RevenueChart";
+import type { PaymentStatusDataPoint } from "@/components/orders/analytics/PaymentStatusChart";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -42,6 +42,8 @@ import { OrderService } from "@/services/order.service";
 import { fetchClient } from "@/lib/api-client";
 import { ApiInvoice } from "@/types/order";
 import { formatCurrency } from "@/lib/utils";
+// The chart library is large: the charts load after the rest of the dashboard is on screen.
+import { RevenueChart, PaymentStatusChart } from "@/components/charts/lazy";
 
 type TimeRangeKey = "all" | "month" | "30d" | "today" | "pick";
 

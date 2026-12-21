@@ -72,6 +72,7 @@ export function InventoryTable({ data }: InventoryTableProps) {
                   tabIndex={0}
                   onClick={(e) => handleRowClick(e, router, `/products/${row.original.productId}`)}
                   onKeyDown={(e) => handleRowClick(e, router, `/products/${row.original.productId}`)}
+                onMouseEnter={() => router.prefetch(`/products/${row.original.productId}`)}
                 >
                   {row.getVisibleCells().map((cell) => (
                     <TableCell key={cell.id} data-label={getColumnLabel(cell.column)}>

@@ -21,6 +21,7 @@ import { StockPagination } from "@/components/inventory/StockPagination";
 import { OrderService, type BulkOrderResult, type DeliveryStatus } from "@/services/order.service";
 import { UserService } from "@/services/user.service";
 import { ApiInvoice } from "@/types/order";
+import { requestKey, rememberResponse, rememberedResponse } from "@/lib/api-client";
 
 export type OrdersView = "all" | "pending" | "invoices";
 
@@ -44,6 +45,9 @@ export function OrdersListPage(props: { view?: OrdersView }) {
   );
 }
 
+/** One remembered list per view, page, page size and filters, for this person and branch. */
+const listKey = (view: OrdersView, page: number, size: number, filters: OrderFilters) => requestKey(`/invoices#${view}#${page}#${size}#${JSON.stringify(filters)}`);
+
 function OrdersList({ view = "all" }: { view?: OrdersView }) {
   const searchParams = useSearchParams();
   const { user } = useAuth();
@@ -54,8 +58,14 @@ function OrdersList({ view = "all" }: { view?: OrdersView }) {
   const isSettled = view === "invoices";
   const copy = VIEWS[view];
 
-  const [orders, setOrders] = useState<ApiInvoice[]>([]);
-  const [totalItems, setTotalItems] = useState(0);
+  // Coming back to this list shows the rows it showed last time (same view, page and filters) while they load again.
+  const [shownBefore] = useState(() =>
+    typeof window === "undefined"
+      ? null
+      : rememberedResponse<{ data: ApiInvoice[]; total: number }>(listKey(view, 1, 10, { ...DEFAULT_ORDER_FILTERS, search: searchParams.get("search") || "" }))
+  );
+  const [orders, setOrders] = useState<ApiInvoice[]>(shownBefore?.data || []);
+  const [totalItems, setTotalItems] = useState(shownBefore?.total || 0);
   const [isLoading, setIsLoading] = useState(true);
   const [isProcessingBulk, setIsProcessingBulk] = useState(false);
   const [error, setError] = useState(false);
@@ -117,6 +127,7 @@ function OrdersList({ view = "all" }: { view?: OrdersView }) {
         if (!alive) return;
         setOrders(data);
         setTotalItems(total);
+        rememberResponse(listKey(view, currentPage, pageSize, filters), { data, total });
       } catch {
         if (alive) setError(true);
       } finally {
@@ -124,7 +135,7 @@ function OrdersList({ view = "all" }: { view?: OrdersView }) {
       }
     }, 300);
     return () => { alive = false; clearTimeout(timer); };
-  }, [currentPage, pageSize, filters, isPending, isSettled, refresh]);
+  }, [currentPage, pageSize, filters, isPending, isSettled, refresh, view]);
 
   // Bulk actions
   const handleSelectToggle = (id: string) => setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));

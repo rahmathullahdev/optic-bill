@@ -1,12 +1,13 @@
-import Papa from 'papaparse';
-import * as XLSX from 'xlsx';
+// papaparse and xlsx (about 450 KB) are loaded the first time something is
+// exported, so the many pages with an Export button do not download them on open.
 
 export interface ExportColumn {
   header: string;
   key: string;
 }
 
-export function exportToCSV(data: any[], columns: ExportColumn[], filename: string = 'export') {
+export async function exportToCSV(data: any[], columns: ExportColumn[], filename: string = 'export'): Promise<void> {
+  const { default: Papa } = await import('papaparse');
   const exportData = data.map(row => {
     const newRow: Record<string, any> = {};
     columns.forEach(col => {
@@ -31,7 +32,8 @@ export function exportToCSV(data: any[], columns: ExportColumn[], filename: stri
   document.body.removeChild(link);
 }
 
-export function exportToXLSX(data: any[], columns: ExportColumn[], filename: string = 'export') {
+export async function exportToXLSX(data: any[], columns: ExportColumn[], filename: string = 'export'): Promise<void> {
+  const XLSX = await import('xlsx');
   const exportData = data.map(row => {
     const newRow: Record<string, any> = {};
     columns.forEach(col => {

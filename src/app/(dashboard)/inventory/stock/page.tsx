@@ -36,7 +36,7 @@ export default function StockListingPage() {
     const str = q.toString();
     return str ? `/products?${str}` : "/products";
   })();
-  const { data: response, isLoading: isLoadingProducts, error, refetch } = useFetch<{ success: boolean, data: ApiProduct[] }>(productQuery);
+  const { data: response, isLoading: isLoadingProducts, error, refetch } = useFetch<{ success: boolean, data: ApiProduct[] }>(productQuery, { instant: true });
   const { data: catResponse } = useFetch<{ success: boolean, data: ApiCategory[] }>("/categories");
   const { data: vendorResponse } = useFetch<{ success: boolean, data: any[] }>("/vendors");
   const vendors = vendorResponse?.data || [];

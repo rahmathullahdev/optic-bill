@@ -151,6 +151,7 @@ export function OrderTable({
                 tabIndex={0}
                 onClick={(e) => handleRowClick(e, router, `/orders/${order.id}`)}
                 onKeyDown={(e) => handleRowClick(e, router, `/orders/${order.id}`)}
+                onMouseEnter={() => router.prefetch(`/orders/${order.id}`)}
               >
                 {showSelection && (
                   <TableCell data-label="Select">

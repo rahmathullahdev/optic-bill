@@ -214,7 +214,8 @@ export function PrescriptionTable({ data, onDeleted, hideSearch }: PrescriptionT
           </TableHeader>
           <TableBody>
             {table.getRowModel().rows?.length ? table.getRowModel().rows.map((row) => (
-              <TableRow key={row.id} data-testid="rx-row" className="hover:bg-muted/50 cursor-pointer transition-colors" tabIndex={0} onClick={(e) => handleRowClick(e, router, `/prescriptions/${row.original.id}`)} onKeyDown={(e) => handleRowClick(e, router, `/prescriptions/${row.original.id}`)}>
+              <TableRow key={row.id} data-testid="rx-row" className="hover:bg-muted/50 cursor-pointer transition-colors" tabIndex={0} onClick={(e) => handleRowClick(e, router, `/prescriptions/${row.original.id}`)} onKeyDown={(e) => handleRowClick(e, router, `/prescriptions/${row.original.id}`)}
+                onMouseEnter={() => router.prefetch(`/prescriptions/${row.original.id}`)}>
                 {row.getVisibleCells().map((cell) => (<TableCell key={cell.id} data-label={getColumnLabel(cell.column)}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</TableCell>))}
               </TableRow>
             )) : (

@@ -13,7 +13,7 @@ import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 
 export default function InventoryOverviewPage() {
   // Totals, the category breakdown and the latest changes come worked out from the server.
-  const { data: response, isLoading: isLoadingOverview, error: productsError } = useFetch<{ success: boolean, data: InventoryOverview }>("/inventory/overview");
+  const { data: response, isLoading: isLoadingOverview, error: productsError } = useFetch<{ success: boolean, data: InventoryOverview }>("/inventory/overview", { instant: true });
   const { data: catResponse, isLoading: isLoadingCategories } = useFetch<{ success: boolean, data: ApiCategory[] }>("/categories");
 
   const overview = response?.data;

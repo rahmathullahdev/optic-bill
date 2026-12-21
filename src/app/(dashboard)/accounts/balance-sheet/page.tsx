@@ -35,7 +35,7 @@ function Side({ title, groups, extra, total }: { title: string; groups: BalanceS
 
 export default function BalanceSheetPage() {
   const [dates, setDates] = useState(() => datesFor("fy"));
-  const { data: res, isLoading, error } = useFetch<{ data: BalanceSheet }>(`/accounts/balance-sheet?endDate=${dates.endDate}`);
+  const { data: res, isLoading, error } = useFetch<{ data: BalanceSheet }>(`/accounts/balance-sheet?endDate=${dates.endDate}`, { instant: true });
   const d = res?.data;
   const asOn = new Date(`${dates.endDate}T12:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
 

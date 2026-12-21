@@ -10,9 +10,11 @@ export async function GET(req: Request) {
   if (isAuthResponse(authGuard)) return authGuard;
 
   try {
-    const at = await reportBranch(req);
-    const products = (await SanityStore.fetchAll('product')) as any[];
-    const categories = (await SanityStore.fetchAll('category')) as any[];
+    const [at, products, categories] = (await Promise.all([
+      reportBranch(req),
+      SanityStore.fetchAll('product'),
+      SanityStore.fetchAll('category'),
+    ])) as [Awaited<ReturnType<typeof reportBranch>>, any[], any[]];
     const categoryName = new Map(categories.map((c: any) => [shortCategoryId(c.id), c.name]));
 
     const rows = products

@@ -11,7 +11,7 @@ import { CategoryService, ApiCategory } from "@/services/category.service";
 import { toast } from "sonner";
 
 export default function CategoriesPage() {
-  const { data: response, isLoading, refetch } = useFetch<{ success: boolean, data: ApiCategory[] }>("/categories");
+  const { data: response, isLoading, refetch } = useFetch<{ success: boolean, data: ApiCategory[] }>("/categories", { instant: true });
   const categories = response?.data || [];
 
   const handleDelete = async (id: string) => {

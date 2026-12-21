@@ -10,7 +10,7 @@ import { toast } from "sonner";
 import { startOfMonth, endOfMonth } from "date-fns";
 
 import { CategoryOverviewCards } from "@/components/reports/categories/CategoryOverviewCards";
-import { CategoryRevenueChart } from "@/components/reports/categories/CategoryRevenueChart";
+import { CategoryRevenueChart } from "@/components/charts/lazy";
 import { CategoryTableAnalytics } from "@/components/reports/categories/CategoryTableAnalytics";
 import { InventoryFilterBar } from "@/components/reports/inventory/InventoryFilterBar"; // Reusing for date range
 import { OpticsLoader } from "@/components/ui/optics-loader";

@@ -18,8 +18,10 @@ export async function GET(req: Request) {
 
   try {
     const range = parseRange(req.url);
-    const customers = (await SanityStore.fetchAll('customer')) as any[];
-    const invoices = await loadInvoices((await reportBranch(req)).only);
+    const [customers, invoices] = (await Promise.all([
+      SanityStore.fetchAll('customer'),
+      reportBranch(req).then((at) => loadInvoices(at.only)),
+    ])) as [any[], Awaited<ReturnType<typeof loadInvoices>>];
 
     // Group purchases per customer so returning/new/retention are measured
     // instead of assumed. The old route hardcoded returningCustomers: 0 and

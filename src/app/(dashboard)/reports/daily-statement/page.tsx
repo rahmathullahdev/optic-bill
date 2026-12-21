@@ -47,7 +47,7 @@ function DailyStatement() {
   const [dates, setDates] = useState(() => presetDates("today"));
   const [method, setMethod] = useState("all");
   const printRef = useRef<HTMLDivElement>(null);
-  const { data: res, isLoading, error } = useFetch<{ data: Statement }>(`/reports/daily-statement?startDate=${dates.from}&endDate=${dates.to}&method=${method}`);
+  const { data: res, isLoading, error } = useFetch<{ data: Statement }>(`/reports/daily-statement?startDate=${dates.from}&endDate=${dates.to}&method=${method}`, { instant: true });
   const { data: settingsRes } = useFetch<{ data: ApiSettings }>("/settings");
   const data = res?.data;
   const title = dates.from === dates.to ? day(dates.from) : `${day(dates.from)} to ${day(dates.to)}`;

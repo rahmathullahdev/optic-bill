@@ -142,6 +142,7 @@ export function UserTable({ data }: UserTableProps) {
                   tabIndex={0}
                   onClick={(e) => handleRowClick(e, router, `/users/${row.original.id}`)}
                   onKeyDown={(e) => handleRowClick(e, router, `/users/${row.original.id}`)}
+                onMouseEnter={() => router.prefetch(`/users/${row.original.id}`)}
                 >
                   {row.getVisibleCells().map((cell) => (
                     <TableCell key={cell.id} data-label={getColumnLabel(cell.column)}>

@@ -16,9 +16,9 @@ export async function GET(req: Request) {
       filter = '(name match $search || companyName match $search || contactPerson match $search || phone match $search || gstNumber match $search || code match $search)';
       params.search = `*${search}*`;
     }
-    const vendors = await SanityStore.fetchAll('vendor', filter, params);
-    if (searchParams.get('withBalance') === '1') {
-      const balances = await vendorBalances();
+    const withBalance = searchParams.get('withBalance') === '1';
+    const [vendors, balances] = await Promise.all([SanityStore.fetchAll('vendor', filter, params), withBalance ? vendorBalances() : null]);
+    if (balances) {
       for (const v of vendors) {
         const b = balances.get(String(v.id));
         if (b) Object.assign(v, { payable: b.balance, purchasesTotal: b.purchases, paidTotal: b.payments, returnsTotal: b.returns, lastPurchaseAt: b.lastPurchaseAt, lastPaymentAt: b.lastPaymentAt });

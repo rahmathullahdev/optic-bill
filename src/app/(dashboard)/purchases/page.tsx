@@ -69,7 +69,7 @@ function PurchasesHistoryPageContent() {
     return `/purchases${s ? `?${s}` : ""}`;
   }, [debouncedSearch, dateFrom, dateTo, productType, status]);
 
-  const { data: response, isLoading, error, refetch } = useFetch<{ success: boolean; data: any[] }>(query);
+  const { data: response, isLoading, error, refetch } = useFetch<{ success: boolean; data: any[] }>(query, { instant: true });
   const { data: vendorsRes } = useFetch<{ success: boolean; data: any[] }>("/vendors");
   const { data: categoriesRes } = useFetch<{ success: boolean; data: any[] }>("/categories");
   const vendors = vendorsRes?.data || [];

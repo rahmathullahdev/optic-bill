@@ -128,6 +128,7 @@ export function StockTable({
                 tabIndex={0}
                 onClick={(e) => handleRowClick(e, router, `/products/${product.id}`)}
                 onKeyDown={(e) => handleRowClick(e, router, `/products/${product.id}`)}
+                onMouseEnter={() => router.prefetch(`/products/${product.id}`)}
               >
                 <TableCell className="px-4" data-label="Select">
                   {onSelectRow && (

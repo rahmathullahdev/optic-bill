@@ -41,7 +41,21 @@ export function forbidden(message = 'You do not have permission to perform this 
  * Note: `src/proxy.ts` performs a cheap optimistic check on every /api request
  * so unauthenticated traffic is rejected at the edge. This DAL call is the
  * authoritative check and must stay in place — proxy alone is not a defence.
+ *
+ * The user record is remembered for USER_CHECK_TTL_MS so that every request
+ * does not wait on an extra database round trip. Any change to a user
+ * (deactivate, edit, delete) calls forgetUserChecks(), so on this server it
+ * still takes effect at once; another server instance may take up to the TTL.
  */
+const USER_CHECK_TTL_MS = 60_000;
+/** Whether each signed-in user still exists and is active, as last read from the database. */
+const userChecks = new Map<string, { at: number; isActive: boolean }>();
+
+/** Forget every remembered user check, so the next request reads the user again. Call after changing any user. */
+export function forgetUserChecks(): void {
+  userChecks.clear();
+}
+
 export async function requireAuth(
   req: Request,
   allowedRoles?: Role[]
@@ -58,10 +72,17 @@ export async function requireAuth(
   if (!session) return unauthorized('Invalid or expired session');
 
   let user: any;
-  try {
-    user = await SanityStore.fetchOne('user', session.id);
-  } catch {
-    return unauthorized('Invalid or expired session');
+  const remembered = userChecks.get(session.id);
+  if (remembered && Date.now() - remembered.at < USER_CHECK_TTL_MS) {
+    user = { isActive: remembered.isActive };
+  } else {
+    try {
+      user = await SanityStore.fetchOne('user', session.id);
+    } catch {
+      return unauthorized('Invalid or expired session');
+    }
+    // A missing account is not remembered, so it is looked up again next time.
+    if (user) userChecks.set(session.id, { at: Date.now(), isActive: user.isActive !== false });
   }
 
   if (!user) return unauthorized('Account no longer exists');

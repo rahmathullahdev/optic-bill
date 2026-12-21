@@ -41,8 +41,27 @@ export const sanityConfig = {
   useCdn: false,
 };
 
+/** A query slower than this is written to the server log, to find what makes pages slow on the live site. */
+const SLOW_QUERY_MS = 500;
+
+/** The server's client, with every query timed. */
+function timedClient() {
+  const client = createClient(sanityConfig);
+  const fetch = client.fetch.bind(client) as (...args: unknown[]) => Promise<unknown>;
+  (client as any).fetch = async (...args: unknown[]) => {
+    const started = performance.now();
+    try {
+      return await fetch(...args);
+    } finally {
+      const ms = Math.round(performance.now() - started);
+      if (ms >= SLOW_QUERY_MS) console.warn(`[slow query] ${ms} ms: ${String(args[0]).replace(/\s+/g, ' ').slice(0, 160)}`);
+    }
+  };
+  return client;
+}
+
 export const sanityClient = isServer
-  ? createClient(sanityConfig)
+  ? timedClient()
   : (new Proxy({}, {
       get(_target, prop) {
         throw new Error(

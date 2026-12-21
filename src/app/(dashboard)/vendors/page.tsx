@@ -18,7 +18,7 @@ export default function VendorsPage() {
   const [search, setSearch] = useState("");
   const debounced = useDebounce(search, 300);
   const query = useMemo(() => `/vendors?withBalance=1${debounced.trim() ? `&search=${encodeURIComponent(debounced.trim())}` : ""}`, [debounced]);
-  const { data: response, isLoading, error, refetch } = useFetch<{ success: boolean; data: any[] }>(query);
+  const { data: response, isLoading, error, refetch } = useFetch<{ success: boolean; data: any[] }>(query, { instant: true });
   const vendors = useMemo(() => [...(response?.data || [])].sort((a, b) => (Number(b.payable) || 0) - (Number(a.payable) || 0) || String(a.name || "").localeCompare(String(b.name || ""))), [response]);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);

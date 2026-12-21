@@ -28,8 +28,8 @@ export async function GET(req: Request) {
       params.customerId = customerId;
     }
 
-    const { only } = await reportBranch(req);
-    let prescriptions = (await SanityStore.fetchAll<any>('prescription', filter, params)).filter(only);
+    const [{ only }, all] = await Promise.all([reportBranch(req), SanityStore.fetchAll<any>('prescription', filter, params)]);
+    let prescriptions = all.filter(only);
 
     // Older records carry only customerId; fill the customer's name and mobile
     // from the customer document so lists never show a raw id.

@@ -11,9 +11,11 @@ export async function GET(req: Request) {
 
   try {
     const range = parseRange(req.url);
-    const categories = (await SanityStore.fetchAll('category')) as any[];
-    const products = (await SanityStore.fetchAll('product')) as any[];
-    const invoices = await loadInvoices((await reportBranch(req)).only);
+    const [categories, products, invoices] = (await Promise.all([
+      SanityStore.fetchAll('category'),
+      SanityStore.fetchAll('product'),
+      reportBranch(req).then((at) => loadInvoices(at.only)),
+    ])) as [any[], any[], Awaited<ReturnType<typeof loadInvoices>>];
     const scoped = invoicesInRange(invoices, range);
 
     // Revenue per category is derived from real invoice lines. This route
