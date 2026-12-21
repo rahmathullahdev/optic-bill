@@ -1,59 +1,31 @@
 "use client";
 
-import { useMemo } from "react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { InventoryStatCard } from "@/components/inventory/InventoryStatCard";
 import { InventoryActivityFeed } from "@/components/inventory/InventoryActivityFeed";
 import { InventoryQuickActions } from "@/components/inventory/InventoryQuickActions";
 import { CategoryStockSummary } from "@/components/inventory/CategoryStockSummary";
-import { ProductService, ApiProduct } from "@/services/product.service";
-import { CategoryService, ApiCategory } from "@/services/category.service";
+import type { ApiCategory } from "@/services/category.service";
+import type { InventoryOverview } from "@/lib/inventory/overview";
 import { useFetch } from "@/hooks/useApi";
 import { Package, Boxes, AlertTriangle, XOctagon, DollarSign } from "lucide-react";
-import { calculateStockStatus } from "@/lib/stock";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 
 export default function InventoryOverviewPage() {
-  const { data: response, isLoading: isLoadingProducts, error: productsError } = useFetch<{ success: boolean, data: ApiProduct[] }>("/products");
+  // Totals, the category breakdown and the latest changes come worked out from the server.
+  const { data: response, isLoading: isLoadingOverview, error: productsError } = useFetch<{ success: boolean, data: InventoryOverview }>("/inventory/overview");
   const { data: catResponse, isLoading: isLoadingCategories } = useFetch<{ success: boolean, data: ApiCategory[] }>("/categories");
 
-  const products = response?.data || [];
+  const overview = response?.data;
   const categories = catResponse?.data || [];
 
-  const isLoading = isLoadingProducts || isLoadingCategories;
+  const isLoading = isLoadingOverview || isLoadingCategories;
 
-  // Compute Inventory KPIs
-  const {
-    totalProducts,
-    totalStockUnits,
-    lowStockCount,
-    outOfStockCount,
-    totalValueCents
-  } = useMemo(() => {
-    let totalStockUnits = 0;
-    let lowStockCount = 0;
-    let outOfStockCount = 0;
-    let totalValueCents = 0;
-
-    products.forEach(p => {
-      const currentStock = p.stockQuantity ?? p.stock ?? (p as any).currentStock ?? 0;
-      const { status } = calculateStockStatus(currentStock, p.minStockAlert);
-      
-      totalStockUnits += currentStock;
-      totalValueCents += (currentStock * (p.costPrice || 0));
-
-      if (status === "LOW_STOCK") lowStockCount++;
-      if (status === "OUT_OF_STOCK") outOfStockCount++;
-    });
-
-    return {
-      totalProducts: products.length,
-      totalStockUnits,
-      lowStockCount,
-      outOfStockCount,
-      totalValueCents
-    };
-  }, [products]);
+  const totalProducts = overview?.totals.products ?? 0;
+  const totalStockUnits = overview?.totals.units ?? 0;
+  const lowStockCount = overview?.totals.lowStock ?? 0;
+  const outOfStockCount = overview?.totals.outOfStock ?? 0;
+  const totalValueCents = overview?.totals.value ?? 0;
 
   const totalValueDisplay = `₹${(totalValueCents / 100).toFixed(2)}`;
 
@@ -119,7 +91,7 @@ export default function InventoryOverviewPage() {
         <div className="md:col-span-8 flex min-w-0 flex-col gap-6">
           <InventoryQuickActions />
           <CategoryStockSummary 
-            products={products} 
+            groups={overview?.byCategory || []} 
             categories={categories} 
             isLoading={isLoading} 
           />
@@ -128,7 +100,7 @@ export default function InventoryOverviewPage() {
         {/* Right Column - 4/12 */}
         <div className="md:col-span-4 h-full min-w-0">
           <InventoryActivityFeed 
-            products={products} 
+            products={overview?.recent || []} 
             isLoading={isLoading} 
           />
         </div>

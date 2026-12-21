@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
@@ -13,17 +13,17 @@ import { useFetch } from "@/hooks/useApi";
 import { fetchClient } from "@/lib/api-client";
 import { ProductPriceFixList } from "@/components/purchases/ProductPriceFixList";
 import { PendingChallanList } from "@/components/purchases/PendingChallanList";
-import { isPendingChallan } from "@/lib/purchases/challan";
+import type { PurchaseExceptions } from "@/lib/purchases/exceptions";
 import { PurchaseAdjustmentList } from "@/components/purchases/PurchaseAdjustmentList";
 import { PendingPurchaseList } from "@/components/purchases/PendingPurchaseList";
 import type { ApiCategory } from "@/services/category.service";
 import { toast } from "sonner";
 
 export default function PurchasesExceptionsPage() {
-  const { data: productsRes, refetch: refetchProducts } = useFetch<{ success: boolean; data: any[] }>("/products");
-  const { data: purchasesRes, refetch: refetchPurchases } = useFetch<{ success: boolean; data: any[] }>("/purchases");
+  // Only the products missing a price, and the purchase lists worked out by the server, not every record.
+  const { data: productsRes, refetch: refetchProducts } = useFetch<{ success: boolean; data: any[] }>("/products?missingPrice=1");
+  const { data: exceptionsRes, refetch: refetchPurchases } = useFetch<{ success: boolean; data: PurchaseExceptions }>("/purchases/exceptions");
   const { data: vendorsRes } = useFetch<{ success: boolean; data: any[] }>("/vendors");
-  const { data: returnsRes } = useFetch<{ success: boolean; data: any[] }>("/purchase-returns");
   const { data: categoriesRes } = useFetch<{ success: boolean; data: ApiCategory[] }>("/categories");
 
   const [fixedIds, setFixedIds] = useState<Set<string>>(new Set());
@@ -31,10 +31,10 @@ export default function PurchasesExceptionsPage() {
   const activeProducts = (productsRes?.data || []).filter((p: any) => p.isActive !== false && !fixedIds.has(p.id));
   const missingCostProducts = activeProducts.filter((p: any) => !p.costPrice || Number(p.costPrice) <= 0);
   const missingSellingProducts = activeProducts.filter((p: any) => !(Number(p.sellingPrice) > 0));
-  const purchases = useMemo(() => purchasesRes?.data || [], [purchasesRes]);
-  const pendingChallans = useMemo(() => purchases.filter(isPendingChallan), [purchases]);
-  const stock = useMemo(() => ({ purchases, returns: returnsRes?.data || [], products: productsRes?.data || [] }), [purchases, returnsRes, productsRes]);
-  const pendingPurchases = purchases.filter((p: any) => String(p.status || "").toUpperCase() === "DRAFT");
+  const exceptions = exceptionsRes?.data;
+  const purchases = exceptions?.bills || [];
+  const pendingChallans = exceptions?.challans || [];
+  const pendingPurchases = exceptions?.drafts || [];
   const vendorNameMap = Object.fromEntries((vendorsRes?.data || []).map((v: any) => [String(v.id), v.name || v.companyName || String(v.id)]));
 
   const [isAdjustmentOpen, setIsAdjustmentOpen] = useState(false);
@@ -100,7 +100,7 @@ export default function PurchasesExceptionsPage() {
             <CardDescription>Goods received on a delivery challan; the supplier&apos;s tax invoice is still to come.</CardDescription>
           </CardHeader>
           <CardContent>
-            <PendingChallanList purchases={pendingChallans} stock={stock} categories={categoriesRes?.data || []} vendorNameMap={vendorNameMap} onUpdated={refetchPurchases} />
+            <PendingChallanList purchases={pendingChallans} lines={exceptions?.challanLines || {}} categories={categoriesRes?.data || []} vendorNameMap={vendorNameMap} onUpdated={refetchPurchases} />
           </CardContent>
         </Card>
 
@@ -148,7 +148,7 @@ export default function PurchasesExceptionsPage() {
               <Button onClick={() => setIsAdjustmentOpen(true)} disabled={purchases.length === 0}>Add New Adjustment</Button>
               <Button variant="outline" asChild><Link href="/reports?tab=registers&list=purchase-adjustments">Full list with dates and Excel</Link></Button>
             </div>
-            <PurchaseAdjustmentList purchases={purchases} vendorNameMap={vendorNameMap} />
+            <PurchaseAdjustmentList purchases={exceptions?.adjusted || []} vendorNameMap={vendorNameMap} />
           </CardContent>
         </Card>
       </div>

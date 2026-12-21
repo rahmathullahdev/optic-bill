@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useFetch } from "@/hooks/useApi";
+import { useDebounce } from "@/hooks/useDebounce";
 import { PrescriptionPickerDialog, type PrescriptionPick } from "@/components/orders/PrescriptionPickerDialog";
 import { LabJobService } from "@/services/lab-job.service";
 import { OrderService } from "@/services/order.service";
@@ -30,6 +31,8 @@ export default function CreateLabJobPage() {
 
   const [isLoading, setIsLoading] = useState(false);
   const [invoiceSearch, setInvoiceSearch] = useState("");
+  // Searched once typing stops, not on every key.
+  const debouncedInvoiceSearch = useDebounce(invoiceSearch, 300);
   const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(initialInvoiceId);
   const [invoice, setInvoice] = useState<ApiInvoice | null>(null);
   const [selectedLineKey, setSelectedLineKey] = useState<string | null>(null);
@@ -44,8 +47,8 @@ export default function CreateLabJobPage() {
   const vendors = vendorsResponse?.data || [];
 
   const { data: invoicesResponse } = useFetch<{ success: boolean; data: ApiInvoice[] }>(
-    `/invoices?search=${encodeURIComponent(invoiceSearch)}&limit=8`,
-    { enabled: invoiceSearch.trim().length >= 2 && !selectedInvoiceId }
+    `/invoices?search=${encodeURIComponent(debouncedInvoiceSearch)}&limit=8`,
+    { enabled: debouncedInvoiceSearch.trim().length >= 2 && !selectedInvoiceId }
   );
   const invoices = invoicesResponse?.data || [];
 

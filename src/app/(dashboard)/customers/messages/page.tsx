@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useFetch } from "@/hooks/useApi";
+import { useDebounce } from "@/hooks/useDebounce";
 import { fetchClient } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
 import { MESSAGE_EVENTS, MESSAGE_EVENT_KEYS, MESSAGE_STATUS, messageEventLabel, type MessageStatus } from "@/lib/messages/events";
@@ -28,7 +29,9 @@ export default function MessagesPage() {
   const [event, setEvent] = useState("ALL");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
-  const query = new URLSearchParams({ page: String(page), limit: String(LIMIT), ...(status === "ALL" ? {} : { status }), ...(event === "ALL" ? {} : { event }), ...(search.trim() ? { search: search.trim() } : {}) });
+  // Searched once typing stops, not on every key.
+  const debouncedSearch = useDebounce(search, 300);
+  const query = new URLSearchParams({ page: String(page), limit: String(LIMIT), ...(status === "ALL" ? {} : { status }), ...(event === "ALL" ? {} : { event }), ...(debouncedSearch.trim() ? { search: debouncedSearch.trim() } : {}) });
   const { data, isLoading, refetch } = useFetch<{ data: Row[]; meta: { total: number; pageCount: number } }>(`/messages?${query}`);
   const events = [...MESSAGE_EVENT_KEYS.filter((e) => admin || MESSAGE_EVENTS[e].to !== "OWNER"), "BIRTHDAY_OFFER"];
   const rows = data?.data || [];

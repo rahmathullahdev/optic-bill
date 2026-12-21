@@ -59,36 +59,31 @@ export default function OrderDetailsPage() {
     const fetchData = async () => {
       try {
         setIsLoading(true);
+        // Store settings for printing headers do not depend on the order, so they load alongside it.
+        const settingsRequest = SettingsService.getSettings().then(
+          (settingsData) => { if (isMounted) setSettings(settingsData); },
+          (err) => console.error("Failed to fetch settings", err)
+        );
+
         // 1. Fetch Invoice
         const invoiceData = await OrderService.getOrderById(id);
         if (!isMounted) return;
         setInvoice(invoiceData);
-        
-        // 2. Fetch Customer if customerId exists
-        if (invoiceData.customerId) {
-          try {
-            const customerData = await CustomerService.getCustomerById(invoiceData.customerId);
-            if (isMounted) setCustomer(customerData);
-          } catch (err) {
-            console.error("Failed to fetch customer", err);
-          }
-        }
-        
-        // 3. Sales returns recorded against this order
-        try {
-          const res = await fetchClient<{ success: boolean; data: OrderReturn[] }>(`/sales-returns?invoiceId=${encodeURIComponent(invoiceData.id)}`);
-          if (isMounted) setReturns(res.data || []);
-        } catch (err) {
-          console.error("Failed to fetch returns", err);
-        }
-        
-        // 4. Fetch store settings for printing headers
-        try {
-          const settingsData = await SettingsService.getSettings();
-          if (isMounted) setSettings(settingsData);
-        } catch (err) {
-          console.error("Failed to fetch settings", err);
-        }
+
+        // 2. The customer and the sales returns recorded against this order, together.
+        await Promise.all([
+          invoiceData.customerId
+            ? CustomerService.getCustomerById(invoiceData.customerId).then(
+                (customerData) => { if (isMounted) setCustomer(customerData); },
+                (err) => console.error("Failed to fetch customer", err)
+              )
+            : null,
+          fetchClient<{ success: boolean; data: OrderReturn[] }>(`/sales-returns?invoiceId=${encodeURIComponent(invoiceData.id)}`).then(
+            (res) => { if (isMounted) setReturns(res.data || []); },
+            (err) => console.error("Failed to fetch returns", err)
+          ),
+          settingsRequest,
+        ]);
         
       } catch (err) {
         if (isMounted) setError(true);

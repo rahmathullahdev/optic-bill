@@ -8,12 +8,13 @@
  * saved (the API's find-or-create keeps one customer per mobile number).
  */
 
-import { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { UserCheck, UserPlus } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { useDebounce } from "@/hooks/useDebounce";
 import { CustomerService } from "@/services/customer.service";
 import { ApiCustomer } from "@/types/customer";
 import { toast } from "sonner";
@@ -131,25 +132,17 @@ export function WalkInCustomerFields({
   fillOnResolve = true,
   idPrefix = "wc",
 }: WalkInCustomerFieldsProps) {
-  const [customers, setCustomers] = useState<ApiCustomer[]>([]);
-  const [loaded, setLoaded] = useState(false);
   const [linked, setLinked] = useState<ApiCustomer | null>(null);
   const [lookup, setLookup] = useState<"phone" | "name" | null>(null);
+  const [suggestions, setSuggestions] = useState<ApiCustomer[]>([]);
+  /** The 10-digit number just typed: a customer with exactly that number is linked by itself. */
+  const autoLink = useRef("");
 
   // Latest props for callbacks that run from effects.
   const latest = useRef({ value, onChange });
   useEffect(() => {
     latest.current = { value, onChange };
   });
-
-  useEffect(() => {
-    let active = true;
-    CustomerService.getCustomers()
-      .then((data) => { if (active) setCustomers(data); })
-      .catch(() => toast.error("Failed to load customers"))
-      .finally(() => { if (active) setLoaded(true); });
-    return () => { active = false; };
-  }, []);
 
   const link = useCallback((cust: ApiCustomer, fill = true) => {
     const base = latest.current.value;
@@ -159,17 +152,42 @@ export function WalkInCustomerFields({
     latest.current.onChange(next, cust);
   }, []);
 
-  // value.customerId set by the parent (saved record, ?customerId=, draft) → resolve the record.
+  // value.customerId set by the parent (saved record, ?customerId=, draft) → load that one customer.
   useEffect(() => {
-    if (!loaded || !value.customerId) return;
+    if (!value.customerId) return;
     if (linked && String(linked.id) === value.customerId) return;
-    const match = customers.find((c) => String(c.id) === value.customerId);
-    if (!match) return;
-    // Deferred so the state updates do not run synchronously inside the effect.
     let cancelled = false;
-    void Promise.resolve().then(() => { if (!cancelled) link(match, fillOnResolve); });
+    CustomerService.getCustomerById(value.customerId)
+      .then((cust) => { if (!cancelled) link(cust, fillOnResolve); })
+      .catch(() => { /* a deleted customer: the typed details stay */ });
     return () => { cancelled = true; };
-  }, [loaded, customers, value.customerId, linked, link, fillOnResolve]);
+  }, [value.customerId, linked, link, fillOnResolve]);
+
+  // Matching customers come from the server as the mobile number or name is typed.
+  const phoneTerm = useDebounce(lookup === "phone" && !linked ? phoneKey(value.phone) : "", 250);
+  const nameTerm = useDebounce(lookup === "name" && !linked ? value.fullName.trim() : "", 250);
+  useEffect(() => {
+    const by = phoneTerm.length >= 3 ? { phone: phoneTerm } : nameTerm.length >= 2 ? { name: nameTerm } : null;
+    let active = true;
+    if (!by) {
+      void Promise.resolve().then(() => { if (active) setSuggestions([]); });
+      return () => { active = false; };
+    }
+    CustomerService.lookupCustomers(by)
+      .then((rows) => {
+        if (!active) return;
+        const exact = autoLink.current && autoLink.current === phoneTerm ? rows.find((c) => phoneKey(c.phone) === phoneTerm) : undefined;
+        autoLink.current = "";
+        if (exact && phoneKey(latest.current.value.phone) === phoneTerm) {
+          link(exact);
+          toast.success(`Existing customer: ${exact.fullName}`);
+          return;
+        }
+        setSuggestions(rows);
+      })
+      .catch(() => { if (active) setSuggestions([]); });
+    return () => { active = false; };
+  }, [phoneTerm, nameTerm, link]);
 
   const unlink = () => {
     const prev = linked;
@@ -186,38 +204,18 @@ export function WalkInCustomerFields({
       setLinked(null);
     }
     const key = phoneKey(phone);
-    if (!cust && key.length >= 10) {
-      const exact = customers.find((c) => phoneKey(c.phone) === key);
-      if (exact) {
-        setLinked(exact);
-        setLookup(null);
-        onChange(fillFrom(next, exact), exact);
-        toast.success(`Existing customer: ${exact.fullName}`);
-        return;
-      }
-    }
+    // Typing a full number links its customer once the lookup answers; focusing the box does not.
+    autoLink.current = !cust && key.length >= 10 ? key : "";
     setLookup("phone");
     onChange(next, cust);
   };
 
   const set = (patch: Partial<WalkInCustomerValue>) => onChange({ ...value, ...patch }, linked);
 
-  const suggestions = useMemo(() => {
-    if (!lookup || linked) return [];
-    if (lookup === "phone") {
-      const q = phoneKey(value.phone);
-      if (q.length < 3) return [];
-      return customers.filter((c) => phoneKey(c.phone).includes(q)).slice(0, 6);
-    }
-    const q = value.fullName.trim().toLowerCase();
-    if (q.length < 2) return [];
-    return customers.filter((c) => (c.fullName || "").toLowerCase().includes(q)).slice(0, 6);
-  }, [lookup, linked, value.phone, value.fullName, customers]);
-
   const closeLookupSoon = () => setTimeout(() => setLookup(null), 150);
 
   const renderSuggestions = (kind: "phone" | "name") =>
-    lookup === kind && suggestions.length > 0 ? (
+    lookup === kind && !linked && suggestions.length > 0 ? (
       <ul className="absolute z-20 mt-1 w-full max-h-56 overflow-auto rounded-md border bg-popover text-popover-foreground shadow-md">
         {suggestions.map((c) => (
           <li key={c.id}>
@@ -303,9 +301,7 @@ export function WalkInCustomerFields({
             </div>
           ) : (
             <p className="text-xs text-muted-foreground pt-2">
-              {!loaded
-                ? "Loading customers…"
-                : required
+              {required
                   ? "Type the mobile number first. Known customers fill in automatically."
                   : "Leave blank for a walk-in guest, or type the mobile number: known customers fill in automatically."}
             </p>

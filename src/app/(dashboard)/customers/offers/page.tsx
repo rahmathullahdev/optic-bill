@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { Offer, OfferKind, OfferType, ComboSlot, offerKind } from "@/types/offer";
 import { OfferService } from "@/services/offer.service";
 import { ProductService, ApiProduct } from "@/services/product.service";
@@ -85,14 +85,12 @@ export default function OffersPage() {
 
   const fetchOffers = async () => {
     try {
-      const [offersData, productsData, categoriesData, settingsData] = await Promise.all([
+      const [offersData, categoriesData, settingsData] = await Promise.all([
         OfferService.getRegister(),
-        ProductService.getProducts(),
         CategoryService.getCategories(),
         SettingsService.getSettings().catch(() => null),
       ]);
       setOffers(offersData);
-      setProducts(productsData || []);
       setCategories(categoriesData || []);
       if (settingsData) {
         setSettings(settingsData);
@@ -109,6 +107,21 @@ export default function OffersPage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchOffers();
   }, []);
+
+  /** After a change only the offers are loaded again; categories and settings stay as they are. */
+  const reloadOffers = () => {
+    OfferService.getRegister().then(setOffers).catch(() => toast.error("Failed to fetch offers"));
+  };
+
+  // Products feed only the editor's product and brand pickers, so they are loaded the first time an offer is opened.
+  const productsRequested = useRef(false);
+  useEffect(() => {
+    if (!draft || productsRequested.current) return;
+    productsRequested.current = true;
+    ProductService.getProducts()
+      .then((rows) => setProducts(rows || []))
+      .catch(() => { productsRequested.current = false; toast.error("Could not load products"); });
+  }, [draft]);
 
   const brandOptions = useMemo(() => {
     const set = new Set<string>();
@@ -149,7 +162,7 @@ export default function OffersPage() {
         toast.success("Offer created");
       }
       setDraft(null);
-      fetchOffers();
+      reloadOffers();
     } catch (error: unknown) {
       const data = (error as { data?: { message?: string } })?.data;
       toast.error(data?.message || (error instanceof Error ? error.message : "Failed to save offer"));
@@ -163,7 +176,7 @@ export default function OffersPage() {
     try {
       await OfferService.deleteOffer(id);
       toast.success("Offer deleted");
-      fetchOffers();
+      reloadOffers();
     } catch {
       toast.error("Failed to delete offer");
     }
@@ -172,7 +185,7 @@ export default function OffersPage() {
   const toggleActive = async (offer: Offer) => {
     try {
       await OfferService.updateOffer(offer.id, { isActive: !offer.isActive });
-      fetchOffers();
+      reloadOffers();
     } catch {
       toast.error("Failed to update offer");
     }
@@ -205,7 +218,7 @@ export default function OffersPage() {
       if (!d.ran) toast.info(d.reason || "Nothing to do");
       else if (d.created.length === 0) toast.info(`No new birthday coupons today${d.skipped ? ` (${d.skipped} already sent)` : ""}`);
       else toast.success(`${d.created.length} birthday coupon${d.created.length > 1 ? "s" : ""} created: ${d.created.map(c => `${c.name} (${c.code})`).join(", ")}`);
-      fetchOffers();
+      reloadOffers();
     } catch (error: unknown) {
       toast.error(error instanceof Error ? error.message : "Birthday run failed");
     } finally {
@@ -498,7 +511,7 @@ export default function OffersPage() {
         ))}
       </div>
 
-      <GenerateCouponsDialog open={generateOpen} onOpenChange={setGenerateOpen} onDone={() => { setFilter('COUPON'); fetchOffers(); }} />
+      <GenerateCouponsDialog open={generateOpen} onOpenChange={setGenerateOpen} onDone={() => { setFilter('COUPON'); reloadOffers(); }} />
 
       {filter === 'COUPON' ? (
         <CouponRegister coupons={visible} shopName={settings?.businessName} onDelete={handleDelete} onEdit={(o) => { setDraft({ ...o, kind: 'COUPON' }); window.scrollTo({ top: 0, behavior: "smooth" }); }} />

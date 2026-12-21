@@ -25,7 +25,7 @@ export function useFetch<T>(endpoint: string, options: UseFetchOptions<T> = {}) 
     onErrorRef.current = onError;
   }, [onSuccess, onError]);
 
-  const fetchData = useCallback(async (abortController?: AbortController) => {
+  const fetchData = useCallback(async (abortController?: AbortController, fresh = false) => {
     await Promise.resolve(); // yield before any setState (React Compiler requirement)
     setIsFetching(true);
     if (!dataRef.current) {
@@ -35,6 +35,8 @@ export function useFetch<T>(endpoint: string, options: UseFetchOptions<T> = {}) 
     try {
       const result = await fetchClient<T>(endpoint, {
         signal: abortController?.signal,
+        // refetch() asks the server again instead of using the cached list.
+        useCache: !fresh,
       });
       if (abortController?.signal.aborted) return;
       setData(result);
@@ -68,5 +70,5 @@ export function useFetch<T>(endpoint: string, options: UseFetchOptions<T> = {}) 
     };
   }, [fetchData, enabled]);
 
-  return { data, isLoading, isFetching, error, refetch: () => fetchData() };
+  return { data, isLoading, isFetching, error, refetch: () => fetchData(undefined, true) };
 }

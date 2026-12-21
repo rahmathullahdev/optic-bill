@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { ProductHeader } from "@/components/products/ProductHeader";
 import { SettingsSection } from "@/components/settings/SettingsSection";
@@ -46,12 +46,7 @@ export default function SettingsPage() {
     await Promise.resolve(); // yield before any setState (React Compiler requirement)
     try {
       setIsLoading(true);
-      const [settingsData, licenseData] = await Promise.all([
-        SettingsService.getSettings(),
-        fetchClient("/license/status").catch(() => null)
-      ]);
-      setSettings(settingsData);
-      setLicense(licenseData as typeof license);
+      setSettings(await SettingsService.getSettings());
     } catch (error) {
       toast.error("Failed to load settings.");
     } finally {
@@ -64,6 +59,16 @@ export default function SettingsPage() {
       void loadSettings();
     });
   }, []);
+
+  // The licence is only shown on its own tab, so it is asked for the first time that tab opens.
+  const licenseRequested = useRef(false);
+  useEffect(() => {
+    if (activeTab !== "license" || licenseRequested.current) return;
+    licenseRequested.current = true;
+    fetchClient("/license/status")
+      .then((data) => setLicense(data as typeof license))
+      .catch(() => { licenseRequested.current = false; });
+  }, [activeTab]);
 
   const handleSave = async () => {
     if (!settings) return;

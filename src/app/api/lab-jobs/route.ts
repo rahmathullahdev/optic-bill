@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { SanityStore, nextDocumentNumber } from '@/lib/sanity/db';
+import { sanityClient } from '@/lib/sanity/client';
 import { branchContext, branchFilter, branchTag, reportBranch, requestBranch } from '@/lib/branches';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { isLabJobStatus } from '@/lib/lab-jobs/status';
@@ -41,7 +42,8 @@ async function enrich(jobs: any[]): Promise<any[]> {
  * Filters: status, invoiceId, customerId, search (job no / invoice no /
  * customer name / phone / product), expectedFrom, expectedTo, dateFrom,
  * dateTo (created). page+limit page the result; without them every job is
- * returned (the dashboard summary relies on that).
+ * returned. summary=1 returns only how many jobs there are of each status
+ * (the dashboard's lab card), not the jobs.
  */
 export async function GET(req: Request) {
   const authGuard = await requireAuth(req);
@@ -77,6 +79,16 @@ export async function GET(req: Request) {
     const ofBranch = branchFilter(await reportBranch(req));
     if (ofBranch.filter) { filters.push(ofBranch.filter); Object.assign(params, ofBranch.params); }
     const filter = filters.join(' && ');
+
+    if (searchParams.get('summary') === '1') {
+      const rows: { status?: string }[] = await sanityClient.fetch(`*[_type == "labJob" ${filter ? `&& ${filter}` : ''}]{ status }`, params);
+      const byStatus: Record<string, number> = {};
+      for (const r of rows) {
+        const key = String(r.status || 'PENDING').toUpperCase();
+        byStatus[key] = (byStatus[key] || 0) + 1;
+      }
+      return NextResponse.json({ success: true, data: { byStatus } });
+    }
 
     if (page > 0 && limit > 0) {
       const start = (page - 1) * limit;

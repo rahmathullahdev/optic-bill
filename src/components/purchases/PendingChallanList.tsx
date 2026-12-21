@@ -11,7 +11,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { fetchClient } from "@/lib/api-client";
 import { formatCurrency } from "@/lib/utils";
 import { Pencil, Trash2, X } from "lucide-react";
-import { challanLines, type ChallanLine } from "@/lib/purchases/challan";
+import type { ChallanLine } from "@/lib/purchases/challan";
 import { sameCategoryId } from "@/lib/category-id";
 import type { ApiCategory } from "@/services/category.service";
 
@@ -30,13 +30,14 @@ interface PendingChallanListProps {
   /** The pending challans. */
   purchases: any[];
   /** Everything needed to tell how much of a challan is sold. */
-  stock: { purchases: any[]; returns: any[]; products: any[] };
+  /** The lines of each challan by id, with how many are sold, worked out by the server (GET /purchases/exceptions). */
+  lines: Record<string, ChallanLine[]>;
   categories: ApiCategory[];
   vendorNameMap: Record<string, string>;
   onUpdated: () => void;
 }
 
-export function PendingChallanList({ purchases, stock, categories, vendorNameMap, onUpdated }: PendingChallanListProps) {
+export function PendingChallanList({ purchases, lines, categories, vendorNameMap, onUpdated }: PendingChallanListProps) {
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
   const [doneIds, setDoneIds] = useState<Set<string>>(new Set());
@@ -52,9 +53,8 @@ export function PendingChallanList({ purchases, stock, categories, vendorNameMap
 
   const nameOf = (p: any) => p.vendorName || vendorNameMap[String(p.vendorId || p.supplierId || "")] || "Supplier";
   const suppliers = useMemo(() => [...new Set(purchases.map(nameOf))].sort(), [purchases]); // eslint-disable-line react-hooks/exhaustive-deps
-  const lines = useMemo(() => challanLines(purchases, stock), [purchases, stock]);
   /** The lines of a challan that are of the chosen product type. */
-  const linesOf = (p: any) => (lines.get(String(p.id)) || []).filter((l) => category === "all" || sameCategoryId(l.categoryId, category));
+  const linesOf = (p: any) => (lines[String(p.id)] || []).filter((l) => category === "all" || sameCategoryId(l.categoryId, category));
   const pending = purchases.filter((p) => {
     if (doneIds.has(p.id)) return false;
     if (supplier && nameOf(p) !== supplier) return false;

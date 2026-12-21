@@ -13,6 +13,13 @@ export class CustomerService {
     return rows.map((c: any) => ({ ...c, id: String(c.id ?? c._id ?? "") }));
   }
 
+  /** Up to six customers whose mobile number contains these digits, or whose name contains this text. */
+  static async lookupCustomers(by: { phone: string } | { name: string }): Promise<ApiCustomer[]> {
+    const q = new URLSearchParams(by as Record<string, string>);
+    const response = await fetchClient<{ success: boolean; data: any[] }>(`/customers/lookup?${q}`);
+    return (response.data || []).map((c: any) => ({ ...c, id: String(c.id ?? c._id ?? "") }));
+  }
+
   static async getCustomerById(id: string | number, includePrescriptions: boolean = false): Promise<ApiCustomer> {
     const url = `/customers/${encodeURIComponent(String(id))}${includePrescriptions ? '?includePrescriptions=true' : ''}`;
     const response = await fetchClient<{ success: boolean; data: ApiCustomer }>(url);

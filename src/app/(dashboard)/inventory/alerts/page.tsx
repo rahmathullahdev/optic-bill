@@ -19,7 +19,7 @@ import { sameCategoryId } from "@/lib/category-id";
 import { toast } from "sonner";
 
 export default function LowStockAlertsPage() {
-  const { data: response, isLoading: isLoadingProducts, error, refetch } = useFetch<{ success: boolean, data: ApiProduct[] }>("/products");
+  const { data: response, isLoading: isLoadingProducts, error, refetch } = useFetch<{ success: boolean, data: ApiProduct[] }>("/products?stockStatus=alert"); // only the products in alert, not the whole catalogue
   const { data: catResponse } = useFetch<{ success: boolean, data: ApiCategory[] }>("/categories");
 
   const products = response?.data || [];

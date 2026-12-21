@@ -45,11 +45,6 @@ import { formatCurrency } from "@/lib/utils";
 
 type TimeRangeKey = "all" | "month" | "30d" | "today" | "pick";
 
-interface LabJobSummaryItem {
-  id: string | number;
-  status?: string;
-}
-
 interface PrescriptionSummaryItem {
   id: string | number;
   prescriptionNumber?: string;
@@ -92,61 +87,67 @@ function Dashboard() {
   /** Null when the alerts are switched off in Settings, or this person may not see stock reports. */
   const [lowStock, setLowStock] = useState<any[] | null>(null);
   const [recentOrders, setRecentOrders] = useState<ApiInvoice[]>([]);
-  const [labJobs, setLabJobs] = useState<LabJobSummaryItem[]>([]);
+  /** How many lab jobs there are of each status. */
+  const [labCounts, setLabCounts] = useState<Record<string, number>>({});
   const [recentPrescriptions, setRecentPrescriptions] = useState<PrescriptionSummaryItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [loadingPeriod, setLoadingPeriod] = useState(true);
+  const [loadingRest, setLoadingRest] = useState(true);
+  const isLoading = loadingPeriod || loadingRest;
 
+  // Figures for the chosen period: loaded again whenever the period changes.
   useEffect(() => {
     let active = true;
-    const fetchDashboardData = async () => {
-      try {
-        setIsLoading(true);
-        const { start, end } = bounds;
-
-        const [
-          fetchedSales,
-          fetchedTrend,
-          fetchedCustomers,
-          fetchedLowStock,
-          fetchedOrders,
-          fetchedLabJobs,
-          fetchedPrescriptions,
-          fetchedSettings,
-        ] = await Promise.allSettled([
-          seesReports ? ReportService.getSalesReport(start, end) : null,
-          seesReports ? ReportService.getRevenueTrend(start, end, "daily") : [],
-          seesReports ? ReportService.getCustomerReport("all", "all", start, end) : null,
-          seesReports ? ReportService.getLowStockReport() : null,
-          OrderService.getOrders({ limit: 5, sortBy: "date", sortDirection: "desc" }, { reportBranch: true }),
-          fetchClient<{ success: boolean; data: LabJobSummaryItem[] }>("/lab-jobs", { reportBranch: true }),
-          fetchClient<{ success: boolean; data: PrescriptionSummaryItem[] }>("/prescriptions?limit=4", { reportBranch: true }),
-          SettingsService.getSettings(),
-        ]);
-
-        if (!active) return;
-
-        if (fetchedSales.status === "fulfilled") setSalesData(fetchedSales.value);
-        if (fetchedTrend.status === "fulfilled") setTrendData(fetchedTrend.value || []);
-        if (fetchedCustomers.status === "fulfilled") setCustomerData(fetchedCustomers.value);
-        const alertsOn = fetchedSettings.status !== "fulfilled" || fetchedSettings.value?.lowStockAlerts !== false;
-        setLowStock(seesReports && alertsOn && fetchedLowStock.status === "fulfilled" ? fetchedLowStock.value || [] : null);
-        if (fetchedOrders.status === "fulfilled") setRecentOrders(fetchedOrders.value?.data || []);
-        if (fetchedLabJobs.status === "fulfilled") setLabJobs(fetchedLabJobs.value?.data || []);
-        if (fetchedPrescriptions.status === "fulfilled") {
-          setRecentPrescriptions((fetchedPrescriptions.value?.data || []).slice(0, 4));
-        }
-      } catch (error) {
-        console.error("Failed to fetch dashboard data:", error);
-      } finally {
-        if (active) setIsLoading(false);
-      }
+    const fetchPeriod = async () => {
+      setLoadingPeriod(true);
+      const { start, end } = bounds;
+      const [fetchedSales, fetchedTrend, fetchedCustomers] = await Promise.allSettled([
+        seesReports ? ReportService.getSalesReport(start, end) : null,
+        seesReports ? ReportService.getRevenueTrend(start, end, "daily") : [],
+        seesReports ? ReportService.getCustomerReport("all", "all", start, end) : null,
+      ]);
+      if (!active) return;
+      if (fetchedSales.status === "fulfilled") setSalesData(fetchedSales.value);
+      if (fetchedTrend.status === "fulfilled") setTrendData(fetchedTrend.value || []);
+      if (fetchedCustomers.status === "fulfilled") setCustomerData(fetchedCustomers.value);
+      setLoadingPeriod(false);
     };
-
-    void fetchDashboardData();
+    void fetchPeriod();
     return () => {
       active = false;
     };
   }, [bounds, seesReports]);
+
+  // Everything that does not depend on the period: loaded once.
+  useEffect(() => {
+    let active = true;
+    const fetchCurrent = async () => {
+      setLoadingRest(true);
+      // Low stock is only asked for when the alerts are on in Settings.
+      const lowStockRequest = seesReports
+        ? SettingsService.getSettings()
+            .catch(() => null)
+            .then((settings) => (settings?.lowStockAlerts === false ? null : ReportService.getLowStockReport().then((rows) => rows || [])))
+        : Promise.resolve(null);
+      const [fetchedLowStock, fetchedOrders, fetchedLabJobs, fetchedPrescriptions] = await Promise.allSettled([
+        lowStockRequest,
+        OrderService.getOrders({ limit: 5, sortBy: "date", sortDirection: "desc" }, { reportBranch: true }),
+        fetchClient<{ success: boolean; data: { byStatus: Record<string, number> } }>("/lab-jobs?summary=1", { reportBranch: true }),
+        fetchClient<{ success: boolean; data: PrescriptionSummaryItem[] }>("/prescriptions?limit=4", { reportBranch: true }),
+      ]);
+      if (!active) return;
+      setLowStock(fetchedLowStock.status === "fulfilled" ? fetchedLowStock.value : null);
+      if (fetchedOrders.status === "fulfilled") setRecentOrders(fetchedOrders.value?.data || []);
+      if (fetchedLabJobs.status === "fulfilled") setLabCounts(fetchedLabJobs.value?.data?.byStatus || {});
+      if (fetchedPrescriptions.status === "fulfilled") {
+        setRecentPrescriptions((fetchedPrescriptions.value?.data || []).slice(0, 4));
+      }
+      setLoadingRest(false);
+    };
+    void fetchCurrent();
+    return () => {
+      active = false;
+    };
+  }, [seesReports]);
 
   const revenueChartData = useMemo<RevenueDataPoint[]>(
     () =>
@@ -169,21 +170,20 @@ function Dashboard() {
 
   const labStats = useMemo(() => {
     const counts = { pending: 0, inProgress: 0, ready: 0, delivered: 0 };
-    for (const job of labJobs) {
-      const s = String(job.status || "PENDING").toUpperCase();
+    for (const [s, n] of Object.entries(labCounts)) {
       if (s === "CANCELLED") continue;
-      if (s === "PENDING") counts.pending++;
-      else if (s === "READY") counts.ready++;
-      else if (s === "DELIVERED") counts.delivered++;
+      if (s === "PENDING") counts.pending += n;
+      else if (s === "READY") counts.ready += n;
+      else if (s === "DELIVERED") counts.delivered += n;
       // Sent to lab, processing or received back.
-      else counts.inProgress++;
+      else counts.inProgress += n;
     }
     return {
       ...counts,
       total: counts.pending + counts.inProgress + counts.ready + counts.delivered,
       active: counts.pending + counts.inProgress,
     };
-  }, [labJobs]);
+  }, [labCounts]);
 
   const periodLabel =
     timeRange === "today"

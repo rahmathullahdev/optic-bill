@@ -3,7 +3,7 @@ import { LockScreen } from "@/components/auth/LockScreen";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import UpdateBanner from "@/components/system/UpdateBanner";
 import BirthdayOfferTrigger from "@/components/system/BirthdayOfferTrigger";
-import { BranchProvider } from "@/contexts/BranchContext";
+import { BranchProvider, BranchScope } from "@/contexts/BranchContext";
 
 export default function DashboardLayout({
   children,
@@ -15,7 +15,7 @@ export default function DashboardLayout({
       <LockScreen>
         <BranchProvider>
           <AppShell>
-            {children}
+            <BranchScope>{children}</BranchScope>
             <UpdateBanner />
             <BirthdayOfferTrigger />
           </AppShell>

@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
-import { fetchClient } from "@/lib/api-client";
+import { clearApiCache, fetchClient } from "@/lib/api-client";
 
 export type Role = "ADMIN" | "CASHIER" | "OPTOMETRIST";
 
@@ -109,6 +109,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = () => {
+    clearApiCache();
     localStorage.removeItem("optics_session");
     setUser(null);
     window.location.href = "/login";

@@ -14,7 +14,7 @@ import {
 import { Button } from "@/components/ui/button";
 
 export function BranchSelector() {
-  const { activeBranch, setActiveBranch } = useBranch();
+  const { activeBranch, setActiveBranch, switchBranch } = useBranch();
   const [locations, setLocations] = useState<ApiLocation[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -65,7 +65,7 @@ export function BranchSelector() {
         {locations.map((loc) => (
           <DropdownMenuItem
             key={loc.id}
-            onClick={() => setActiveBranch(loc)}
+            onClick={() => switchBranch(loc)}
             className={
               activeBranch?.id === loc.id
                 ? "bg-primary/10 text-primary font-medium"

@@ -23,6 +23,44 @@ interface FetchOptions extends RequestInit {
   data?: any;
   /** Limit a list to the branch chosen under "Figures for", as reports are. */
   reportBranch?: boolean;
+  /** Pass false to skip the short-lived cache of rarely changing lists and ask the server again. */
+  useCache?: boolean;
+}
+
+/**
+ * Lists that rarely change and that many screens ask for (shop settings,
+ * branches, categories, masters, staff, doctors, attribute definitions).
+ * A GET for one of these is shared between the components asking at the same
+ * moment and kept for a short while, so a page does not load them twice.
+ * Any write clears the whole cache.
+ */
+const CACHED_PATHS = [/^\/settings$/, /^\/locations$/, /^\/categories$/, /^\/masters\/[^/]+$/, /^\/users\/staff$/, /^\/doctors$/, /^\/product-attributes$/];
+const CACHE_TTL_MS = 60_000;
+const responseCache = new Map<string, { at: number; value: Promise<unknown> }>();
+
+/** Forget every cached list, e.g. after signing out. */
+export function clearApiCache(): void {
+  responseCache.clear();
+}
+
+function isCacheable(endpoint: string): boolean {
+  const path = (endpoint.startsWith("/") ? endpoint : `/${endpoint}`).split("?")[0];
+  return CACHED_PATHS.some((re) => re.test(path));
+}
+
+/** The shared promise, but rejected with an AbortError for this caller alone when its signal aborts. */
+function withSignal<T>(promise: Promise<T>, signal?: AbortSignal | null): Promise<T> {
+  if (!signal) return promise;
+  const aborted = () => new DOMException("The request was aborted.", "AbortError");
+  if (signal.aborted) return Promise.reject(aborted());
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(aborted());
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => { signal.removeEventListener("abort", onAbort); resolve(value); },
+      (error) => { signal.removeEventListener("abort", onAbort); reject(error); }
+    );
+  });
 }
 
 export class ApiError extends Error {
@@ -76,7 +114,7 @@ function sessionHeaders(endpoint: string, forReport = false): Record<string, str
 }
 
 export async function fetchClient<T>(endpoint: string, options: FetchOptions = {}): Promise<T> {
-  const { data, reportBranch, ...rest } = options;
+  const { data, reportBranch, useCache, ...rest } = options;
 
   const defaultHeaders = sessionHeaders(endpoint, reportBranch);
 
@@ -115,6 +153,33 @@ export async function fetchClient<T>(endpoint: string, options: FetchOptions = {
   const baseUrl = await getApiBaseUrl();
   const url = `${baseUrl}${endpoint.startsWith("/") ? endpoint : `/${endpoint}`}`;
 
+  if (String(config.method).toUpperCase() !== "GET") {
+    // A write may change any of the cached lists, so forget them before and after it.
+    clearApiCache();
+    try {
+      return await request<T>(url, config);
+    } finally {
+      clearApiCache();
+    }
+  }
+  if (!isCacheable(endpoint)) return request<T>(url, config);
+
+  const key = [url, mergedHeaders.Authorization || "", mergedHeaders["X-Branch-Id"] || "", mergedHeaders["X-Report-Branch"] || ""].join("|");
+  let hit = responseCache.get(key);
+  if (!hit || useCache === false || Date.now() - hit.at > CACHE_TTL_MS) {
+    // Shared by every caller, so no one caller's signal may cancel it.
+    const entry = { at: Date.now(), value: request<unknown>(url, { ...config, signal: undefined }) };
+    responseCache.set(key, entry);
+    entry.value.catch(() => {
+      if (responseCache.get(key) === entry) responseCache.delete(key);
+    });
+    hit = entry;
+  }
+  // Each caller gets its own copy, so one screen changing its data cannot change another's.
+  return withSignal(hit.value, rest.signal).then((value) => structuredClone(value) as T);
+}
+
+async function request<T>(url: string, config: RequestInit): Promise<T> {
   let response: Response;
   try {
     response = await fetch(url, config);

@@ -48,6 +48,8 @@ export async function GET(req: Request) {
     if (stockStatus === 'out-of-stock') filters.push(`${stockExpr} <= 0`);
     if (stockStatus === 'low-stock') filters.push(`${stockExpr} > 0 && ${stockExpr} <= ${minExpr}`);
     if (stockStatus === 'in-stock') filters.push(`${stockExpr} > ${minExpr}`);
+    // The Low Stock Alerts page's rule (lib/alerts.ts): none left, or at or under the product's own minimum (0 when none is set).
+    if (stockStatus === 'alert') filters.push('(coalesce(stockQuantity, stock, 0) == 0 || coalesce(stockQuantity, stock, 0) <= coalesce(minStockAlert, 0))');
 
     // Prices arrive in rupees from the filter UI; stored prices are paise.
     for (const [name, field, op] of [['minPrice', 'sellingPrice', '>='], ['maxPrice', 'sellingPrice', '<='], ['minCost', 'costPrice', '>='], ['maxCost', 'costPrice', '<=']]) {
@@ -75,6 +77,8 @@ export async function GET(req: Request) {
       }
     });
 
+    // Purchases → Exceptions: active products with no cost price or no selling price.
+    if (searchParams.get('missingPrice') === '1') filters.push('isActive != false && (coalesce(costPrice, 0) <= 0 || coalesce(sellingPrice, 0) <= 0)');
     const trayNo = (searchParams.get('trayNo') || '').trim();
     if (trayNo) { filters.push('lower(trayNo) == $trayNo'); params.trayNo = trayNo.toLowerCase(); }
     const tracked = searchParams.get('trackInventory');

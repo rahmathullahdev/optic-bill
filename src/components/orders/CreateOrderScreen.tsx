@@ -29,7 +29,6 @@ import { PaymentSection } from "@/components/orders/PaymentSection";
 import { OrderService } from "@/services/order.service";
 import { OfferService } from "@/services/offer.service";
 import { ApiProduct, ProductService } from "@/services/product.service";
-import { CustomerService } from "@/services/customer.service";
 import { ApiCustomer } from "@/types/customer";
 import { PaymentMethod, ApiInvoice } from "@/types/order";
 import { Offer, offerKind } from "@/types/offer";
@@ -147,11 +146,8 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
           const parsed = JSON.parse(saved);
           if (parsed.walkIn) setWalkIn({ ...EMPTY_WALK_IN, ...parsed.walkIn });
           else if (parsed.customerId) setWalkIn({ ...EMPTY_WALK_IN, customerId: String(parsed.customerId) });
-          if (parsed.customer) {
-            setCustomer(parsed.customer);
-            // Points may have changed since the draft was kept.
-            CustomerService.getCustomerById(String(parsed.customer.id)).then(c => { if (c) setCustomer(now => (now?.id === c.id ? c : now)); }).catch(console.error);
-          }
+          // Shown at once; the customer block then loads the record again, as points may have changed since the draft was kept.
+          if (parsed.customer) setCustomer(parsed.customer);
           if (parsed.lineItems) setLineItems(parsed.lineItems);
           if (parsed.paymentMethod) setPaymentMethod(parsed.paymentMethod);
           if (parsed.amountPaid) setAmountPaid(parsed.amountPaid);
@@ -163,12 +159,8 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
         const queryCustomerId = urlParams.get('customerId');
         if (queryCustomerId) {
           const id = queryCustomerId;
-          if (id) {
-            setWalkIn({ ...EMPTY_WALK_IN, customerId: id });
-            CustomerService.getCustomerById(id).then(c => {
-              if (c) setCustomer(c);
-            }).catch(console.error);
-          }
+          // The customer block loads this customer and hands it back through onChange.
+          if (id) setWalkIn({ ...EMPTY_WALK_IN, customerId: id });
         }
 
         // Load every live offer, coupon and combo

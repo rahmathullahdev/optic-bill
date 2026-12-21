@@ -1,26 +1,25 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ApiProduct } from "@/services/product.service";
+import type { CategoryStockGroup } from "@/lib/inventory/overview";
 import { ApiCategory } from "@/services/category.service";
 import { sameCategoryId } from "@/lib/category-id";
 import { PieChart } from "lucide-react";
 
 interface CategoryStockSummaryProps {
-  products: ApiProduct[];
+  /** Stock per category id as stored on the products, from /inventory/overview. */
+  groups: CategoryStockGroup[];
   categories: ApiCategory[];
   isLoading: boolean;
 }
 
-export function CategoryStockSummary({ products, categories, isLoading }: CategoryStockSummaryProps) {
-  // Compute category breakdown
+export function CategoryStockSummary({ groups, categories, isLoading }: CategoryStockSummaryProps) {
+  // Products may store a category as "1" or "category.1": every group of the category counts.
   const categoryStats = categories.map(cat => {
-    const catProducts = products.filter(p => sameCategoryId(p.categoryId, cat.id));
-    const totalStock = catProducts.reduce((sum, p) => sum + ((p as any).stockQuantity ?? p.stock ?? (p as any).currentStock ?? 0), 0);
-    const value = catProducts.reduce((sum, p) => sum + (((p as any).stockQuantity ?? p.stock ?? (p as any).currentStock ?? 0) * (p.costPrice || 0)), 0);
+    const own = groups.filter(g => sameCategoryId(g.categoryId, cat.id));
     return {
       ...cat,
-      productCount: catProducts.length,
-      totalStock,
-      value: value / 100 // Convert from paise
+      productCount: own.reduce((sum, g) => sum + g.productCount, 0),
+      totalStock: own.reduce((sum, g) => sum + g.totalStock, 0),
+      value: own.reduce((sum, g) => sum + g.value, 0) / 100 // Convert from paise
     };
   }).filter(stat => stat.productCount > 0)
     .sort((a, b) => b.totalStock - a.totalStock); // Sort by highest stock

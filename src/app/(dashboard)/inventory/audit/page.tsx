@@ -20,6 +20,7 @@ import { StockPagination } from "@/components/inventory/StockPagination";
 import { SavedCountsDialog } from "@/components/inventory/SavedCountsDialog";
 import { useFetch } from "@/hooks/useApi";
 import { useBranches } from "@/hooks/useBranches";
+import { OpticsLoader } from "@/components/ui/optics-loader";
 import { AUDIT_REASONS, type AuditLine, type StockAudit } from "@/lib/inventory/stock-audit";
 import { fetchClient } from "@/lib/api-client";
 import { ApiProduct } from "@/services/product.service";
@@ -45,7 +46,9 @@ interface CountRow {
  * A count can be saved half-way and carried on later, by anyone in the same branch.
  */
 export default function StockAuditPage() {
-  const { current } = useBranches();
+  const { current, isLoading } = useBranches();
+  // Wait for the branch list, or the sheet would load once for no branch and again for the real one.
+  if (isLoading) return <div className="flex justify-center p-20"><OpticsLoader size="lg" /></div>;
   // A count belongs to one branch; switching branch starts a fresh sheet.
   return <StockCount key={String(current?.id ?? "")} />;
 }

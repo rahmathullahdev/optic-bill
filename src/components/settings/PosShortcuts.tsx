@@ -5,13 +5,7 @@ import { SettingsSection } from "./SettingsSection";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { SearchPicker } from "@/components/shared/SearchPicker";
 import { Shortcut, ShortcutService } from "@/services/shortcut.service";
 import { ProductService, ApiProduct } from "@/services/product.service";
 import { toast } from "sonner";
@@ -19,22 +13,17 @@ import { Trash2, Loader2, Keyboard } from "lucide-react";
 
 export function PosShortcuts() {
   const [shortcuts, setShortcuts] = useState<Shortcut[]>([]);
-  const [products, setProducts] = useState<ApiProduct[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isAdding, setIsAdding] = useState(false);
 
   const [newKey, setNewKey] = useState("");
-  const [newProductId, setNewProductId] = useState<string>("");
+  const [newProduct, setNewProduct] = useState<ApiProduct | null>(null);
 
+  // Products are searched on the server as the owner types, not all loaded up front.
   const loadData = async () => {
     try {
       setIsLoading(true);
-      const [shortcutsData, productsData] = await Promise.all([
-        ShortcutService.getAllShortcuts(),
-        ProductService.getProducts({}),
-      ]);
-      setShortcuts(shortcutsData);
-      setProducts(productsData || []);
+      setShortcuts(await ShortcutService.getAllShortcuts());
     } catch (error) {
       toast.error("Failed to load shortcuts");
     } finally {
@@ -48,19 +37,19 @@ export function PosShortcuts() {
   }, []);
 
   const handleAdd = async () => {
-    if (!newKey.trim() || newProductId === "") {
+    if (!newKey.trim() || !newProduct) {
       toast.error("Please provide both a shortcut key and select a product.");
       return;
     }
 
     try {
       setIsAdding(true);
-      const added = await ShortcutService.createShortcut(newKey, newProductId);
-      setShortcuts([added, ...shortcuts]);
+      await ShortcutService.createShortcut(newKey, String(newProduct.id));
       setNewKey("");
-      setNewProductId("");
+      setNewProduct(null);
       toast.success("Shortcut added successfully");
-      loadData(); // refresh to get product name
+      // The saved list carries the product name and SKU.
+      setShortcuts(await ShortcutService.getAllShortcuts());
     } catch (error: any) {
       toast.error(error?.data?.message || error?.message || "Failed to add shortcut");
     } finally {
@@ -100,18 +89,17 @@ export function PosShortcuts() {
           </div>
           <div className="space-y-2">
             <Label>Map to Product</Label>
-            <Select value={newProductId} onValueChange={(val) => setNewProductId(val || "")}>
-              <SelectTrigger className="w-full h-10">
-                <SelectValue placeholder="Select a product..." />
-              </SelectTrigger>
-              <SelectContent>
-                {products.map((p) => (
-                  <SelectItem key={p.id} value={String(p.id)}>
-                    {p.name} {p.sku ? `(${p.sku})` : ""}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <SearchPicker<ApiProduct>
+              id="shortcut-product"
+              value={newProduct ? String(newProduct.id) : undefined}
+              selectedLabel={newProduct ? `${newProduct.name}${newProduct.sku ? ` (${newProduct.sku})` : ""}` : undefined}
+              placeholder="Select a product..."
+              searchPlaceholder="Type a name, SKU or barcode"
+              load={(search) => ProductService.getProducts({ search, limit: 40 })}
+              getKey={(p) => String(p.id)}
+              onSelect={setNewProduct}
+              renderItem={(p) => <span>{p.name} {p.sku ? <span className="text-xs text-muted-foreground">({p.sku})</span> : null}</span>}
+            />
           </div>
           <Button onClick={handleAdd} disabled={isAdding}>
             {isAdding ? <Loader2 className="h-4 w-4 animate-spin" /> : "Add Shortcut"}
