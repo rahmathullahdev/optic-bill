@@ -25,6 +25,8 @@ const randomCode = () => {
 
 export interface BirthdayRunResult {
   ran: boolean;
+  /** Whether the daily run was due (not throttled): the caller runs the rest of the day's work only then. */
+  due: boolean;
   reason?: string;
   date: string;
   created: { customerId: string; name: string; phone: string; code: string; whatsapp: string; email: string }[];
@@ -42,14 +44,16 @@ export async function runBirthdayOffers(opts: { now?: Date; force?: boolean } = 
   const tz = settingsDoc?.timezone || 'Asia/Kolkata';
   const today = localDateParts(now, tz);
   const todayIso = iso(today.y, today.m, today.d);
-  const result: BirthdayRunResult = { ran: false, date: todayIso, created: [], skipped: 0 };
+  const result: BirthdayRunResult = { ran: false, due: false, date: todayIso, created: [], skipped: 0 };
 
-  if (!settings.enabled) { result.reason = 'Birthday offer is switched off'; return result; }
-
-  // Throttle app-triggered runs; cron passes force.
+  // Throttle app-triggered runs (every browser's first visit of the day asks); cron passes force.
+  // Checked before the on/off switch so the rest of the daily run is throttled the same way.
   const lastRunAt = settingsDoc?.birthdayOfferLastRunAt ? new Date(settingsDoc.birthdayOfferLastRunAt).getTime() : 0;
   if (!opts.force && now.getTime() - lastRunAt < 6 * 60 * 60 * 1000) { result.reason = 'Already checked recently'; return result; }
   if (settingsDoc?.id) await SanityStore.update('settings', settingsDoc.id, { birthdayOfferLastRunAt: now.toISOString() });
+  result.due = true;
+
+  if (!settings.enabled) { result.reason = 'Birthday offer is switched off'; return result; }
   result.ran = true;
 
   // The birthday we are sending for is `daysBefore` days from today.
