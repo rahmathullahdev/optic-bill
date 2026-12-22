@@ -168,6 +168,8 @@ function OrdersList({ view = "all", served = null }: { view?: OrdersView; served
     try {
       await OrderService.voidOrder(id);
       toast.success("Order cancelled");
+      // The row changes at once; the list is then read again behind it.
+      setOrders((prev) => (view === "pending" ? prev.filter((o) => String(o.id) !== String(id)) : prev.map((o) => (String(o.id) === String(id) ? { ...o, status: "VOID" } : o))));
       triggerRefresh();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not cancel this order");

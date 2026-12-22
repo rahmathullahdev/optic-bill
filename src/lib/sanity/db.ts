@@ -1,6 +1,6 @@
 import { seriesPrefix } from './prefix';
 import { randomUUID } from 'crypto';
-import type { Patch } from '@sanity/client';
+import type { Patch, Transaction } from '@sanity/client';
 import { sanityClient } from './client';
 import { noteWrite } from '@/lib/server/write-signal';
 import { remember } from '@/lib/server/memo';
@@ -145,18 +145,23 @@ export class SanityStore {
     let id = typeof maybeData !== 'undefined' ? idOrData : idOrType;
     const data = typeof maybeData !== 'undefined' ? maybeData : idOrData;
 
-    if (type && id) {
-      const existing = await SanityStore.fetchOne(type, id);
-      if (existing?.id) {
-        id = existing.id;
-      }
-    }
-
     const patchData = {
       ...data,
       updatedAt: new Date().toISOString(),
     };
-    const updated = await sanityClient.patch(id).set(patchData).commit();
+    const apply = (docId: string) => sanityClient.patch(docId).set(patchData).commit();
+    let updated: any;
+    try {
+      // Ids are document ids nearly everywhere, so the patch goes straight out; only a miss
+      // costs the natural-key lookup (sku, customer code, invoice number).
+      updated = await apply(id);
+    } catch (e: any) {
+      if (!type || e?.statusCode !== 404) throw e;
+      const existing = await SanityStore.fetchOne(type, id);
+      if (!existing?.id || existing.id === id) throw e;
+      id = existing.id;
+      updated = await apply(id);
+    }
     noteWrite();
     return formatDoc<T>(updated);
   }
@@ -209,6 +214,49 @@ export async function nextDocumentNumber(
   }
 
   return `${prefix}-${String(seq).padStart(width, '0')}`;
+}
+
+/** Numbers taken from the counters' current values, to be committed with the caller's own transaction. */
+export interface ReservedNumbers {
+  numbers: string[][];
+  /** Adds the counter moves, each guarded by the counter's revision: a 409 means someone else took numbers meanwhile. */
+  guard(tx: Transaction): Transaction;
+}
+
+/**
+ * Reserves numbers without a write of their own: the counters are read, the numbers worked
+ * out, and `guard` moves the counters inside the caller's transaction (a revision check on
+ * each). Saves one mutation per document that also writes other things. Returns null when a
+ * counter is missing or sits below its series start; the caller then uses
+ * allocateDocumentNumbers. On a 409 from the commit the caller reserves again and rebuilds.
+ */
+export async function reserveDocumentNumbers(requests: DocumentNumberRequest[]): Promise<ReservedNumbers | null> {
+  const active = requests.filter((r) => r.count > 0);
+  if (!active.length) return { numbers: requests.map(() => []), guard: (tx) => tx };
+  const ids = active.map((r) => `counter.${r.series}`);
+  const [counters, prefixes] = await Promise.all([
+    sanityClient.fetch(`*[_type == "counter" && _id in $ids]{ _id, seq, "rev": _rev }`, { ids }) as Promise<{ _id: string; seq: number; rev: string }[]>,
+    Promise.all(active.map((r) => seriesPrefix(r.series, r.prefix))),
+  ]);
+  const moves: { id: string; rev: string; end: number }[] = [];
+  const numbers = requests.map((r) => {
+    if (r.count <= 0) return [];
+    const i = active.indexOf(r);
+    const counter = counters.find((c) => c._id === ids[i]);
+    const seq = Number(counter?.seq);
+    if (!counter || !Number.isFinite(seq) || seq < (r.start ?? 1000)) return null;
+    moves.push({ id: counter._id, rev: counter.rev, end: seq + r.count });
+    return Array.from({ length: r.count }, (_, k) => `${prefixes[i]}-${String(seq + 1 + k).padStart(r.width ?? 4, '0')}`);
+  });
+  if (numbers.some((n) => n === null)) return null;
+  return {
+    numbers: numbers as string[][],
+    guard: (tx) => {
+      let t = tx;
+      for (const m of moves) t = t.patch(m.id, (p: Patch) => p.ifRevisionId(m.rev).set({ seq: m.end }));
+      return t;
+    },
+  };
 }
 
 export interface DocumentNumberRequest {

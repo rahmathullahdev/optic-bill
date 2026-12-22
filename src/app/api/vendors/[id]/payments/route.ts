@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { SanityStore } from '@/lib/sanity/db';
+import { SanityStore, formatDoc } from '@/lib/sanity/db';
+import type { Patch } from '@sanity/client';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { branchTag, requestBranch } from '@/lib/branches';
 import { nextDocumentNumber } from '@/lib/sanity/documentNumber';
-import { vendorLedger } from '@/lib/vendors/ledger';
+import { buildLedger } from '@/lib/vendors/ledger';
 import { PAYMENT_METHODS } from '@/lib/payment-methods';
 
 const schema = z.object({
@@ -57,11 +58,19 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const paymentDate = body.paymentDate ? new Date(body.paymentDate) : new Date();
     if (Number.isNaN(paymentDate.getTime())) return NextResponse.json({ success: false, message: 'Invalid payment date' }, { status: 400 });
 
-    const paymentNumber = await nextDocumentNumber('vendor-payment', 'VP', 1000);
     const now = new Date().toISOString();
-    const payment = await SanityStore.create('vendorPayment', {
+    // The number, the branch and the ledger's rows are read at once; the payment, the bill's
+    // paid amount and the supplier's totals are then one write.
+    const [paymentNumber, { branch }, purchases, returns, payments] = await Promise.all([
+      nextDocumentNumber('vendor-payment', 'VP', 1000),
+      requestBranch(req),
+      SanityStore.fetchAll('purchase', '(vendorId == $id || supplierId == $id)', { id: String(vendor.id) }),
+      SanityStore.fetchAll('purchaseReturn', 'vendorId == $id', { id: String(vendor.id) }),
+      SanityStore.fetchAll('vendorPayment', 'vendorId == $id', { id: String(vendor.id) }),
+    ]);
+    const paymentDoc = SanityStore.newDoc('vendorPayment', {
       paymentNumber,
-      ...branchTag((await requestBranch(req)).branch),
+      ...branchTag(branch),
       vendorId: String(vendor.id),
       vendorName: vendor.name || vendor.companyName,
       amount: body.amount,
@@ -75,12 +84,15 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       createdByName: authGuard.fullName || authGuard.email,
       createdAt: now,
     });
+    const payment = formatDoc(paymentDoc);
+    const ledger = buildLedger(vendor, purchases, returns, [...payments, payment]);
 
+    let tx = SanityStore.transaction().create(paymentDoc);
     if (purchase) {
-      await SanityStore.update('purchase', purchase.id, { paidAmount: (Number(purchase.paidAmount) || 0) + body.amount, lastPaymentAt: now });
+      tx = tx.patch(purchase.id, (p: Patch) => p.setIfMissing({ paidAmount: 0 }).inc({ paidAmount: body.amount }).set({ lastPaymentAt: now, updatedAt: now }));
     }
-    const ledger = await vendorLedger(String(vendor.id));
-    await SanityStore.update('vendor', vendor.id, { totalPaid: ledger.summary.payments, balance: ledger.summary.balance, lastPaymentDate: now });
+    tx = tx.patch(vendor.id, (p: Patch) => p.set({ totalPaid: ledger.summary.payments, balance: ledger.summary.balance, lastPaymentDate: now, updatedAt: now }));
+    await tx.commit();
 
     return NextResponse.json({ success: true, data: { payment, summary: ledger.summary } });
   } catch (error: any) {

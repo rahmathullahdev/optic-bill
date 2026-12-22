@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { SanityStore, nextDocumentNumber } from '@/lib/sanity/db';
+import type { Patch } from '@sanity/client';
+import { SanityStore, formatDoc, nextDocumentNumber } from '@/lib/sanity/db';
 import { sanityClient } from '@/lib/sanity/client';
 import { branchContext, branchFilter, branchTag, reportBranch, requestBranch } from '@/lib/branches';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
@@ -110,10 +111,13 @@ export async function POST(req: Request) {
 
   try {
     const body = await req.json();
-    const jobTicketNumber = body.jobTicketNumber || await nextDocumentNumber('lab-job', 'JOB', 1000);
-    const invoice: any = body.invoiceId ? await SanityStore.fetchOne('invoice', String(body.invoiceId)) : null;
+    // The number, the bill and the branch are read together; the job and the bill's job list are one write.
+    const [jobTicketNumber, invoice] = await Promise.all([
+      body.jobTicketNumber ? Promise.resolve(String(body.jobTicketNumber)) : nextDocumentNumber('lab-job', 'JOB', 1000),
+      body.invoiceId ? SanityStore.fetchOne<any>('invoice', String(body.invoiceId)) : Promise.resolve(null),
+    ]);
     const at = invoice ? await branchContext(invoice.branchId) : await requestBranch(req);
-    const newJob = await SanityStore.create('labJob', {
+    const jobDoc = SanityStore.newDoc('labJob', {
       ...body,
       ...branchTag(at.branch),
       jobTicketNumber,
@@ -128,11 +132,13 @@ export async function POST(req: Request) {
       prescriptionId: body.prescriptionId ? String(body.prescriptionId) : undefined,
       createdBy: authGuard.id,
     });
-
+    let tx = SanityStore.transaction().create(jobDoc);
     if (invoice) {
-      const labJobIds = Array.from(new Set([...(invoice.labJobIds || []), newJob.id]));
-      await SanityStore.update('invoice', invoice.id, { labJobIds });
+      const labJobIds = Array.from(new Set([...(invoice.labJobIds || []), jobDoc._id]));
+      tx = tx.patch(invoice.id, (p: Patch) => p.set({ labJobIds, updatedAt: new Date().toISOString() }));
     }
+    await tx.commit();
+    const newJob = formatDoc(jobDoc);
 
     return NextResponse.json({ success: true, data: newJob });
   } catch (error: any) {

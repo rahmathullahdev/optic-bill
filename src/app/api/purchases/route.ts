@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { SanityStore } from '@/lib/sanity/db';
+import { SanityStore, formatDoc } from '@/lib/sanity/db';
 import { categoryIdForms } from '@/lib/category-id';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { nextDocumentNumber } from '@/lib/sanity/documentNumber';
@@ -78,11 +78,12 @@ export async function POST(req: Request) {
 
     const problem = powerProblem(computed.items);
     if (problem) return NextResponse.json({ success: false, message: problem }, { status: 400 });
-    const { branch } = await branchContext(body.branchId || req.headers.get('x-branch-id'));
-
-    const purchaseOrderNumber = await nextDocumentNumber('purchase', 'PO', 1000);
+    const [{ branch }, purchaseOrderNumber] = await Promise.all([
+      branchContext(body.branchId || req.headers.get('x-branch-id')),
+      nextDocumentNumber('purchase', 'PO', 1000),
+    ]);
     const vendorId = body.vendorId || body.supplierId;
-    const newPurchase = await SanityStore.create('purchase', {
+    const purchaseDoc = SanityStore.newDoc('purchase', {
       purchaseOrderNumber,
       purchaseDate: body.purchaseDate || new Date().toISOString(),
       vendorId,
@@ -97,17 +98,19 @@ export async function POST(req: Request) {
       ...computed,
       createdBy: authGuard.id,
       createdAt: new Date().toISOString(),
+      // Stock and supplier totals move only for a completed bill; a draft is received later when it is completed.
+      ...(status !== 'DRAFT' ? { receivedAt: new Date().toISOString() } : {}),
     });
 
-    // Stock and supplier totals move only for a completed bill; a draft is
-    // received later when it is completed.
+    // The bill, the stock it brings, its movements and pieces, and the supplier's total: one write.
+    let tx = SanityStore.transaction().create(purchaseDoc);
     if (status !== 'DRAFT') {
-      await receivePurchaseItems(computed.items, { purchaseNumber: purchaseOrderNumber, purchaseId: newPurchase.id, taxRule: computed.taxRule, userId: authGuard.id, branch, updateGstOf: gstUpdates(body) });
-      await creditVendorPurchase(vendorId, computed.netAmount);
-      await SanityStore.update('purchase', newPurchase.id, { receivedAt: new Date().toISOString() });
+      tx = await receivePurchaseItems(computed.items, { purchaseNumber: purchaseOrderNumber, purchaseId: purchaseDoc._id, taxRule: computed.taxRule, userId: authGuard.id, branch, updateGstOf: gstUpdates(body) }, tx);
+      tx = await creditVendorPurchase(vendorId, computed.netAmount, tx);
     }
+    await tx.commit();
 
-    return NextResponse.json({ success: true, data: newPurchase });
+    return NextResponse.json({ success: true, data: formatDoc(purchaseDoc) });
   } catch (error: any) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });
   }

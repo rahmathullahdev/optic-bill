@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server';
-import { SanityStore } from '@/lib/sanity/db';
+import { SanityStore, formatDoc } from '@/lib/sanity/db';
+import type { Patch } from '@sanity/client';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { nextDocumentNumber } from '@/lib/sanity/documentNumber';
 import { branchContext, branchTag } from '@/lib/branches';
-import { linePieces, movementDoc, powerChange, stockFields, stockOf } from '@/lib/inventory/stock';
+import { linePieces, movementDoc, powerChange, stockOf, stockPatch } from '@/lib/inventory/stock';
 import { takePowers } from '@/lib/inventory/powers';
 import { findUnits, moveUnit } from '@/lib/inventory/units';
 import { buildReturnableLines, returnLineTax, returnTotal, validateReturnLines, purchaseItemsToLines, ReturnLineInput } from '@/lib/returns/lines';
@@ -96,11 +97,20 @@ export async function POST(req: Request) {
     const igst = purchase.taxRule === 'IGST' ? taxTotal : 0;
     const cgst = igst ? 0 : Math.round(taxTotal / 2);
     const returnAmount = taxableAmount + taxTotal;
-    const returnNumber = await nextDocumentNumber('purchase-return', 'PR', 1000);
     const now = new Date().toISOString();
     const vendorId = purchase.vendorId || purchase.supplierId;
+    const productIds = requested.map((r) => r.productId);
 
-    const { branch } = await branchContext(purchase.branchId);
+    // Everything the return needs, read at once; then one write for the return, the stock,
+    // the movements, the pieces, the supplier's totals and the bill.
+    const [returnNumber, { branch }, products, allUnits, vendor] = await Promise.all([
+      nextDocumentNumber('purchase-return', 'PR', 1000),
+      branchContext(purchase.branchId),
+      SanityStore.fetchMany<any>('product', productIds),
+      findUnits('productId in $ids && purchaseId == $id && status == "AVAILABLE"', { ids: productIds, id: String(purchase.id) }),
+      vendorId ? SanityStore.fetchOne<any>('vendor', String(vendorId)) : Promise.resolve(null),
+    ]);
+    const productOf = (id: string) => products.find((p: any) => p.id === id || p._id === id || p.sku === id);
     const powersBack = (productId: string, pieces: number) => {
       let left = (purchase.items || []).find((i: any) => String(i.productId) === productId && i.powers)?.powers;
       for (const r of prior as any[]) for (const i of r.items || []) if (String(i.productId) === productId && i.powers) left = powerChange(i.powers, left);
@@ -112,7 +122,7 @@ export async function POST(req: Request) {
       return [r.productId, { pieces, powers: powersBack(r.productId, pieces) }];
     }));
 
-    const newReturn = await SanityStore.create('purchaseReturn', {
+    const returnDoc = SanityStore.newDoc('purchaseReturn', {
       returnNumber,
       ...branchTag(branch),
       status: 'COMPLETED',
@@ -135,38 +145,35 @@ export async function POST(req: Request) {
       createdAt: now,
     });
 
+    let tx = SanityStore.transaction().create(returnDoc);
     for (const item of requested) {
-      const product = await SanityStore.fetchOne('product', item.productId);
+      const product = productOf(item.productId);
       if (!product) continue;
       const tracked = item.trackInventory !== undefined ? item.trackInventory !== false : product.trackInventory !== false;
       if (!tracked) continue;
       const { pieces, powers } = moves.get(item.productId)!;
       const move = { delta: -Math.min(pieces, Math.max(0, stockOf(product))), branch, powers: powerChange(powers, undefined) };
-      await SanityStore.update('product', product.id, stockFields(product, move));
-      await SanityStore.create('inventoryMovement', movementDoc(product, move, { type: 'PURCHASE_RETURN', referenceType: 'PURCHASE_RETURN', referenceId: returnNumber, notes: `Purchase return ${returnNumber} against ${purchase.billNumber || purchase.purchaseOrderNumber || purchase.id}`, userId: authGuard.id }));
-      const units = (await findUnits('productId == $p && purchaseId == $id && status == "AVAILABLE"', { p: product.id, id: String(purchase.id) })).slice(0, pieces);
-      if (units.length) {
-        let tx = SanityStore.transaction();
-        for (const unit of units) tx = moveUnit(tx, unit, 'PURCHASE_RETURN', `Returned to supplier, ${returnNumber}`, authGuard.id);
-        await tx.commit();
+      tx = tx.patch(product.id, (p: Patch) => stockPatch(p, product, move));
+      tx = tx.create(movementDoc(product, move, { type: 'PURCHASE_RETURN', referenceType: 'PURCHASE_RETURN', referenceId: returnNumber, notes: `Purchase return ${returnNumber} against ${purchase.billNumber || purchase.purchaseOrderNumber || purchase.id}`, userId: authGuard.id }));
+      for (const unit of allUnits.filter((u) => u.productId === product.id).slice(0, pieces)) {
+        tx = moveUnit(tx, unit, 'PURCHASE_RETURN', `Returned to supplier, ${returnNumber}`, authGuard.id);
       }
     }
-
-    if (vendorId) {
-      const vendor = await SanityStore.fetchOne('vendor', String(vendorId));
-      if (vendor) {
-        await SanityStore.update('vendor', vendor.id, {
-          totalPurchases: Math.max(0, (Number(vendor.totalPurchases) || 0) - returnAmount),
-          totalReturns: (Number(vendor.totalReturns) || 0) + returnAmount,
-        });
-      }
+    if (vendor) {
+      tx = tx.patch(vendor.id, (p: Patch) => p.set({
+        totalPurchases: Math.max(0, (Number(vendor.totalPurchases) || 0) - returnAmount),
+        totalReturns: (Number(vendor.totalReturns) || 0) + returnAmount,
+        updatedAt: now,
+      }));
     }
-
-    await SanityStore.update('purchase', purchase.id, {
+    tx = tx.patch(purchase.id, (p: Patch) => p.set({
       returnedAmount: (Number(purchase.returnedAmount) || 0) + returnAmount,
       lastReturnAt: now,
       hasReturns: true,
-    });
+      updatedAt: now,
+    }));
+    await tx.commit();
+    const newReturn = formatDoc(returnDoc);
 
     return NextResponse.json({ success: true, data: newReturn });
   } catch (error: any) {

@@ -26,7 +26,7 @@ import { isOrder } from "@/lib/invoices/stage";
 import { OrderService } from "@/services/order.service";
 import { useAuth } from "@/lib/auth-context";
 
-export function OrderActionsBar({ invoice, onRecordPayment }: { invoice: ApiInvoice, onRecordPayment: () => void }) {
+export function OrderActionsBar({ invoice, onRecordPayment, onVoided }: { invoice: ApiInvoice; onRecordPayment: () => void; /** The voided bill, as the server answered; without it the page reloads. */ onVoided?: (voided: ApiInvoice) => void }) {
   const router = useRouter();
   const { user } = useAuth();
   
@@ -38,9 +38,10 @@ export function OrderActionsBar({ invoice, onRecordPayment }: { invoice: ApiInvo
     if (!window.confirm("Are you sure you want to void this invoice? This will restore inventory and mark payments as refunded.")) return;
     
     try {
-      await OrderService.voidOrder(invoice.id);
+      const voided = await OrderService.voidOrder(invoice.id);
       toast.success("Invoice voided successfully");
-      window.location.reload();
+      if (onVoided) onVoided(voided);
+      else window.location.reload();
     } catch (err: any) {
       toast.error(err.data?.message || err.message || "Failed to void invoice");
     }

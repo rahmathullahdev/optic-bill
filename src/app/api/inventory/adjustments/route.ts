@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { SanityStore } from '@/lib/sanity/db';
+import { SanityStore, formatDoc } from '@/lib/sanity/db';
+import type { Patch } from '@sanity/client';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { branchTag, requestBranch } from '@/lib/branches';
 import { stockAt, stockFields } from '@/lib/inventory/stock';
@@ -51,25 +52,24 @@ export async function POST(req: Request) {
     if (product.powerStock && diff < 0 && powerTotal(fields.powerStock || product.powerStock) > fields.stockQuantity) {
       return NextResponse.json({ success: false, message: 'This lens is stocked by power. Choose which power to take out.' }, { status: 409 });
     }
-    await SanityStore.update('product', product.id, fields);
+    // The product, its pieces and the movement change in one write.
+    const now = new Date().toISOString();
+    let tx = SanityStore.transaction().patch(product.id, (p: Patch) => p.set({ ...fields, updatedAt: now }));
 
     // Products with a barcode per piece: the pieces follow the count.
     if (usesUnits(product) && diff !== 0) {
-      let tx = SanityStore.transaction();
       if (diff > 0) {
         for (const doc of await newUnits(product, diff, { branch: at.branch, note: reason || 'Added by stock adjustment', by: authGuard.id })) tx = tx.create(doc);
-        await tx.commit();
       } else {
         const free = await findUnits('productId == $p && status == "AVAILABLE"', { p: product.id });
         const named = free.filter((u) => u.barcode === String(body.unitBarcode || ''));
         const gone = [...named, ...free.filter((u) => !named.includes(u))].slice(0, -diff);
         const code = String(reasonCode || '').toLowerCase();
         for (const unit of gone) tx = moveUnit(tx, unit, code === 'damage' ? 'DAMAGED' : code === 'loss' ? 'LOST' : 'REMOVED', reason || 'Stock adjustment', authGuard.id);
-        if (gone.length) await tx.commit();
       }
     }
 
-    const entry = await SanityStore.create('inventoryMovement', {
+    const entryDoc = SanityStore.newDoc('inventoryMovement', {
       productId: product.id,
       productName: product.name,
       movementType,
@@ -85,9 +85,12 @@ export async function POST(req: Request) {
       // need not parse the free-text note.
       reasonCode: reasonCode ? String(reasonCode).toLowerCase() : null,
       source: source ? String(source).toUpperCase() : null,
-      movementDate: new Date().toISOString(),
+      movementDate: now,
       createdBy: authGuard.id,
     });
+    tx = tx.create(entryDoc);
+    await tx.commit();
+    const entry = formatDoc(entryDoc);
 
     return NextResponse.json({ success: true, data: { entry, newStock: nextQuantity } });
   } catch (error: any) {

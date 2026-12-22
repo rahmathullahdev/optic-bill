@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { SanityStore, allocateDocumentNumbers, formatDoc } from '@/lib/sanity/db';
+import { SanityStore, allocateDocumentNumbers, reserveDocumentNumbers, formatDoc } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { deriveInvoiceStatus, normalizeTaxMode } from '@/lib/billing';
 import { messageAboutBill, messageWelcome } from '@/lib/messages/send';
@@ -304,135 +304,147 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       .map((line, idx) => ({ line, product: lineProducts[idx], pieces: line.quantity * lineFactors[idx], powers: lineStockPowers[idx], units: lineUnits[idx] }))
       .filter(({ product }) => tracksInventory(product));
 
-    const [[allocatedNumber], jobNumbers, [customerCode]] = await allocateDocumentNumbers([
+    // The bill, job and customer numbers are read off the counters and the counters are moved
+    // inside the sale's own transaction (one write, not two). If another counter took numbers
+    // meanwhile the commit answers 409: the numbers are taken again and the sale rebuilt; the
+    // third try allocates them the slow, certain way.
+    const numberRequests = [
       { series: asOrder ? 'sales-order' : 'invoice', prefix: asOrder ? 'ORD' : 'INV', count: manualNumber ? 0 : 1, start: 1000 },
       { series: 'lab-job', prefix: 'JOB', count: labLines.length, start: 1000 },
       { series: 'customer', prefix: 'CUST', count: newCustomer ? 1 : 0, start: 1000 },
-    ]);
-    const invoiceNumber = manualNumber || allocatedNumber;
+    ];
+    let invoiceDoc: any = null;
+    for (let attempt = 0; ; attempt++) {
+      const reserved = attempt < 2 ? await reserveDocumentNumbers(numberRequests) : null;
+      const [[allocatedNumber], jobNumbers, [customerCode]] = reserved ? reserved.numbers : await allocateDocumentNumbers(numberRequests);
+      const invoiceNumber = manualNumber || allocatedNumber;
 
-    const labJobDocs = labLines.map(({ line, product, power, wearing }, i) =>
-      SanityStore.newDoc('labJob', {
-        jobTicketNumber: jobNumbers[i],
-        jobTitle: `Lab Job - ${line.name}`,
-        invoiceNumber,
-        customerId: customer?.id,
-        customerName,
-        customerPhone,
-        productId: product.id,
-        productName: line.name,
-        quantity: line.quantity,
-        prescriptionId: power?.prescriptionId,
-        prescriptionNumber: power?.prescriptionNumber || undefined,
-        rxEyes: power?.eyes,
-        rxPower: power || undefined,
-        wearing: wearing || undefined,
-        status: 'PENDING',
-        ...branchTag(at.branch),
-        expectedDate: body.deliveryDate,
-        notes: `Auto-created from ${asOrder ? 'order' : 'invoice'} ${invoiceNumber}`,
-        createdBy: authGuard.id,
-      })
-    );
-    const labJobIds = labJobDocs.map((d) => d._id);
-
-    const invoiceDoc = SanityStore.newDoc('invoice', {
-      invoiceNumber,
-      ...(asOrder ? { saleStage: 'ORDER', orderNumber: invoiceNumber } : {}),
-      ...branchTag(at.branch),
-      idempotencyKey: body.idempotencyKey,
-      customerId: customer?.id,
-      customerName,
-      customerPhone,
-      prescriptionId: body.prescriptionId ? String(body.prescriptionId) : undefined,
-      items: totals.items.map((l, idx) => {
-        const power = linePowers[idx];
-        return {
-          productId: l.productId, name: l.name, price: l.price, quantity: l.quantity,
-          discountPercent: l.discountPercent, gstPercent: l.gstPercent, hsnCode: l.hsnCode,
-          grossAmount: l.grossAmount, discountAmount: l.discountAmount, taxableAmount: l.taxableAmount,
-          taxAmount: l.taxAmount, total: l.total,
-          nonChargeable: body.items[idx].nonChargeable || undefined,
-          ...(lineFactors[idx] > 1 ? { unitFactor: lineFactors[idx], saleUnit: 'BOX' } : {}),
-          powers: lineStockPowers[idx],
-          unitBarcodes: lineUnits[idx].length ? lineUnits[idx].map((u) => u.barcode) : undefined,
-          // Cost at the time of sale, so later price changes do not rewrite past profit.
-          costPrice: (Number(lineProducts[idx].costPrice) || 0) * lineFactors[idx],
+      const labJobDocs = labLines.map(({ line, product, power, wearing }, i) =>
+        SanityStore.newDoc('labJob', {
+          jobTicketNumber: jobNumbers[i],
+          jobTitle: `Lab Job - ${line.name}`,
+          invoiceNumber,
+          customerId: customer?.id,
+          customerName,
+          customerPhone,
+          productId: product.id,
+          productName: line.name,
+          quantity: line.quantity,
           prescriptionId: power?.prescriptionId,
           prescriptionNumber: power?.prescriptionNumber || undefined,
           rxEyes: power?.eyes,
           rxPower: power || undefined,
-          wearing: tidyWearing(body.items[idx].wearing) || undefined,
-        };
-      }),
-      offerId: offer?.id, offerName: offer?.name, offerDiscountAmount,
-      lineDiscountAmount: pricing.breakdown.lineDiscount,
-      comboDiscountAmount: pricing.breakdown.comboDiscount,
-      comboByProduct: pricing.comboByProduct,
-      combos: body.combos || [],
-      couponId: coupon?.id, couponCode: coupon?.code, couponDiscountAmount: pricing.breakdown.couponDiscount,
-      cartDiscount: body.cartDiscount || null, cartDiscountAmount: pricing.breakdown.cartDiscount,
-      roundToRupee: body.roundToRupee ?? false,
-      taxMode,
-      notes: body.notes?.trim() || undefined,
-      deliveryDate: body.deliveryDate, salespersonId: body.salespersonId ? String(body.salespersonId) : undefined,
-      grossAmount: totals.grossAmount, totalAmount: totals.taxableAmount,
-      discountAmount: totals.discountAmount, taxTotal: totals.taxAmount,
-      cgst: totals.cgst, sgst: totals.sgst, igst: totals.igst, roundOff: totals.roundOff,
-      finalAmount: totals.grandTotal, grandTotal: totals.grandTotal,
-      paidAmount, balanceAmount, status,
-      payments: body.payments.map((p) => ({
-        ...p, amount: p.amount, paymentMethod: p.method, status: 'COMPLETED',
-        recordedAt: now, recordedBy: authGuard.id,
-      })),
-      labJobIds: labJobIds.length ? labJobIds : undefined,
-      // Kept so that cancelling, editing or returning the bill can put the points right.
-      ...(customer ? { loyaltyRate, loyaltyPointsEarned: earnedPoints } : {}),
-      ...(askedPoints ? { loyaltyPointsRedeemed: askedPoints, loyaltyDiscountAmount: pricing.breakdown.pointsDiscount } : {}),
-      deliveryStatus: 'PENDING', invoiceDate: invoiceDate ? invoiceDate.toISOString() : now, createdBy: authGuard.id,
-    });
-    for (const job of labJobDocs) job.invoiceId = invoiceDoc._id;
+          wearing: wearing || undefined,
+          status: 'PENDING',
+          ...branchTag(at.branch),
+          expectedDate: body.deliveryDate,
+          notes: `Auto-created from ${asOrder ? 'order' : 'invoice'} ${invoiceNumber}`,
+          createdBy: authGuard.id,
+        })
+      );
+      const labJobIds = labJobDocs.map((d) => d._id);
 
-    let tx = SanityStore.transaction();
-    if (newCustomer) {
-      // A first-time customer starts with this sale's figures; no separate request, no later patch.
-      tx = tx.create(Object.assign(newCustomer, {
-        customerCode,
-        totalPurchases: roundToSafe(totals.grandTotal),
-        balance: roundToSafe(balanceAmount),
-        loyaltyPoints: earnedPoints - askedPoints,
-        lastVisit: now,
-      }));
-    }
-    tx = tx.create(invoiceDoc);
-    for (const job of labJobDocs) tx = tx.create(job);
-    for (const { product, pieces, powers, units: sold } of stockLines) {
-      // Atomic decrement, so two counters selling the same frame at once
-      // cannot both write the same "stock - 1".
-      const move = { delta: -pieces, branch: at.branch, powers: powerChange(powers, undefined) };
-      tx = tx.patch(product.id, (p: Patch) => stockPatch(p, product, move));
-      tx = tx.create(movementDoc(product, move, { type: 'SALE', referenceType: 'INVOICE', referenceId: invoiceNumber, notes: `Sale from ${asOrder ? 'order' : 'invoice'} ${invoiceNumber}`, userId: authGuard.id }));
-      for (const unit of sold) tx = moveUnit(tx, unit, 'SOLD', `Sold on ${invoiceNumber}`, authGuard.id, { invoiceId: invoiceDoc._id, invoiceNumber });
-    }
-    // A coupon is spent once the invoice exists.
-    if (coupon && pricing.breakdown.couponDiscount > 0) {
-      tx = tx.patch(coupon.id, (p: Patch) => p.setIfMissing({ usedCount: 0 }).inc({ usedCount: 1 }).set({ updatedAt: now }));
-    }
-    if (customer && !newCustomer) {
-      // Points being used must still be there: two counters cannot spend the same ones.
-      tx = tx.patch(customer.id, (p: Patch) => (wallet ? p.ifRevisionId(wallet.rev) : p).setIfMissing({ loyaltyPoints: 0 }).inc({ loyaltyPoints: earnedPoints - askedPoints }).set({
-        ...customerBackfill,
-        totalPurchases: roundToSafe((Number(customer.totalPurchases) || 0) + totals.grandTotal),
-        balance: roundToSafe((Number(customer.balance) || 0) + balanceAmount),
-        lastVisit: now,
-        updatedAt: now,
-      }));
-    }
-    try {
-      await tx.commit();
-    } catch (e: any) {
-      if (wallet && e?.statusCode === 409) return bad("The customer's details or the stock changed meanwhile. Check the bill and try again.", 409);
-      throw e;
+      invoiceDoc = SanityStore.newDoc('invoice', {
+        invoiceNumber,
+        ...(asOrder ? { saleStage: 'ORDER', orderNumber: invoiceNumber } : {}),
+        ...branchTag(at.branch),
+        idempotencyKey: body.idempotencyKey,
+        customerId: customer?.id,
+        customerName,
+        customerPhone,
+        prescriptionId: body.prescriptionId ? String(body.prescriptionId) : undefined,
+        items: totals.items.map((l, idx) => {
+          const power = linePowers[idx];
+          return {
+            productId: l.productId, name: l.name, price: l.price, quantity: l.quantity,
+            discountPercent: l.discountPercent, gstPercent: l.gstPercent, hsnCode: l.hsnCode,
+            grossAmount: l.grossAmount, discountAmount: l.discountAmount, taxableAmount: l.taxableAmount,
+            taxAmount: l.taxAmount, total: l.total,
+            nonChargeable: body.items[idx].nonChargeable || undefined,
+            ...(lineFactors[idx] > 1 ? { unitFactor: lineFactors[idx], saleUnit: 'BOX' } : {}),
+            powers: lineStockPowers[idx],
+            unitBarcodes: lineUnits[idx].length ? lineUnits[idx].map((u) => u.barcode) : undefined,
+            // Cost at the time of sale, so later price changes do not rewrite past profit.
+            costPrice: (Number(lineProducts[idx].costPrice) || 0) * lineFactors[idx],
+            prescriptionId: power?.prescriptionId,
+            prescriptionNumber: power?.prescriptionNumber || undefined,
+            rxEyes: power?.eyes,
+            rxPower: power || undefined,
+            wearing: tidyWearing(body.items[idx].wearing) || undefined,
+          };
+        }),
+        offerId: offer?.id, offerName: offer?.name, offerDiscountAmount,
+        lineDiscountAmount: pricing.breakdown.lineDiscount,
+        comboDiscountAmount: pricing.breakdown.comboDiscount,
+        comboByProduct: pricing.comboByProduct,
+        combos: body.combos || [],
+        couponId: coupon?.id, couponCode: coupon?.code, couponDiscountAmount: pricing.breakdown.couponDiscount,
+        cartDiscount: body.cartDiscount || null, cartDiscountAmount: pricing.breakdown.cartDiscount,
+        roundToRupee: body.roundToRupee ?? false,
+        taxMode,
+        notes: body.notes?.trim() || undefined,
+        deliveryDate: body.deliveryDate, salespersonId: body.salespersonId ? String(body.salespersonId) : undefined,
+        grossAmount: totals.grossAmount, totalAmount: totals.taxableAmount,
+        discountAmount: totals.discountAmount, taxTotal: totals.taxAmount,
+        cgst: totals.cgst, sgst: totals.sgst, igst: totals.igst, roundOff: totals.roundOff,
+        finalAmount: totals.grandTotal, grandTotal: totals.grandTotal,
+        paidAmount, balanceAmount, status,
+        payments: body.payments.map((p) => ({
+          ...p, amount: p.amount, paymentMethod: p.method, status: 'COMPLETED',
+          recordedAt: now, recordedBy: authGuard.id,
+        })),
+        labJobIds: labJobIds.length ? labJobIds : undefined,
+        // Kept so that cancelling, editing or returning the bill can put the points right.
+        ...(customer ? { loyaltyRate, loyaltyPointsEarned: earnedPoints } : {}),
+        ...(askedPoints ? { loyaltyPointsRedeemed: askedPoints, loyaltyDiscountAmount: pricing.breakdown.pointsDiscount } : {}),
+        deliveryStatus: 'PENDING', invoiceDate: invoiceDate ? invoiceDate.toISOString() : now, createdBy: authGuard.id,
+      });
+      for (const job of labJobDocs) job.invoiceId = invoiceDoc._id;
+
+      let tx = SanityStore.transaction();
+      if (newCustomer) {
+        // A first-time customer starts with this sale's figures; no separate request, no later patch.
+        tx = tx.create(Object.assign(newCustomer, {
+          customerCode,
+          totalPurchases: roundToSafe(totals.grandTotal),
+          balance: roundToSafe(balanceAmount),
+          loyaltyPoints: earnedPoints - askedPoints,
+          lastVisit: now,
+        }));
+      }
+      tx = tx.create(invoiceDoc);
+      for (const job of labJobDocs) tx = tx.create(job);
+      for (const { product, pieces, powers, units: sold } of stockLines) {
+        // Atomic decrement, so two counters selling the same frame at once
+        // cannot both write the same "stock - 1".
+        const move = { delta: -pieces, branch: at.branch, powers: powerChange(powers, undefined) };
+        tx = tx.patch(product.id, (p: Patch) => stockPatch(p, product, move));
+        tx = tx.create(movementDoc(product, move, { type: 'SALE', referenceType: 'INVOICE', referenceId: invoiceNumber, notes: `Sale from ${asOrder ? 'order' : 'invoice'} ${invoiceNumber}`, userId: authGuard.id }));
+        for (const unit of sold) tx = moveUnit(tx, unit, 'SOLD', `Sold on ${invoiceNumber}`, authGuard.id, { invoiceId: invoiceDoc._id, invoiceNumber });
+      }
+      // A coupon is spent once the invoice exists.
+      if (coupon && pricing.breakdown.couponDiscount > 0) {
+        tx = tx.patch(coupon.id, (p: Patch) => p.setIfMissing({ usedCount: 0 }).inc({ usedCount: 1 }).set({ updatedAt: now }));
+      }
+      if (customer && !newCustomer) {
+        // Points being used must still be there: two counters cannot spend the same ones.
+        tx = tx.patch(customer.id, (p: Patch) => (wallet ? p.ifRevisionId(wallet.rev) : p).setIfMissing({ loyaltyPoints: 0 }).inc({ loyaltyPoints: earnedPoints - askedPoints }).set({
+          ...customerBackfill,
+          totalPurchases: roundToSafe((Number(customer.totalPurchases) || 0) + totals.grandTotal),
+          balance: roundToSafe((Number(customer.balance) || 0) + balanceAmount),
+          lastVisit: now,
+          updatedAt: now,
+        }));
+      }
+      if (reserved) tx = reserved.guard(tx);
+      try {
+        await tx.commit();
+        break;
+      } catch (e: any) {
+        if (e?.statusCode !== 409) throw e;
+        if (reserved && attempt < 2) continue;
+        return bad("The customer's details or the stock changed meanwhile. Check the bill and try again.", 409);
+      }
     }
     const newInvoice: any = formatDoc(invoiceDoc);
     if (newCustomer) messageWelcome(customer);

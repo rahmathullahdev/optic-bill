@@ -133,7 +133,19 @@ export function OrderDetailsView({ id, served }: { id: string; served: Served<Or
             </Button>
           )}
           {invoice && <InvoicePrintToolbar printRef={printRef} receiptRef={receiptRef} invoiceNumber={invoice.invoiceNumber || String(invoice.id)} invoiceId={invoice.id} />}
-          {invoice && <OrderActionsBar invoice={invoice} onRecordPayment={() => handleRecordPayment(true)} />}
+          {invoice && (
+            <OrderActionsBar
+              invoice={invoice}
+              onRecordPayment={() => handleRecordPayment(true)}
+              // The page shows the void at once from the server's answer; the bill's lines keep their shape.
+              onVoided={(voided) => setInvoice((prev) => prev ? {
+                ...prev,
+                status: voided.status || "VOID",
+                payments: (prev.payments || []).map((p: any) => ({ ...p, status: "REFUNDED" })),
+                ...Object.fromEntries(["voidedAt", "voidedBy", "voidReason", "refundAmount"].filter((k) => k in voided).map((k) => [k, (voided as any)[k]])),
+              } : prev)}
+            />
+          )}
         </>
       }
     >
