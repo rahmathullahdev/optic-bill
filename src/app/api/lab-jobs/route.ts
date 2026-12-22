@@ -116,6 +116,10 @@ export async function POST(req: Request) {
       body.jobTicketNumber ? Promise.resolve(String(body.jobTicketNumber)) : nextDocumentNumber('lab-job', 'JOB', 1000),
       body.invoiceId ? SanityStore.fetchOne<any>('invoice', String(body.invoiceId)) : Promise.resolve(null),
     ]);
+    if (body.invoiceId && !invoice) return NextResponse.json({ success: false, message: 'Bill not found' }, { status: 404 });
+    if (invoice && ['VOID', 'CANCELLED'].includes(String(invoice.status || '').toUpperCase())) {
+      return NextResponse.json({ success: false, message: 'This bill is cancelled; a lab job cannot be added to it' }, { status: 409 });
+    }
     const at = invoice ? await branchContext(invoice.branchId) : await requestBranch(req);
     const jobDoc = SanityStore.newDoc('labJob', {
       ...body,
