@@ -10,10 +10,11 @@ import { ApiInvoice } from "@/types/order";
 import { ApiCustomer } from "@/types/customer";
 import { ArrowLeft, FileText } from "lucide-react";
 import { OrderLabJobsCard } from "@/components/orders/details/OrderLabJobsCard";
+import type { ApiLabJob } from "@/services/lab-job.service";
 import { OrderReturnsCard, OrderReturn, returnedByProduct } from "@/components/orders/details/OrderReturnsCard";
 import { fetchClient } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
-import Link from "next/link";
+import { NavLink as Link } from "@/components/layout/NavLink";
 import { RecordLink } from "@/components/shared/RecordLink";
 
 import { OrderHeader } from "@/components/orders/details/OrderHeader";
@@ -34,7 +35,7 @@ import { PaymentEntryModal } from "@/components/orders/payment/PaymentEntryModal
 import { SettingsService, ApiSettings } from "@/services/settings.service";
 import { OpticsLoader } from "@/components/ui/optics-loader";
 
-export type OrderDetailsBundle = { invoice: ApiInvoice; customer: ApiCustomer | null; settings: ApiSettings | null; returns: OrderReturn[] };
+export type OrderDetailsBundle = { invoice: ApiInvoice; customer: ApiCustomer | null; settings: ApiSettings | null; returns: OrderReturn[]; labJobs?: ApiLabJob[] };
 
 /** The order and what goes with it arrive with the page (page.tsx); the browser loads them only when that cannot stand (lib/served). */
 export function OrderDetailsView({ id, served }: { id: string; served: Served<OrderDetailsBundle> | null }) {
@@ -176,6 +177,7 @@ export function OrderDetailsView({ id, served }: { id: string; served: Served<Or
 
                 <OrderLabJobsCard
                   invoice={invoice}
+                  initialJobs={fresh ? first?.labJobs : undefined}
                   shopName={settings?.businessName}
                   shopPhone={settings?.phone}
                   onChanged={() => setRefetchTick(t => t + 1)}

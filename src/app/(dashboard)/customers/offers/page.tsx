@@ -20,7 +20,8 @@ import { OpticsLoader } from "@/components/ui/optics-loader";
 import { formatCurrency } from "@/lib/utils";
 import { Textarea } from "@/components/ui/textarea";
 import { SettingsService, ApiSettings } from "@/services/settings.service";
-import { fetchClient } from "@/lib/api-client";
+import { fetchClient, rememberResponse, rememberedResponse } from "@/lib/api-client";
+import { loadOffersPage, OFFERS_PAGE_STORE_KEY, type OffersPageData } from "@/lib/offers/page-load";
 import { BirthdayOfferSettings, DEFAULT_BIRTHDAY_SETTINGS, normaliseBirthdaySettings, describeDiscount, renderBirthdayMessage } from "@/lib/offers/birthday-settings";
 import { Cake, Play } from "lucide-react";
 import { CouponRegister } from "@/components/customers/CouponRegister";
@@ -83,19 +84,25 @@ export default function OffersPage() {
   const [bdayRunning, setBdayRunning] = useState(false);
   const [channels, setChannels] = useState<{ whatsapp: boolean; email: boolean } | null>(null);
 
+  const showPage = (page: OffersPageData) => {
+    setOffers(page.offers);
+    setCategories(page.categories || []);
+    if (page.settings) {
+      setSettings(page.settings);
+      setBday(normaliseBirthdaySettings(page.settings.birthdayOffer));
+    }
+    setIsLoading(false);
+  };
+
+  // What the page showed last time (or what pointing at its menu link loaded, lib/warm-routes) is shown at once;
+  // the fresh answer replaces it (Bug 26).
   const fetchOffers = async () => {
+    const kept = rememberedResponse<OffersPageData>(OFFERS_PAGE_STORE_KEY);
+    if (kept) showPage(kept);
     try {
-      const [offersData, categoriesData, settingsData] = await Promise.all([
-        OfferService.getRegister(),
-        CategoryService.getCategories(),
-        SettingsService.getSettings().catch(() => null),
-      ]);
-      setOffers(offersData);
-      setCategories(categoriesData || []);
-      if (settingsData) {
-        setSettings(settingsData);
-        setBday(normaliseBirthdaySettings(settingsData.birthdayOffer));
-      }
+      const page = await loadOffersPage();
+      rememberResponse(OFFERS_PAGE_STORE_KEY, page);
+      showPage(page);
     } catch {
       toast.error("Failed to fetch offers");
     } finally {

@@ -163,8 +163,13 @@
   .premium-shadow {
     @apply shadow-sm hover:shadow-md transition-shadow duration-300;
   }
+  /* A fade only: a slide or blur puts the page on its own GPU layer while it animates, and tables came back from
+     another page with blurry text (Bug 28). Opacity alone leaves the text rendered as usual. */
   .page-transition {
-    @apply animate-in fade-in slide-in-from-bottom-2 duration-500 ease-out;
+    animation: page-fade-in 0.3s ease-out;
+  }
+  @keyframes page-fade-in {
+    from { opacity: 0; }
   }
 }
 

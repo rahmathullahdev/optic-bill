@@ -58,6 +58,8 @@ export interface ApiInvoice {
   customerId?: string;
   customerName?: string;
   customerPhone?: string;
+  /** The customer's current details, as the record API answers (lib/invoices/shape). */
+  customer?: { id: string; name: string; fullName: string; phone: string; email: string; address: string; customerCode?: string } | null;
   createdBy: string;
   /** Names resolved by the list API for the salesperson / billing user columns. */
   salespersonName?: string | null;

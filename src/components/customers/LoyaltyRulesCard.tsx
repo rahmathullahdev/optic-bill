@@ -31,7 +31,7 @@ const count = (n: number) => n.toLocaleString("en-IN");
 export function LoyaltyRulesCard() {
   const [by, setBy] = useState("100");
   const validBy = Number.isInteger(Number(by)) && Number(by) >= 2 && Number(by) <= 1000;
-  const { data, refetch } = useFetch<{ data: LoyaltyState }>(`/offers/loyalty?by=${validBy ? Number(by) : 100}`);
+  const { data, refetch } = useFetch<{ data: LoyaltyState }>(`/offers/loyalty?by=${validBy ? Number(by) : 100}`, { instant: true });
   const [state, setState] = useState<LoyaltyState | null>(null);
   const [form, setForm] = useState<Form>(toForm(DEFAULT_LOYALTY_RULES));
   const [open, setOpen] = useState(false);

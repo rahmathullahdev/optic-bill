@@ -25,8 +25,8 @@ interface Customer {
 }
 
 export default function LoyaltyPage() {
-  const { data: res, isLoading, error } = useFetch<{ success: boolean; data: Customer[]; meta?: { points: number } }>("/customers/reports/loyalty?limit=100");
-  const { data: settingsRes } = useFetch<{ data: ApiSettings }>("/settings");
+  const { data: res, isLoading, error } = useFetch<{ success: boolean; data: Customer[]; meta?: { points: number } }>("/customers/reports/loyalty?limit=100", { instant: true });
+  const { data: settingsRes } = useFetch<{ data: ApiSettings }>("/settings", { instant: true });
   const rules = loyaltyRules(settingsRes?.data);
   const { user } = useAuth();
   const customers = res?.data || [];

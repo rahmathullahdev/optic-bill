@@ -59,6 +59,7 @@ export function shapeInvoice(invoice: any, related: { items?: any[]; payments?: 
       phone: customer.phone || invoice.customerPhone || '',
       email: customer.email || '',
       address: customer.address || '',
+      customerCode: customer.customerCode || '',
     };
   } else if (invoice.customerName) {
     formattedCustomer = {
@@ -68,6 +69,7 @@ export function shapeInvoice(invoice: any, related: { items?: any[]; payments?: 
       phone: invoice.customerPhone || '',
       email: '',
       address: '',
+      customerCode: '',
     };
   }
 

@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { fetchClient } from "@/lib/api-client";
+import { useEffect, useState } from "react";
+import { useFetch } from "@/hooks/useApi";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Users, Trophy, Handshake, ArrowRight, Gift } from "lucide-react";
@@ -23,26 +23,14 @@ interface Referrer {
 }
 
 export default function ReferralsPage() {
-  const [referrers, setReferrers] = useState<Referrer[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  // Shown from the store at once when the page was seen before (or its menu link pointed at); then loaded afresh.
+  const { data, isLoading, error } = useFetch<{ success: boolean; data: Referrer[] }>("/customers/reports/referrals?limit=100", { instant: true });
+  const referrers = data?.data || [];
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-
-  const fetchReferrers = async () => {
-    try {
-      const res = await fetchClient<{ success: boolean; data: Referrer[] }>("/customers/reports/referrals?limit=100");
-      setReferrers(res.data || []);
-    } catch (error) {
-      toast.error("Failed to load referral network");
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    fetchReferrers();
-  }, []);
+    if (error) toast.error("Failed to load referral network");
+  }, [error]);
 
   if (isLoading) {
     return (

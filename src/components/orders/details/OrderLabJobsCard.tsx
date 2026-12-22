@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { NavLink as Link } from "@/components/layout/NavLink";
 import { RecordLink } from "@/components/shared/RecordLink";
 import { FlaskConical, FileText, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,8 @@ interface OrderLabJobsCardProps {
   shopPhone?: string | null;
   /** Called when a job's status or prescription changed, so the order can refetch. */
   onChanged?: () => void;
+  /** The jobs the page arrived with (page.tsx); given, the first load is skipped. */
+  initialJobs?: ApiLabJob[];
 }
 
 /**
@@ -25,9 +27,10 @@ interface OrderLabJobsCardProps {
  * ERP shows everything on the order itself: progress, prescription, and the
  * order form print.
  */
-export function OrderLabJobsCard({ invoice, shopName, shopPhone, onChanged }: OrderLabJobsCardProps) {
-  const [jobs, setJobs] = useState<ApiLabJob[] | null>(null);
+export function OrderLabJobsCard({ invoice, shopName, shopPhone, onChanged, initialJobs }: OrderLabJobsCardProps) {
+  const [jobs, setJobs] = useState<ApiLabJob[] | null>(initialJobs ?? null);
   const [tick, setTick] = useState(0);
+  const skipFirstLoad = useRef(initialJobs !== undefined);
 
   const load = useCallback(() => {
     let alive = true;
@@ -37,7 +40,13 @@ export function OrderLabJobsCard({ invoice, shopName, shopPhone, onChanged }: Or
     return () => { alive = false; };
   }, [invoice.id]);
 
-  useEffect(() => load(), [load, tick]);
+  useEffect(() => {
+    if (skipFirstLoad.current) {
+      skipFirstLoad.current = false;
+      return;
+    }
+    return load();
+  }, [load, tick]);
 
   const refresh = () => { setTick((t) => t + 1); onChanged?.(); };
 
