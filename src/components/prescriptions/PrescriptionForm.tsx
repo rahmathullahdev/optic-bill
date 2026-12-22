@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useForm, useFieldArray } from "react-hook-form";
+import { useForm, useFieldArray, type FieldErrors, type FieldPath } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { useRouter } from "next/navigation";
@@ -21,13 +21,13 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useFetch } from "@/hooks/useApi";
 import { WalkInCustomerFields, WalkInCustomerValue, GENDERS, asGender, phoneKey, ageFromDob } from "@/components/customers/WalkInCustomerFields";
-import { transposeEye, testHasDetails, RX_DETAILS_REQUIRED } from "@/lib/prescriptions/power";
+import { transposeEye, testHasDetails, RX_DETAILS_REQUIRED, powerIssues, normalizeTest, signedPower, DIOPTRE_RE } from "@/lib/prescriptions/power";
 
 
 const eyeMeasurementSchema = z.object({
   sph: z.string().optional().nullable(),
   cyl: z.string().optional().nullable(),
-  axis: z.coerce.number().optional().nullable(),
+  axis: z.union([z.string(), z.number()]).optional().nullable(),
   va: z.string().optional().nullable(),
 });
 
@@ -93,6 +93,12 @@ const prescriptionSchema = z
     if (v.forSomeoneElse && !(v.patientName || "").trim()) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["patientName"], message: "Patient name is required" });
     }
+    // Letters in a power box, or a distance row without SPH/CYL/AXIS, stop the save (Bugs 21, 22).
+    v.tests.forEach((test, i) => {
+      for (const issue of powerIssues(test)) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["tests", i, ...issue.field.split(".")], message: issue.message });
+      }
+    });
   });
 
 type PrescriptionValues = z.infer<typeof prescriptionSchema>;
@@ -117,8 +123,18 @@ const withDoctorTitle = (name: string, title: string) => [title, name.trim()].fi
 
 /** A typed power or PD as a number; null when blank or not a number. */
 const numberIn = (v: unknown) => { const n = parseFloat(String(v ?? "")); return Number.isFinite(n) ? n : null; };
-/** A power as the form shows it: +2.50, -1.25, +0.00 (as the reference ERP writes it). */
-const signedPower = (n: number) => (n >= 0 ? "+" : "") + n.toFixed(2);
+/** What may be typed into each kind of reading box (Bug 21): letters never reach a number box. */
+type BoxKind = "power" | "axis" | "measure" | "text";
+const BOX_CHARS: Partial<Record<BoxKind, RegExp>> = { power: /^[0-9+.\-]+$/, axis: /^[0-9]+$/, measure: /^[0-9.]+$/ };
+const BOX_MODE: Partial<Record<BoxKind, "decimal" | "numeric">> = { power: "decimal", axis: "numeric", measure: "decimal" };
+/** Collects the messages of a nested react-hook-form error object. */
+const errorMessages = (node: unknown, out: string[] = []): string[] => {
+  if (!node || typeof node !== "object") return out;
+  const n = node as Record<string, unknown>;
+  if (typeof n.message === "string") { out.push(n.message); return out; }
+  for (const v of Object.values(n)) errorMessages(v, out);
+  return out;
+};
 
 const TEST_TYPES = [
   { id: "OLD_LENS", label: "OLD LENS POWER" },
@@ -346,6 +362,66 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
     form.setValue(`tests.${testIndex}.leftEyePd`, half, { shouldDirty: true });
   };
 
+  /** A typed power tidied to +1.25 / -0.50 on leaving the box, when it is a number. */
+  const tidyPower = (name: FieldPath<PrescriptionValues>) => {
+    const raw = String(form.getValues(name) ?? "").trim();
+    if (!DIOPTRE_RE.test(raw)) return;
+    const tidy = signedPower(Math.round(parseFloat(raw) * 100) / 100);
+    if (tidy !== raw) form.setValue(name, tidy, { shouldValidate: form.formState.isSubmitted });
+  };
+
+  /**
+   * Props for one reading box: registered with the form, letters kept out as they are
+   * typed or pasted, powers tidied on blur, and a red border once it fails validation.
+   */
+  const box = (name: FieldPath<PrescriptionValues>, kind: BoxKind, after?: () => void) => {
+    const reg = form.register(name);
+    const allowed = BOX_CHARS[kind];
+    const invalid = !!form.getFieldState(name, form.formState).error;
+    return {
+      ...reg,
+      inputMode: BOX_MODE[kind],
+      "aria-invalid": invalid || undefined,
+      onBeforeInput: allowed
+        ? (e: React.FormEvent<HTMLInputElement>) => {
+            const ev = e.nativeEvent as InputEvent;
+            const data = ev.data ?? ev.dataTransfer?.getData("text") ?? "";
+            if (data && !allowed.test(data)) e.preventDefault();
+          }
+        : undefined,
+      onBlur: (e: React.FocusEvent<HTMLInputElement>) => {
+        if (kind === "power") tidyPower(name);
+        void reg.onBlur(e);
+        after?.();
+      },
+    };
+  };
+
+  /** The messages for one eye of one test (shown under that eye's rows). */
+  const eyeMessages = (errs: FieldErrors<PrescriptionValues>, testIndex: number, eye: "rightEye" | "leftEye") => {
+    const t = (errs.tests as unknown as Record<string, unknown>[] | undefined)?.[testIndex];
+    if (!t) return [] as string[];
+    const out: string[] = [];
+    for (const [k, v] of Object.entries(t)) if (k.startsWith(eye)) errorMessages(v, out);
+    return out;
+  };
+
+  /** A failed save: open the tab with the first bad reading, say what is wrong, and put the cursor there. */
+  const onInvalid = (errs: FieldErrors<PrescriptionValues>) => {
+    const tests = errs.tests as unknown as Record<string, unknown>[] | undefined;
+    if (!tests) return;
+    const i = Object.keys(tests).map(Number).find((k) => tests[k]);
+    if (i === undefined) return;
+    setActiveTestTab(form.getValues(`tests.${i}.testType`));
+    const message = eyeMessages(errs, i, "rightEye")[0] || eyeMessages(errs, i, "leftEye")[0] || errorMessages(tests[i])[0];
+    if (message) toast.error(message);
+    setTimeout(() => {
+      const bad = document.querySelector<HTMLInputElement>(`input[name^="tests.${i}."][aria-invalid="true"]`);
+      bad?.scrollIntoView({ block: "center" });
+      bad?.focus();
+    }, 50);
+  };
+
   const onSubmit = async (values: PrescriptionValues) => {
     // Only tests with readings are saved. A prescription with no readings at all
     // is not saved (Bug 19): take the user to the eye powers instead.
@@ -399,7 +475,7 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
         lensTypes: values.lensTypes,
         lensRecommendations: values.lensRecommendations,
         notes: values.notes,
-        tests: activeTests,
+        tests: activeTests.map(normalizeTest),
         prescriptionDate: prescriptionDateTime ? new Date(prescriptionDateTime).toISOString() : undefined,
       };
 
@@ -675,44 +751,50 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
                   {/* DV Row */}
                   <div className="grid grid-cols-8 gap-2 items-center">
                     <div className="col-span-2 font-medium text-sm text-muted-foreground pl-2">Distance Vision (DV)</div>
-                    <Input placeholder="±0.00" className="text-center font-mono" {...form.register(`tests.${formIndex}.rightEyeDv.sph`)} onBlur={() => distanceChanged(formIndex, "rightEye")} />
-                    <Input placeholder="±0.00" className="text-center font-mono" {...form.register(`tests.${formIndex}.rightEyeDv.cyl`)} onBlur={() => copyPowerData(formIndex, "rightEye")} />
-                    <Input placeholder="0-180" className="text-center font-mono" {...form.register(`tests.${formIndex}.rightEyeDv.axis`)} onBlur={() => copyPowerData(formIndex, "rightEye")} />
-                    <Input placeholder="6/6" className="text-center font-mono" {...form.register(`tests.${formIndex}.rightEyeDv.va`)} />
-                    <Input placeholder="e.g. 2Δ" className="text-center font-mono" {...form.register(`tests.${formIndex}.rightEyePrism`)} />
-                    <Input placeholder="30" className="text-center font-mono" {...form.register(`tests.${formIndex}.rightEyePd`)} onBlur={() => calculateTotalPD(formIndex)} />
+                    <Input placeholder="±0.00" className="text-center font-mono" {...box(`tests.${formIndex}.rightEyeDv.sph`, "power", () => distanceChanged(formIndex, "rightEye"))} />
+                    <Input placeholder="±0.00" className="text-center font-mono" {...box(`tests.${formIndex}.rightEyeDv.cyl`, "power", () => copyPowerData(formIndex, "rightEye"))} />
+                    <Input placeholder="0-180" className="text-center font-mono" {...box(`tests.${formIndex}.rightEyeDv.axis`, "axis", () => copyPowerData(formIndex, "rightEye"))} />
+                    <Input placeholder="6/6" className="text-center font-mono" {...box(`tests.${formIndex}.rightEyeDv.va`, "text")} />
+                    <Input placeholder="e.g. 2Δ" className="text-center font-mono" {...box(`tests.${formIndex}.rightEyePrism`, "text")} />
+                    <Input placeholder="30" className="text-center font-mono" {...box(`tests.${formIndex}.rightEyePd`, "measure", () => calculateTotalPD(formIndex))} />
                   </div>
 
                   {/* ADD Row */}
                   <div className="grid grid-cols-8 gap-2 items-center">
                     <div className="col-span-2 font-medium text-sm text-muted-foreground pl-2">Addition (ADD)</div>
-                    <Input placeholder="+0.00" className="text-center font-mono bg-blue-50 border-blue-200" {...form.register(`tests.${formIndex}.rightEyeAdd`)} onBlur={() => calculateNV(formIndex, "rightEye")} />
+                    <Input placeholder="+0.00" className="text-center font-mono bg-blue-50 border-blue-200" {...box(`tests.${formIndex}.rightEyeAdd`, "power", () => calculateNV(formIndex, "rightEye"))} />
                     <div className="col-span-5 text-xs text-muted-foreground pl-2 italic">Fill ADD to work out Near Vision, or Near Vision to work out ADD</div>
                   </div>
 
                   {/* NV Row */}
                   <div className="grid grid-cols-8 gap-2 items-center">
                     <div className="col-span-2 font-medium text-sm text-muted-foreground pl-2">Near Vision (NV)</div>
-                    <Input placeholder="±0.00" className="text-center font-mono" {...form.register(`tests.${formIndex}.rightEyeNv.sph`)} onBlur={() => calculateAdd(formIndex, "rightEye")} />
-                    <Input placeholder="±0.00" className="text-center font-mono" {...form.register(`tests.${formIndex}.rightEyeNv.cyl`)} />
-                    <Input placeholder="0-180" className="text-center font-mono" {...form.register(`tests.${formIndex}.rightEyeNv.axis`)} />
-                    <Input placeholder="N6" className="text-center font-mono" {...form.register(`tests.${formIndex}.rightEyeNv.va`)} />
+                    <Input placeholder="±0.00" className="text-center font-mono" {...box(`tests.${formIndex}.rightEyeNv.sph`, "power", () => calculateAdd(formIndex, "rightEye"))} />
+                    <Input placeholder="±0.00" className="text-center font-mono" {...box(`tests.${formIndex}.rightEyeNv.cyl`, "power")} />
+                    <Input placeholder="0-180" className="text-center font-mono" {...box(`tests.${formIndex}.rightEyeNv.axis`, "axis")} />
+                    <Input placeholder="N6" className="text-center font-mono" {...box(`tests.${formIndex}.rightEyeNv.va`, "text")} />
                     <div className="col-span-2 text-xs text-amber-700 dark:text-amber-400" data-testid={`near-check-right-${testType.id}`}>{nearTooLow[`${formIndex}-rightEye`] ? "ADD should be more than 0. Check NV and DV." : null}</div>
                   </div>
+                  {eyeMessages(errors, formIndex, "rightEye").length > 0 && (
+                    <ul className="text-xs text-destructive pl-2 space-y-0.5" data-testid={`power-errors-right-${testType.id}`}>
+                      {eyeMessages(errors, formIndex, "rightEye").map((m) => <li key={m}>{m}</li>)}
+                    </ul>
+                  )}
 
                   {/* Total PD (both eyes) */}
                   <div className="grid grid-cols-8 gap-2 items-center">
                     <div className="col-span-2 font-medium text-sm text-muted-foreground pl-2">IPD (Total PD)</div>
-                    <Input id={`total-pd-${testType.id}`} placeholder="e.g. 62" className="text-center font-mono" {...form.register(`tests.${formIndex}.totalPd`)} onBlur={() => calculateLeftRightPD(formIndex)} />
+                    <Input id={`total-pd-${testType.id}`} placeholder="e.g. 62" className="text-center font-mono" {...box(`tests.${formIndex}.totalPd`, "measure", () => calculateLeftRightPD(formIndex))} />
                     <div className="col-span-5 text-xs text-muted-foreground pl-2 italic">Right PD + left PD, worked out when either changes. Typed first, it is split between both eyes</div>
                   </div>
+                  {errors.tests?.[formIndex]?.totalPd?.message && <p className="text-xs text-destructive pl-2">{errors.tests[formIndex]?.totalPd?.message}</p>}
 
                   {/* Contact Lens BC/DIA */}
                   {prescriptionType === "CONTACT_LENS" && (
                     <div className="grid grid-cols-8 gap-2 items-center bg-amber-50/40 p-2 rounded border border-amber-200/60">
                       <div className="col-span-2 font-medium text-sm text-amber-700 pl-2">CL: BC / DIA</div>
-                      <Input placeholder="e.g. 8.6" className="text-center font-mono" {...form.register(`tests.${formIndex}.rightEyeBc`)} />
-                      <Input placeholder="e.g. 14.2" className="text-center font-mono" {...form.register(`tests.${formIndex}.rightEyeDia`)} />
+                      <Input placeholder="e.g. 8.6" className="text-center font-mono" {...box(`tests.${formIndex}.rightEyeBc`, "measure")} />
+                      <Input placeholder="e.g. 14.2" className="text-center font-mono" {...box(`tests.${formIndex}.rightEyeDia`, "measure")} />
                       <div className="col-span-4 text-xs text-muted-foreground italic">Base Curve / Diameter (Contact Lens)</div>
                     </div>
                   )}
@@ -741,37 +823,42 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
                   {/* DV Row */}
                   <div className="grid grid-cols-8 gap-2 items-center">
                     <div className="col-span-2 font-medium text-sm text-muted-foreground pl-2">Distance Vision (DV)</div>
-                    <Input placeholder="±0.00" className="text-center font-mono" {...form.register(`tests.${formIndex}.leftEyeDv.sph`)} onBlur={() => distanceChanged(formIndex, "leftEye")} />
-                    <Input placeholder="±0.00" className="text-center font-mono" {...form.register(`tests.${formIndex}.leftEyeDv.cyl`)} onBlur={() => copyPowerData(formIndex, "leftEye")} />
-                    <Input placeholder="0-180" className="text-center font-mono" {...form.register(`tests.${formIndex}.leftEyeDv.axis`)} onBlur={() => copyPowerData(formIndex, "leftEye")} />
-                    <Input placeholder="6/6" className="text-center font-mono" {...form.register(`tests.${formIndex}.leftEyeDv.va`)} />
-                    <Input placeholder="e.g. 2Δ" className="text-center font-mono" {...form.register(`tests.${formIndex}.leftEyePrism`)} />
-                    <Input placeholder="30" className="text-center font-mono" {...form.register(`tests.${formIndex}.leftEyePd`)} onBlur={() => calculateTotalPD(formIndex)} />
+                    <Input placeholder="±0.00" className="text-center font-mono" {...box(`tests.${formIndex}.leftEyeDv.sph`, "power", () => distanceChanged(formIndex, "leftEye"))} />
+                    <Input placeholder="±0.00" className="text-center font-mono" {...box(`tests.${formIndex}.leftEyeDv.cyl`, "power", () => copyPowerData(formIndex, "leftEye"))} />
+                    <Input placeholder="0-180" className="text-center font-mono" {...box(`tests.${formIndex}.leftEyeDv.axis`, "axis", () => copyPowerData(formIndex, "leftEye"))} />
+                    <Input placeholder="6/6" className="text-center font-mono" {...box(`tests.${formIndex}.leftEyeDv.va`, "text")} />
+                    <Input placeholder="e.g. 2Δ" className="text-center font-mono" {...box(`tests.${formIndex}.leftEyePrism`, "text")} />
+                    <Input placeholder="30" className="text-center font-mono" {...box(`tests.${formIndex}.leftEyePd`, "measure", () => calculateTotalPD(formIndex))} />
                   </div>
 
                   {/* ADD Row */}
                   <div className="grid grid-cols-8 gap-2 items-center">
                     <div className="col-span-2 font-medium text-sm text-muted-foreground pl-2">Addition (ADD)</div>
-                    <Input placeholder="+0.00" className="text-center font-mono bg-blue-50 border-blue-200" {...form.register(`tests.${formIndex}.leftEyeAdd`)} onBlur={() => calculateNV(formIndex, "leftEye")} />
+                    <Input placeholder="+0.00" className="text-center font-mono bg-blue-50 border-blue-200" {...box(`tests.${formIndex}.leftEyeAdd`, "power", () => calculateNV(formIndex, "leftEye"))} />
                     <div className="col-span-5 text-xs text-muted-foreground pl-2 italic">Fill ADD to work out Near Vision, or Near Vision to work out ADD</div>
                   </div>
 
                   {/* NV Row */}
                   <div className="grid grid-cols-8 gap-2 items-center">
                     <div className="col-span-2 font-medium text-sm text-muted-foreground pl-2">Near Vision (NV)</div>
-                    <Input placeholder="±0.00" className="text-center font-mono" {...form.register(`tests.${formIndex}.leftEyeNv.sph`)} onBlur={() => calculateAdd(formIndex, "leftEye")} />
-                    <Input placeholder="±0.00" className="text-center font-mono" {...form.register(`tests.${formIndex}.leftEyeNv.cyl`)} />
-                    <Input placeholder="0-180" className="text-center font-mono" {...form.register(`tests.${formIndex}.leftEyeNv.axis`)} />
-                    <Input placeholder="N6" className="text-center font-mono" {...form.register(`tests.${formIndex}.leftEyeNv.va`)} />
+                    <Input placeholder="±0.00" className="text-center font-mono" {...box(`tests.${formIndex}.leftEyeNv.sph`, "power", () => calculateAdd(formIndex, "leftEye"))} />
+                    <Input placeholder="±0.00" className="text-center font-mono" {...box(`tests.${formIndex}.leftEyeNv.cyl`, "power")} />
+                    <Input placeholder="0-180" className="text-center font-mono" {...box(`tests.${formIndex}.leftEyeNv.axis`, "axis")} />
+                    <Input placeholder="N6" className="text-center font-mono" {...box(`tests.${formIndex}.leftEyeNv.va`, "text")} />
                     <div className="col-span-2 text-xs text-amber-700 dark:text-amber-400" data-testid={`near-check-left-${testType.id}`}>{nearTooLow[`${formIndex}-leftEye`] ? "ADD should be more than 0. Check NV and DV." : null}</div>
                   </div>
+                  {eyeMessages(errors, formIndex, "leftEye").length > 0 && (
+                    <ul className="text-xs text-destructive pl-2 space-y-0.5" data-testid={`power-errors-left-${testType.id}`}>
+                      {eyeMessages(errors, formIndex, "leftEye").map((m) => <li key={m}>{m}</li>)}
+                    </ul>
+                  )}
 
                   {/* Contact Lens BC/DIA */}
                   {prescriptionType === "CONTACT_LENS" && (
                     <div className="grid grid-cols-8 gap-2 items-center bg-amber-50/40 p-2 rounded border border-amber-200/60">
                       <div className="col-span-2 font-medium text-sm text-amber-700 pl-2">CL: BC / DIA</div>
-                      <Input placeholder="e.g. 8.6" className="text-center font-mono" {...form.register(`tests.${formIndex}.leftEyeBc`)} />
-                      <Input placeholder="e.g. 14.2" className="text-center font-mono" {...form.register(`tests.${formIndex}.leftEyeDia`)} />
+                      <Input placeholder="e.g. 8.6" className="text-center font-mono" {...box(`tests.${formIndex}.leftEyeBc`, "measure")} />
+                      <Input placeholder="e.g. 14.2" className="text-center font-mono" {...box(`tests.${formIndex}.leftEyeDia`, "measure")} />
                       <div className="col-span-4 text-xs text-muted-foreground italic">Base Curve / Diameter (Contact Lens)</div>
                     </div>
                   )}
@@ -844,7 +931,7 @@ export function PrescriptionForm({ initialData }: PrescriptionFormProps) {
       {/* Form Actions */}
       <div className="flex justify-end gap-4 sticky bottom-4 bg-background/80 backdrop-blur p-4 border rounded-lg shadow-sm">
         <Button variant="outline" type="button" onClick={() => router.back()} disabled={isSubmitting}>Cancel</Button>
-        <Button type="button" onClick={form.handleSubmit(onSubmit)} disabled={isSubmitting} size="lg" className="px-8">
+        <Button type="button" onClick={form.handleSubmit(onSubmit, onInvalid)} disabled={isSubmitting} size="lg" className="px-8">
           <CheckCircle className="mr-2 h-5 w-5" />
           {isSubmitting ? "Saving..." : (initialData ? "Update Prescription" : "Save Prescription")}
         </Button>

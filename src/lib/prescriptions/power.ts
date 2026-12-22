@@ -144,3 +144,120 @@ export function testHasDetails(test: any): boolean {
 
 /** The message shown when a prescription is saved with no readings at all. */
 export const RX_DETAILS_REQUIRED = "Enter the prescription details (eye powers) before saving.";
+
+/* ---------- What a power box may hold (Bugs 21 and 22) ---------- */
+
+/** SPH, CYL and ADD: an optional sign, then a number with up to two decimals (+1.25, -0.5, 0, .75). */
+export const DIOPTRE_RE = /^[+-]?(\d{1,2}(\.\d{0,2})?|\.\d{1,2})$/;
+/** AXIS: a whole number from 0 to 180. */
+export const AXIS_RE = /^\d{1,3}$/;
+/** PD, BC and DIA: a plain positive number (62, 31.5, 8.6). */
+export const MEASURE_RE = /^\d{1,3}(\.\d{0,2})?$/;
+/** VA: 6/6, 6/9p, 20/20, N6, N8, 0.5, or the clinical codes CF, HM, PL, NPL. */
+export const VA_RE = /^(\d{1,3}\/\d{1,3}\s*[a-z+-]{0,2}|n\s?\d{1,2}|\d(\.\d{1,2})?|cf|hm|pl|npl)$/i;
+/** PRISM: a number, optionally followed by Δ and/or a base (BI, BO, BU, BD). */
+export const PRISM_RE = /^\d{1,2}(\.\d{0,2})?\s*[Δ∆]?\s*(BI|BO|BU|BD|B)?$/i;
+
+/** A power as the form shows it: +2.50, -1.25, +0.00 (as the reference ERP writes it). */
+export function signedPower(n: number): string {
+  return (n >= 0 ? "+" : "") + n.toFixed(2);
+}
+
+const text = (v: unknown) => (v === undefined || v === null ? "" : String(v).trim());
+const filledText = (v: unknown) => text(v) !== "";
+
+export interface PowerIssue {
+  /** The test field, as the form names it: "rightEyeDv.sph", "leftEyeAdd", "totalPd". */
+  field: string;
+  message: string;
+}
+
+const SIDES = [
+  { side: "right", eye: "rightEye", label: "Right eye" },
+  { side: "left", eye: "leftEye", label: "Left eye" },
+] as const;
+
+/**
+ * Everything wrong with the readings of one test. SPH, CYL and AXIS of the distance
+ * row are required for every eye that has anything typed in (type 0.00 / 0 when there
+ * is no cylinder); every other box must hold a number in the right shape (Bugs 21, 22).
+ * Meant for tests that have details (see testHasDetails); an empty test has no issues.
+ */
+export function powerIssues(test: any): PowerIssue[] {
+  const issues: PowerIssue[] = [];
+  if (!test || !testHasDetails(test)) return issues;
+  const add = (field: string, message: string) => issues.push({ field, message });
+  const check = (field: string, value: unknown, re: RegExp, message: string) => {
+    if (filledText(value) && !re.test(text(value))) add(field, message);
+  };
+  const checkAxis = (field: string, value: unknown, label: string) => {
+    const v = text(value);
+    if (v && !(AXIS_RE.test(v) && Number(v) <= 180)) add(field, `${label} AXIS must be a whole number from 0 to 180.`);
+  };
+
+  let anyEye = false;
+  for (const { eye, label } of SIDES) {
+    const dv = test[`${eye}Dv`] || {};
+    const nv = test[`${eye}Nv`] || {};
+    const extras = ["Add", "Pd", "Prism", "Bc", "Dia"].map((k) => test[`${eye}${k}`]);
+    const touched = [dv.sph, dv.cyl, dv.axis, dv.va, nv.sph, nv.cyl, nv.axis, nv.va, ...extras].some(filledText);
+    if (!touched) continue;
+    anyEye = true;
+
+    if (!filledText(dv.sph)) add(`${eye}Dv.sph`, `${label} SPH is required (a signed number, e.g. -1.25).`);
+    else check(`${eye}Dv.sph`, dv.sph, DIOPTRE_RE, `${label} SPH must be a number with + or - sign (e.g. +1.25 or -0.50).`);
+    if (!filledText(dv.cyl)) add(`${eye}Dv.cyl`, `${label} CYL is required (type 0.00 when there is no cylinder).`);
+    else check(`${eye}Dv.cyl`, dv.cyl, DIOPTRE_RE, `${label} CYL must be a number with + or - sign (e.g. -0.75).`);
+    if (!filledText(dv.axis)) add(`${eye}Dv.axis`, `${label} AXIS is required (0 to 180; type 0 when there is no cylinder).`);
+    else checkAxis(`${eye}Dv.axis`, dv.axis, label);
+    check(`${eye}Dv.va`, dv.va, VA_RE, `${label} VA should look like 6/6, 6/9 or N6.`);
+
+    check(`${eye}Nv.sph`, nv.sph, DIOPTRE_RE, `${label} near SPH must be a number with + or - sign.`);
+    check(`${eye}Nv.cyl`, nv.cyl, DIOPTRE_RE, `${label} near CYL must be a number with + or - sign.`);
+    checkAxis(`${eye}Nv.axis`, nv.axis, `${label} near`);
+    check(`${eye}Nv.va`, nv.va, VA_RE, `${label} near VA should look like N6, N8 or 6/6.`);
+
+    check(`${eye}Add`, test[`${eye}Add`], DIOPTRE_RE, `${label} ADD must be a number (e.g. +2.00).`);
+    check(`${eye}Pd`, test[`${eye}Pd`], MEASURE_RE, `${label} PD must be a number (e.g. 31 or 31.5).`);
+    check(`${eye}Prism`, test[`${eye}Prism`], PRISM_RE, `${label} PRISM must be a number, with an optional base (e.g. 2 BI).`);
+    check(`${eye}Bc`, test[`${eye}Bc`], MEASURE_RE, `${label} BC must be a number (e.g. 8.6).`);
+    check(`${eye}Dia`, test[`${eye}Dia`], MEASURE_RE, `${label} DIA must be a number (e.g. 14.2).`);
+  }
+  check("totalPd", test.totalPd, MEASURE_RE, "IPD must be a number (e.g. 62).");
+  if (!anyEye) add("rightEyeDv.sph", "Enter the eye powers: SPH, CYL and AXIS for at least one eye.");
+  return issues;
+}
+
+/**
+ * The test as it is stored: boxes trimmed, powers written as +1.25 / -0.50,
+ * the axis a whole number, empty boxes dropped. Run after powerIssues is empty.
+ */
+export function normalizeTest<T extends Record<string, any>>(test: T): T {
+  const dioptre = (v: unknown) => {
+    const s = text(v);
+    if (!s) return null;
+    const n = parseFloat(s);
+    return Number.isFinite(n) ? signedPower(Math.round(n * 100) / 100) : s;
+  };
+  const axis = (v: unknown) => {
+    const s = text(v);
+    if (!s) return null;
+    const n = parseInt(s, 10);
+    return Number.isFinite(n) ? n : s;
+  };
+  const plain = (v: unknown) => text(v) || null;
+  const eye = (e: any) =>
+    e && typeof e === "object" ? { ...e, sph: dioptre(e.sph), cyl: dioptre(e.cyl), axis: axis(e.axis), va: plain(e.va) } : e;
+  const out: Record<string, any> = { ...test };
+  for (const { eye: key } of SIDES) {
+    if (out[`${key}Dv`]) out[`${key}Dv`] = eye(out[`${key}Dv`]);
+    if (out[`${key}Nv`]) out[`${key}Nv`] = eye(out[`${key}Nv`]);
+    if (`${key}Add` in out) out[`${key}Add`] = dioptre(out[`${key}Add`]);
+    for (const k of ["Pd", "Prism", "Bc", "Dia"]) if (`${key}${k}` in out) out[`${key}${k}`] = plain(out[`${key}${k}`]);
+  }
+  if ("totalPd" in out) out.totalPd = plain(out.totalPd);
+  return out as T;
+}
+
+/** The message shown when a saved test has a bad or missing power box. */
+export const RX_POWER_INVALID = "Check the eye powers: ";

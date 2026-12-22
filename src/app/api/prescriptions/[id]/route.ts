@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { SanityStore } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { findOrCreateCustomer } from '@/lib/customers/duplicates';
+import { testHasDetails, RX_DETAILS_REQUIRED, powerIssues, normalizeTest, RX_POWER_INVALID } from '@/lib/prescriptions/power';
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const authGuard = await requireAuth(req);
@@ -26,6 +27,17 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   try {
     const { id } = await params;
     const { customer: inlineCustomer, ...body } = await req.json();
+    // The same power rules as POST when the readings are being changed (Bugs 19, 21, 22).
+    if (body.tests !== undefined) {
+      if (!Array.isArray(body.tests) || !body.tests.some(testHasDetails)) {
+        return NextResponse.json({ success: false, message: RX_DETAILS_REQUIRED }, { status: 400 });
+      }
+      const bad = body.tests.flatMap(powerIssues);
+      if (bad.length) {
+        return NextResponse.json({ success: false, message: RX_POWER_INVALID + bad[0].message }, { status: 400 });
+      }
+      body.tests = body.tests.filter(testHasDetails).map(normalizeTest);
+    }
     // Same walk-in rule as POST: details instead of an id → reuse or create.
     if (!body.customerId && inlineCustomer) {
       const result = await findOrCreateCustomer(inlineCustomer, authGuard.id);

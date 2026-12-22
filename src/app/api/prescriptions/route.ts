@@ -3,7 +3,7 @@ import { SanityStore, nextDocumentNumber } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { branchTag, reportBranch, requestBranch } from '@/lib/branches';
 import { findOrCreateCustomer } from '@/lib/customers/duplicates';
-import { testHasDetails, RX_DETAILS_REQUIRED } from '@/lib/prescriptions/power';
+import { testHasDetails, RX_DETAILS_REQUIRED, powerIssues, normalizeTest, RX_POWER_INVALID } from '@/lib/prescriptions/power';
 
 export async function GET(req: Request) {
   const authGuard = await requireAuth(req);
@@ -99,6 +99,12 @@ export async function POST(req: Request) {
     if (!Array.isArray(body.tests) || !body.tests.some(testHasDetails)) {
       return NextResponse.json({ success: false, message: RX_DETAILS_REQUIRED }, { status: 400 });
     }
+    // Letters in a power box, or a distance row without SPH/CYL/AXIS, are refused (Bugs 21, 22).
+    const bad = body.tests.flatMap(powerIssues);
+    if (bad.length) {
+      return NextResponse.json({ success: false, message: RX_POWER_INVALID + bad[0].message }, { status: 400 });
+    }
+    body.tests = body.tests.filter(testHasDetails).map(normalizeTest);
 
     // Walk-in flow: the form sends the customer's details instead of an id.
     // Reuse the customer that owns this mobile number or create one.
