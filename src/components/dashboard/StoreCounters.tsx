@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { NavLink as Link } from "@/components/layout/NavLink";
 import { SectionCard } from "@/components/dashboard/SectionCard";
 import { useFetch } from "@/hooks/useApi";
 import { periodEndpoints } from "@/lib/dashboard/period";
@@ -30,6 +30,18 @@ const show = (value: number | null, money?: boolean) => (money ? formatCurrency(
 /** Today beside the chosen period, and the jobs waiting right now. */
 export type CountersResponse = { data: DashboardCounters };
 
+const loading = <p className="py-8 text-center text-sm text-muted-foreground">Loading...</p>;
+
+/** The two cards while their figures are on the way: what the server shows until the counters stream in (page.tsx). */
+export function StoreCountersLoading({ periodLabel }: { periodLabel: string }) {
+  return (
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2" data-testid="store-counters">
+      <SectionCard title="Money and footfall" description={`Today compared with ${periodLabel}.`}>{loading}</SectionCard>
+      <SectionCard title="Waiting now" description="Work that needs someone, whatever the period.">{loading}</SectionCard>
+    </div>
+  );
+}
+
 export function StoreCounters({ start, end, periodLabel, served }: { start?: string; end?: string; periodLabel: string; served?: Served<CountersResponse> | null }) {
   const { data, error } = useFetch<CountersResponse>(periodEndpoints(start, end).counters, { instant: true, served });
   const c = data?.data;
@@ -49,7 +61,7 @@ export function StoreCounters({ start, end, periodLabel, served }: { start?: str
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-2" data-testid="store-counters">
       <SectionCard title="Money and footfall" description={`Today compared with ${periodLabel}.`}>
-        {!c ? <p className="py-8 text-center text-sm text-muted-foreground">Loading...</p> : (
+        {!c ? loading : (
           <table className="w-full text-sm">
             <thead>
               <tr className="text-xs text-muted-foreground"><th className="pb-2 text-left font-medium" /><th className="pb-2 text-right font-medium">Today</th><th className="pb-2 text-right font-medium">{periodLabel}</th></tr>
@@ -67,7 +79,7 @@ export function StoreCounters({ start, end, periodLabel, served }: { start?: str
         )}
       </SectionCard>
       <SectionCard title="Waiting now" description="Work that needs someone, whatever the period.">
-        {!c ? <p className="py-8 text-center text-sm text-muted-foreground">Loading...</p> : (
+        {!c ? loading : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {waiting.map((w) => (
               <Link key={w.label} href={w.href} className="rounded-lg border border-border/70 bg-muted/40 p-3 transition-colors hover:border-primary/40">

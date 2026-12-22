@@ -1,7 +1,7 @@
 "use client";
 
 import { useAuth } from "@/lib/auth-context";
-import Link from "next/link";
+import { NavLink as Link } from "@/components/layout/NavLink";
 import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
@@ -28,7 +28,6 @@ import {
   MessageCircle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { warmRoute } from "@/lib/warm-routes";
 import { useState } from "react";
 
 // ─── Type definitions ──────────────────────────────────────────────────────────
@@ -153,7 +152,6 @@ function NavGroup({
     return (
       <Link
         href={item.href}
-        onMouseEnter={() => warmRoute(item.href)} onFocus={() => warmRoute(item.href)} onTouchStart={() => warmRoute(item.href)}
         onClick={onChildClick}
         className={cn(
           "flex items-center px-3 py-2 text-sm font-medium rounded-md transition-colors",
@@ -224,7 +222,6 @@ function NavGroup({
               <Link
                 key={child.href}
                 href={child.href}
-                onMouseEnter={() => warmRoute(child.href)} onFocus={() => warmRoute(child.href)} onTouchStart={() => warmRoute(child.href)}
                 onClick={onChildClick}
                 className={cn(
                   "flex items-center gap-2.5 px-2.5 py-1.5 text-sm rounded-md transition-colors",
@@ -289,7 +286,6 @@ export function Sidebar() {
               <Link
                 key={item.name}
                 href={item.href}
-        onMouseEnter={() => warmRoute(item.href)} onFocus={() => warmRoute(item.href)} onTouchStart={() => warmRoute(item.href)}
                 className={cn(
                   "flex items-center px-3 py-2 text-sm font-medium rounded-lg transition-all",
                   isActive
@@ -317,7 +313,6 @@ export function Sidebar() {
               <Link
                 key={item.name}
                 href={item.href}
-        onMouseEnter={() => warmRoute(item.href)} onFocus={() => warmRoute(item.href)} onTouchStart={() => warmRoute(item.href)}
                 className={cn(
                   "flex items-center px-3 py-2 text-sm font-medium rounded-lg transition-all",
                   isActive
@@ -373,7 +368,6 @@ export function MobileNav({
           <Link
             key={item.name}
             href={item.href}
-        onMouseEnter={() => warmRoute(item.href)} onFocus={() => warmRoute(item.href)} onTouchStart={() => warmRoute(item.href)}
             onClick={onClose}
             className={cn(
               "flex items-center px-3 py-2 text-sm font-medium rounded-md transition-colors",

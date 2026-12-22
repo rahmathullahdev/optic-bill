@@ -78,6 +78,8 @@ test.describe('Server-rendered pages', () => {
     const html = await (await page.request.get(`${BASE_URL}/`)).text();
     expect(html).not.toContain('Loading ERP dashboard');
     expect(html).toContain('Lab Jobs Pipeline');
+    // The counters card is streamed in after the rest of the page, still within the same response.
+    expect(html, 'counters streamed into the page').toContain('Pending orders');
     const refetches = await openWithoutRefetch(page, '/', /\/api\/(reports\/(sales|revenue|customers|counters|low-stock)|invoices\?|lab-jobs\?|prescriptions\?)/);
     expect(refetches, 'dashboard data fetched again in the browser').toEqual([]);
   });

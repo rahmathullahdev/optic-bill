@@ -30,6 +30,17 @@ export function getDateRangeBounds(rangeKey: TimeRangeKey, pickedMonth: string):
   }
 }
 
+/** The period as the dashboard names it, e.g. "All Time" or "December 2026". */
+export function periodLabelOf(rangeKey: TimeRangeKey, pickedMonth: string): string {
+  switch (rangeKey) {
+    case "today": return "Today";
+    case "month": return "This Month";
+    case "30d": return "Last 30 Days";
+    case "pick": return new Date(`${pickedMonth}-01T12:00:00`).toLocaleDateString("en-IN", { month: "long", year: "numeric" });
+    default: return "All Time";
+  }
+}
+
 /** The report requests for a period, exactly as ReportService builds them. */
 export function periodEndpoints(start?: string, end?: string) {
   const q = new URLSearchParams();

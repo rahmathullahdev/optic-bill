@@ -1,11 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
-import { getDateRangeBounds, thisMonthKey, type TimeRangeKey } from "@/lib/dashboard/period";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { NavLink as Link } from "@/components/layout/NavLink";
+import { getDateRangeBounds, periodLabelOf, thisMonthKey, type TimeRangeKey } from "@/lib/dashboard/period";
 import { useServed, type Served } from "@/lib/served";
 import type { BranchesResponse } from "@/lib/locations";
-import type { CountersResponse } from "@/components/dashboard/StoreCounters";
 import type { Role } from "@/lib/auth-context";
 import {
   Users,
@@ -71,10 +70,11 @@ export interface DashboardServed {
   branches: Served<BranchesResponse> | null;
   period: Served<DashboardPeriod> | null;
   rest: Served<DashboardRest> | null;
-  counters: Served<CountersResponse> | null;
+  /** The counters card for "All Time", streamed by the server after the rest of the page (page.tsx). */
+  countersSlot: ReactNode | null;
 }
 
-function Dashboard({ servedRole, servedPeriod, servedRest, servedCounters }: { servedRole: Role | null; servedPeriod: Served<DashboardPeriod> | null; servedRest: Served<DashboardRest> | null; servedCounters: Served<CountersResponse> | null }) {
+function Dashboard({ servedRole, servedPeriod, servedRest, countersSlot }: { servedRole: Role | null; servedPeriod: Served<DashboardPeriod> | null; servedRest: Served<DashboardRest> | null; countersSlot: ReactNode | null }) {
   const [timeRange, setTimeRange] = useState<TimeRangeKey>("all");
   const [pickedMonth, setPickedMonth] = useState(thisMonthKey);
   const { user } = useAuth();
@@ -99,6 +99,10 @@ function Dashboard({ servedRole, servedPeriod, servedRest, servedCounters }: { s
   const [loadingPeriod, setLoadingPeriod] = useState(!firstPeriod);
   const [loadingRest, setLoadingRest] = useState(!firstRest);
   const isLoading = loadingPeriod || loadingRest;
+  // The whole-page loader is for the first figures only. Once any have shown, they stay while fresher ones are
+  // on the way (a period change, or a return to the page from the router's cache), with a note in the action bar.
+  const [shownFigures, setShownFigures] = useState(!isLoading);
+  if (!isLoading && !shownFigures) setShownFigures(true);
 
   // Figures for the chosen period: loaded again whenever the period changes.
   useEffect(() => {
@@ -199,16 +203,7 @@ function Dashboard({ servedRole, servedPeriod, servedRest, servedCounters }: { s
     };
   }, [labCounts]);
 
-  const periodLabel =
-    timeRange === "today"
-      ? "Today"
-      : timeRange === "month"
-        ? "This Month"
-        : timeRange === "30d"
-          ? "Last 30 Days"
-          : timeRange === "pick"
-            ? new Date(`${pickedMonth}-01T12:00:00`).toLocaleDateString("en-IN", { month: "long", year: "numeric" })
-            : "All Time";
+  const periodLabel = periodLabelOf(timeRange, pickedMonth);
 
   const description = seesReports ? "Executive overview of store revenue, billing, prescriptions, lab jobs, and stock." : "Lab jobs, recent prescriptions and the latest bills.";
 
@@ -230,6 +225,7 @@ function Dashboard({ servedRole, servedPeriod, servedRest, servedCounters }: { s
         </SelectContent>
       </Select>}
       {timeRange === "pick" && <Input type="month" aria-label="Month" className="w-[160px] bg-card" value={pickedMonth} onChange={(e) => e.target.value && setPickedMonth(e.target.value)} />}
+      {isLoading && shownFigures && <span className="text-xs text-muted-foreground" role="status">Updating…</span>}
 
       <Button asChild size="default" className="gap-1.5">
         <Link href="/orders/create">
@@ -252,7 +248,7 @@ function Dashboard({ servedRole, servedPeriod, servedRest, servedCounters }: { s
     </div>
   );
 
-  if (isLoading) {
+  if (isLoading && !shownFigures) {
     return (
       <PageContainer
         title="Dashboard"
@@ -366,7 +362,8 @@ function Dashboard({ servedRole, servedPeriod, servedRest, servedCounters }: { s
         </Link>
       </div>}
 
-      {seesReports && <StoreCounters start={bounds.start} end={bounds.end} periodLabel={periodLabel} served={servedCounters} />}
+      {/* The server-streamed card stands for "All Time"; any other period is loaded here. */}
+      {seesReports && (timeRange === "all" && countersSlot ? countersSlot : <StoreCounters start={bounds.start} end={bounds.end} periodLabel={periodLabel} />)}
 
       {/* Row 2: Revenue & Payment Charts */}
       {seesReports && <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -614,7 +611,7 @@ function Dashboard({ servedRole, servedPeriod, servedRest, servedCounters }: { s
 export function DashboardView({ served }: { served: DashboardServed }) {
   return (
     <ReportBranchScope initialBranch={served.reportBranch} servedBranches={served.branches}>
-      <Dashboard servedRole={served.role} servedPeriod={served.period} servedRest={served.rest} servedCounters={served.counters} />
+      <Dashboard servedRole={served.role} servedPeriod={served.period} servedRest={served.rest} countersSlot={served.countersSlot} />
     </ReportBranchScope>
   );
 }
