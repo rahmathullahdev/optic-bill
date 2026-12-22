@@ -48,7 +48,7 @@ async function buildBooks(): Promise<Books> {
     SanityStore.fetchAllCached<any>('salesReturn'), SanityStore.fetchAllCached<any>('purchaseReturn'), SanityStore.fetchAllCached<any>('expense', '!defined(cancelledAt)'),
     loadCashBook(ALL_TIME), lossDamageSummary(ALL_TIME), SanityStore.fetchAllCached<any>('product'), SanityStore.fetchAllCached<any>('invoiceItem'),
     SanityStore.fetchAllCached<any>('customer'), SanityStore.fetchAllCached<any>('vendor'), closingStockSummary(),
-    SanityStore.fetchAllCached<any>('invoice', 'saleStage == "ORDER"'),
+    SanityStore.fetchAllCached<any>('invoice').then((rows) => rows.filter((i) => i.saleStage === 'ORDER')),
   ]);
   const vouchers: Voucher[] = [];
   const customerName = new Map(customers.map((c) => [bare(c.id), c.fullName || c.name || c.phone]));

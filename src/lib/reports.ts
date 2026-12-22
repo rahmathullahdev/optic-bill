@@ -170,7 +170,8 @@ export function paymentStatusCounts(invoices: any[]) {
 
 /** Bills of one branch, or of the whole shop. Orders not confirmed as a sale yet are left out. */
 export async function loadInvoices(only: BranchOnly = everyBranch) {
-  return ((await SanityStore.fetchAllCached('invoice', 'saleStage != "ORDER"')) as any[]).filter(only);
+  // The whole collection is one cached read shared by every report; the filter runs here.
+  return ((await SanityStore.fetchAllCached('invoice')) as any[]).filter((i) => i.saleStage !== 'ORDER').filter(only);
 }
 
 /**

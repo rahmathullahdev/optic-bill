@@ -11,9 +11,12 @@ import { statementSummary } from '@/lib/reports/statement';
 
 const within = (raw: unknown, range: DateRange) => { const d = new Date(String(raw || '')); return d >= range.start && d <= range.end; };
 
-/** Money and footfall of one period. Profit is worked out only for those allowed to see it. */
-async function periodCounters(range: DateRange, withProfit: boolean, only: BranchOnly, shared: { prescriptions: any[]; visitors: any[]; appointments: any[] }) {
-  const [s, pl] = await Promise.all([statementSummary(range, 'ALL', only), withProfit ? profitLossSummary(range, only) : null]);
+/** The money side of one period; profit is worked out only for those allowed to see it. */
+const moneyOf = (range: DateRange, withProfit: boolean, only: BranchOnly) =>
+  Promise.all([statementSummary(range, 'ALL', only), withProfit ? profitLossSummary(range, only) : null]);
+
+/** Money and footfall of one period. */
+function periodCounters(range: DateRange, [s, pl]: Awaited<ReturnType<typeof moneyOf>>, shared: { prescriptions: any[]; visitors: any[]; appointments: any[] }) {
   return {
     bills: s.billed.count, grossSale: s.billed.amount, returns: s.returns.amount, netSale: s.billed.amount - s.returns.amount,
     collection: s.received, refunds: s.refunded, expenses: s.expenses, supplierPayments: s.supplierPayments, netCash: s.net,
@@ -24,29 +27,32 @@ async function periodCounters(range: DateRange, withProfit: boolean, only: Branc
   };
 }
 
-/** The counters on the home page: today, the chosen period, and what is waiting right now. */
+/**
+ * The counters on the home page: today, the chosen period, and what is waiting right now.
+ * Every read starts at once (Bug 20): on a cold server the page waits for the slowest
+ * collection, not for the collections and then the money summaries in turn.
+ */
 export async function dashboardCounters(range: DateRange, withProfit: boolean, only: BranchOnly = everyBranch) {
   const today = dayKey(new Date());
-  const [prescriptions, visitors, appointments, pending, products, allPurchases, customers, unprinted] = await Promise.all([
+  const [prescriptions, visitors, appointments, pending, allProducts, allPurchases, customers, unprinted, todayMoney, periodMoney] = await Promise.all([
     SanityStore.fetchAllCached<any>('prescription', 'countInRecords != false'),
     SanityStore.fetchAllCached<any>('visitorLog'),
     SanityStore.fetchAllCached<any>('appointment'),
     pendingOrders(only),
-    SanityStore.fetchAllCached<any>('product', 'isActive != false'),
+    SanityStore.fetchAllCached<any>('product'),
     SanityStore.fetchAllCached<any>('purchase'),
     SanityStore.fetchAllCached<any>('customer'),
     SanityStore.fetchAllCached<any>('stockUnit', 'status == "AVAILABLE" && !defined(printedAt)'),
+    moneyOf(parseRange(`http://shop/?date=${today}`), withProfit, only),
+    moneyOf(range, withProfit, only),
   ]);
+  const products = allProducts.filter((p) => p.isActive !== false);
   const purchases = allPurchases.filter(only);
   const shared = { prescriptions: prescriptions.filter(only), visitors: visitors.filter(only), appointments: appointments.filter(only) };
   const day = new URLSearchParams({ from: today, to: today });
-  const [todayCounters, period] = await Promise.all([
-    periodCounters(parseRange(`http://shop/?date=${today}`), withProfit, only, shared),
-    periodCounters(range, withProfit, only, shared),
-  ]);
   return {
-    today: todayCounters,
-    period,
+    today: periodCounters(parseRange(`http://shop/?date=${today}`), todayMoney, shared),
+    period: periodCounters(range, periodMoney, shared),
     waiting: {
       pendingOrders: pending.length,
       pendingOrderValue: pending.reduce((s, i) => s + invoiceTotal(i), 0),

@@ -33,7 +33,7 @@ const methodOf = (p: any) => String(p.paymentMethod || p.method || 'CASH').toUpp
  */
 export async function loadCashBook(range: DateRange, only: BranchOnly = everyBranch): Promise<CashEntry[]> {
   const [invoices, payments, supplierPayments, expenses, vouchers, ledgers, methods] = await Promise.all([
-    SanityStore.fetchAllCached<any>('invoice', 'status != "DRAFT"'),
+    SanityStore.fetchAllCached<any>('invoice').then((rows) => rows.filter((i) => i.status !== 'DRAFT')),
     SanityStore.fetchAllCached<any>('payment'),
     SanityStore.fetchAllCached<any>('vendorPayment'),
     SanityStore.fetchAllCached<any>('expense', 'defined(paidAt) && !defined(cancelledAt)'),
