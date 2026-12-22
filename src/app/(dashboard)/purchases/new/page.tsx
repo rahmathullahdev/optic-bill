@@ -572,6 +572,7 @@ function NewPurchaseForm() {
         open={quickAddOpen}
         onOpenChange={setQuickAddOpen}
         context="purchase"
+        askTax={taxRule !== "NONE"}
         onCreated={(product) => {
           setCreatedProducts((prev) => [product, ...prev]);
           addProduct(product);

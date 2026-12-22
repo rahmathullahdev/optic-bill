@@ -35,6 +35,11 @@ interface QuickAddProductDialogProps {
   /** "sale": item is being billed now, so stock defaults to 1. "purchase": stock comes from the purchase, defaults to 0. */
   context?: QuickAddContext;
   defaultCategoryId?: string;
+  /**
+   * False when the bill being entered carries no tax (a "No tax" purchase, Bug 23): the HSN
+   * and GST boxes are not asked for, and the item keeps the category's usual rate for sales.
+   */
+  askTax?: boolean;
 }
 
 interface QuickValues {
@@ -85,6 +90,7 @@ export function QuickAddProductDialog({
   onCreated,
   context = "sale",
   defaultCategoryId,
+  askTax = true,
 }: QuickAddProductDialogProps) {
   const [categories, setCategories] = useState<ApiCategory[]>([]);
   const [attributes, setAttributes] = useState<ApiAttributeDefinition[]>([]);
@@ -314,6 +320,7 @@ export function QuickAddProductDialog({
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 rounded-lg border border-border bg-muted/20 p-3">
+            {askTax ? (<>
             <div className="space-y-1.5">
               <Label htmlFor={`${idPrefix}-hsn`}>HSN code</Label>
               <Input id={`${idPrefix}-hsn`} placeholder="e.g. 9004" value={hsnCode} onChange={(e) => set("hsnCode", e.target.value)} />
@@ -333,6 +340,12 @@ export function QuickAddProductDialog({
                 </SelectContent>
               </Select>
             </div>
+            </>) : (
+              <p className="col-span-2 sm:col-span-4 text-xs text-muted-foreground self-center" data-testid={`${idPrefix}-no-tax`}>
+                No tax on this bill, so GST is not asked here. The item is saved with the category&apos;s usual GST rate
+                {gstPercent ? ` (${gstPercent}%)` : ""} for when it is sold.
+              </p>
+            )}
             <div className="space-y-1.5">
               <Label htmlFor={`${idPrefix}-cost`}>Purchase price (₹)</Label>
               <Input
