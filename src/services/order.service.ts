@@ -101,8 +101,9 @@ export class OrderService {
     }
   }
 
-  static async createOrder(id: string, payload: CheckoutPayload): Promise<{ invoiceId: string; customerId?: string; idempotent?: boolean }> {
-    const response = await fetchClient<{ success: boolean; data: { invoiceId: string; customerId?: string; idempotent?: boolean }; }>(`/invoices/${id}/checkout`, { method: "POST", data: payload });
+  /** `invoice` is the saved bill in the shape getOrderById returns, so the screen need not ask for it again. */
+  static async createOrder(id: string, payload: CheckoutPayload): Promise<{ invoiceId: string; customerId?: string; idempotent?: boolean; invoice?: ApiInvoice }> {
+    const response = await fetchClient<{ success: boolean; data: { invoiceId: string; customerId?: string; idempotent?: boolean; invoice?: ApiInvoice }; }>(`/invoices/${id}/checkout`, { method: "POST", data: payload });
     return response.data;
   }
 

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { SanityStore } from '@/lib/sanity/db';
+import type { Patch } from '@sanity/client';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { branchTag, requestBranch } from '@/lib/branches';
 import { messageAboutBill } from '@/lib/messages/send';
@@ -40,7 +41,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     }
 
     const now = new Date().toISOString();
-    const at = branchTag((await requestBranch(req)).branch);
+    const [{ branch }, customer] = await Promise.all([
+      requestBranch(req),
+      invoice.customerId ? SanityStore.fetchOne<any>('customer', String(invoice.customerId)) : Promise.resolve(null),
+    ]);
+    const at = branchTag(branch);
     const newPayment = {
       amount: body.amount,
       paymentMethod: body.paymentMethod,
@@ -57,24 +62,23 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const newBalanceAmount = invoiceBalance({ grandTotal, paidAmount: newPaidAmount, returnedAmount, refundedAmount });
     const newStatus = deriveInvoiceStatus(grandTotal - returnedAmount, newPaidAmount - refundedAmount);
 
-    const updated = await SanityStore.update('invoice', id, {
+    // The bill, the customer's dues and the payment record change together, in one request.
+    const invoicePatch = {
       payments: [...(invoice.payments || []), newPayment],
       paidAmount: newPaidAmount,
       balanceAmount: newBalanceAmount,
       status: newStatus,
-    });
-
-    if (invoice.customerId) {
-      const customer: any = await SanityStore.fetchOne('customer', String(invoice.customerId));
-      if (customer) {
-        await SanityStore.update('customer', customer.id, {
-          balance: roundMoney(Math.max(0, (Number(customer.balance) || 0) - body.amount)),
-          lastVisit: now,
-        });
-      }
+      updatedAt: now,
+    };
+    let tx = SanityStore.transaction().patch(String(invoice.id), (p: Patch) => p.set(invoicePatch));
+    if (customer) {
+      tx = tx.patch(customer.id, (p: Patch) => p.set({
+        balance: roundMoney(Math.max(0, (Number(customer.balance) || 0) - body.amount)),
+        lastVisit: now,
+        updatedAt: now,
+      }));
     }
-
-    await SanityStore.create('payment', {
+    tx = tx.create(SanityStore.newDoc('payment', {
       direction: 'INFLOW',
       ...at,
       sourceType: 'INVOICE',
@@ -86,7 +90,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       status: 'COMPLETED',
       recordedAt: now,
       recordedBy: authGuard.id,
-    }).catch(() => null);
+    }));
+    await tx.commit();
+    const updated = { ...invoice, ...invoicePatch };
     messageAboutBill('PAYMENT', String(invoice.id), { payment: { amount: body.amount, method: body.paymentMethod, at: now } });
     return NextResponse.json({ success: true, data: updated });
   } catch (error: any) {

@@ -180,22 +180,20 @@ export async function nextDocumentNumber(
   start = 1000,
   width = 4
 ): Promise<string> {
-  prefix = await seriesPrefix(series, prefix);
   const counterId = `counter.${series}`;
 
-  await sanityClient.createIfNotExists({
-    _id: counterId,
-    _type: 'counter',
-    series,
-    seq: start,
-  });
-
-  const doc: any = await sanityClient
-    .patch(counterId)
-    .inc({ seq: 1 })
-    .commit();
-
-  let seq = Number(doc?.seq);
+  // One request: the counter is made if missing and bumped in the same transaction,
+  // and the shop's prefix is read meanwhile.
+  const [docs, resolvedPrefix] = await Promise.all([
+    (sanityClient.transaction()
+      .createIfNotExists({ _id: counterId, _type: 'counter', series, seq: start })
+      .patch(counterId, (p: Patch) => p.inc({ seq: 1 })) as any)
+      .commit({ returnDocuments: true, visibility: 'async' }) as Promise<any[]>,
+    seriesPrefix(series, prefix),
+  ]);
+  prefix = resolvedPrefix;
+  const bumped = (docs || []).filter((d) => d?._id === counterId).map((d) => Number(d.seq)).filter(Number.isFinite);
+  let seq = bumped.length ? Math.max(...bumped) : NaN;
 
   // A counter can sit below the series start (e.g. seeded with a small
   // value, or the start was raised later). Falling back to `start + 1`
@@ -240,8 +238,12 @@ export async function allocateDocumentNumbers(requests: DocumentNumberRequest[])
       .createIfNotExists({ _id: counterId, _type: 'counter', series: r.series, seq: r.start ?? 1000 })
       .patch(counterId, (p: Patch) => p.inc({ seq: r.count }));
   }
-  // Nobody queries counters, so the commit need not wait for query visibility.
-  const docs: any[] = await (tx as any).commit({ returnDocuments: true, visibility: 'async' });
+  // Nobody queries counters, so the commit need not wait for query visibility. The shop's
+  // prefixes are read at the same time, not after.
+  const [docs, prefixes] = await Promise.all([
+    (tx as any).commit({ returnDocuments: true, visibility: 'async' }) as Promise<any[]>,
+    Promise.all(active.map((r) => seriesPrefix(r.series, r.prefix))),
+  ]);
 
   return Promise.all(
     requests.map(async (r) => {
@@ -256,7 +258,7 @@ export async function allocateDocumentNumbers(requests: DocumentNumberRequest[])
         for (let i = 0; i < r.count; i++) out.push(await nextDocumentNumber(r.series, r.prefix, start, width));
         return out;
       }
-      const prefix = await seriesPrefix(r.series, r.prefix);
+      const prefix = prefixes[active.indexOf(r)];
       return Array.from({ length: r.count }, (_, i) => `${prefix}-${String(first + i).padStart(width, '0')}`);
     })
   );

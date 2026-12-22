@@ -3,8 +3,10 @@ import { z } from 'zod';
 import { SanityStore, allocateDocumentNumbers, formatDoc } from '@/lib/sanity/db';
 import { requireAuth, isAuthResponse } from '@/lib/auth';
 import { deriveInvoiceStatus, normalizeTaxMode } from '@/lib/billing';
-import { messageAboutBill } from '@/lib/messages/send';
-import { findOrCreateCustomer } from '@/lib/customers/duplicates';
+import { messageAboutBill, messageWelcome } from '@/lib/messages/send';
+import { backfillPatch, customerDraft, findCustomerByPhone, phoneKey } from '@/lib/customers/duplicates';
+import { isDndNumber } from '@/lib/customers/dnd';
+import { shapeInvoice } from '@/lib/invoices/shape';
 import { computePricing, type PricingLine } from '@/lib/pricing';
 import { tidyWearing, wearingSchema } from '@/lib/prescriptions/wearing';
 import { needsLabJob, tracksInventory, allowsNegativeStock } from '@/lib/products/product-type';
@@ -130,7 +132,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const invoiceDate = body.invoiceDate ? new Date(body.invoiceDate) : null;
     if (invoiceDate && Number.isNaN(invoiceDate.getTime())) return bad('Invalid bill date');
 
-    const [existing, products, offer, coupon, comboOffers, settingsAll, customer, prescriptions, numberTaken, at] = await Promise.all([
+    // Walk-in details instead of a customer id: the customer who owns the mobile number is reused
+    // (missing details filled in), or a new record is written in the same transaction as the sale.
+    const walkIn = !body.customerId && body.customer
+      ? { fullName: body.customer.fullName, phone: body.customer.phone, email: body.customer.email || undefined, gender: body.customer.gender || undefined, dateOfBirth: body.customer.dateOfBirth || undefined, age: body.customer.age ?? undefined }
+      : null;
+    if (walkIn && (!walkIn.fullName.trim() || phoneKey(walkIn.phone).length < 6)) return bad('Customer name and a valid mobile number are required');
+
+    const [existing, products, offer, coupon, comboOffers, settingsAll, foundCustomer, prescriptions, numberTaken, at, walkInDnd] = await Promise.all([
       body.idempotencyKey
         ? SanityStore.findWhere<any>('invoice', 'idempotencyKey == $key', { key: body.idempotencyKey })
         : Promise.resolve(null),
@@ -141,26 +150,20 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       SanityStore.fetchAll<any>('settings'),
       body.customerId
         ? SanityStore.fetchOne<any>('customer', body.customerId)
-        : body.customer
-          ? findOrCreateCustomer(
-              {
-                fullName: body.customer.fullName,
-                phone: body.customer.phone,
-                email: body.customer.email || undefined,
-                gender: body.customer.gender || undefined,
-                dateOfBirth: body.customer.dateOfBirth || undefined,
-                age: body.customer.age ?? undefined,
-              },
-              authGuard.id
-            ).then((r) => r.customer)
+        : walkIn
+          ? findCustomerByPhone(walkIn.phone)
           : Promise.resolve(null),
       rxIds.length ? SanityStore.fetchMany<any>('prescription', rxIds) : Promise.resolve([] as any[]),
       manualNumber ? SanityStore.findWhere<any>('invoice', 'invoiceNumber == $n', { n: manualNumber }) : Promise.resolve(null),
       requestBranch(req),
+      walkIn ? isDndNumber(walkIn.phone) : Promise.resolve(false),
     ]);
     if (existing) {
-      return NextResponse.json({ success: true, data: { invoiceId: existing.id, invoice: existing, replayed: true } });
+      return NextResponse.json({ success: true, data: { invoiceId: existing.id, invoice: shapeInvoice(existing), replayed: true } });
     }
+    const newCustomer = walkIn && !foundCustomer ? SanityStore.newDoc('customer', customerDraft(walkIn, authGuard.id, walkInDnd)) : null;
+    const customer: any = newCustomer ? formatDoc(newCustomer) : foundCustomer;
+    const customerBackfill: Record<string, any> = walkIn && foundCustomer ? backfillPatch(foundCustomer, walkIn) : {};
     const settingsDoc: any = settingsAll[0] || null;
     const asOrder = body.asOrder === true && settingsDoc?.orderStage === true && !manualNumber;
     if (numberTaken) return bad(`Bill number ${manualNumber} is already used by another invoice`, 409);
@@ -301,9 +304,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       .map((line, idx) => ({ line, product: lineProducts[idx], pieces: line.quantity * lineFactors[idx], powers: lineStockPowers[idx], units: lineUnits[idx] }))
       .filter(({ product }) => tracksInventory(product));
 
-    const [[allocatedNumber], jobNumbers] = await allocateDocumentNumbers([
+    const [[allocatedNumber], jobNumbers, [customerCode]] = await allocateDocumentNumbers([
       { series: asOrder ? 'sales-order' : 'invoice', prefix: asOrder ? 'ORD' : 'INV', count: manualNumber ? 0 : 1, start: 1000 },
       { series: 'lab-job', prefix: 'JOB', count: labLines.length, start: 1000 },
+      { series: 'customer', prefix: 'CUST', count: newCustomer ? 1 : 0, start: 1000 },
     ]);
     const invoiceNumber = manualNumber || allocatedNumber;
 
@@ -389,7 +393,18 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     });
     for (const job of labJobDocs) job.invoiceId = invoiceDoc._id;
 
-    let tx = SanityStore.transaction().create(invoiceDoc);
+    let tx = SanityStore.transaction();
+    if (newCustomer) {
+      // A first-time customer starts with this sale's figures; no separate request, no later patch.
+      tx = tx.create(Object.assign(newCustomer, {
+        customerCode,
+        totalPurchases: roundToSafe(totals.grandTotal),
+        balance: roundToSafe(balanceAmount),
+        loyaltyPoints: earnedPoints - askedPoints,
+        lastVisit: now,
+      }));
+    }
+    tx = tx.create(invoiceDoc);
     for (const job of labJobDocs) tx = tx.create(job);
     for (const { product, pieces, powers, units: sold } of stockLines) {
       // Atomic decrement, so two counters selling the same frame at once
@@ -403,9 +418,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (coupon && pricing.breakdown.couponDiscount > 0) {
       tx = tx.patch(coupon.id, (p: Patch) => p.setIfMissing({ usedCount: 0 }).inc({ usedCount: 1 }).set({ updatedAt: now }));
     }
-    if (customer) {
+    if (customer && !newCustomer) {
       // Points being used must still be there: two counters cannot spend the same ones.
       tx = tx.patch(customer.id, (p: Patch) => (wallet ? p.ifRevisionId(wallet.rev) : p).setIfMissing({ loyaltyPoints: 0 }).inc({ loyaltyPoints: earnedPoints - askedPoints }).set({
+        ...customerBackfill,
         totalPurchases: roundToSafe((Number(customer.totalPurchases) || 0) + totals.grandTotal),
         balance: roundToSafe((Number(customer.balance) || 0) + balanceAmount),
         lastVisit: now,
@@ -419,12 +435,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       throw e;
     }
     const newInvoice: any = formatDoc(invoiceDoc);
+    if (newCustomer) messageWelcome(customer);
     // An old bill typed in later is not news to the customer.
     if (!invoiceDate || Date.now() - invoiceDate.getTime() < 2 * 86_400_000) messageAboutBill(asOrder ? 'ORDER_BOOKED' : 'INVOICE', newInvoice.id);
 
+    // The bill in the shape GET /api/invoices/:id gives, so the screen can print it without asking again.
     return NextResponse.json({
       success: true,
-      data: { invoiceId: newInvoice.id, invoice: newInvoice, customerId: customer?.id },
+      data: { invoiceId: newInvoice.id, invoice: shapeInvoice(newInvoice, { customer }), customerId: customer?.id },
     });
   } catch (error: any) {
     console.error('Checkout error:', error);

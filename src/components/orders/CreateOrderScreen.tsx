@@ -520,8 +520,10 @@ export function CreateOrderScreen({ direct = false }: CreateOrderScreenProps) {
       // Use the stable idempotency key that is tied to current cart state
       const idempotencyKey = sessionIdRef.current ?? `SESS-FALLBACK-${Date.now()}`;
       const newInvoice = await OrderService.createOrder(idempotencyKey, payload);
-      // Fetch the full invoice details immediately so we can print it
-      const fullInvoice = await OrderService.getOrderById(newInvoice.invoiceId);
+      // The checkout answers with the bill ready to print; an older server is asked for it.
+      const fullInvoice = newInvoice.invoice
+        ? { ...newInvoice.invoice, id: String(newInvoice.invoice.id ?? newInvoice.invoiceId) }
+        : await OrderService.getOrderById(newInvoice.invoiceId);
       
       toast.success(isOrder(fullInvoice) ? `Order ${fullInvoice.invoiceNumber} booked` : "Order created successfully!");
       // Reset state immediately so useEffect doesn't re-save the draft

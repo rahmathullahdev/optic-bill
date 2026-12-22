@@ -76,30 +76,53 @@ const ageYears = (v: unknown) => {
  * otherwise a customer record is created. Never produces a duplicate.
  */
 export async function findOrCreateCustomer(input: InlineCustomerInput, createdBy?: string) {
+  const { phone } = walkInNameAndPhone(input);
+
+  const existing = await findCustomerByPhone(phone);
+  if (existing) {
+    const patch = backfillPatch(existing, input);
+    const customer = Object.keys(patch).length ? await SanityStore.update(existing.id, patch) : existing;
+    return { customer, created: false as const };
+  }
+
+  const [customerCode, isDnd] = await Promise.all([nextDocumentNumber('customer', 'CUST', 1000), isDndNumber(phone)]);
+  const customer = await SanityStore.create('customer', { ...customerDraft(input, createdBy, isDnd), customerCode });
+  messageWelcome(customer);
+  return { customer, created: true as const };
+}
+
+/** The name and mobile number typed on a form, or an error when either is unusable. */
+export function walkInNameAndPhone(input: InlineCustomerInput): { fullName: string; phone: string } {
   const fullName = String(input.fullName || input.name || '').trim();
   const phone = String(input.phone || '').trim();
   if (!fullName || phoneKey(phone).length < 6) {
     throw new Error('Customer name and a valid mobile number are required');
   }
+  return { fullName, phone };
+}
 
-  const existing = await findCustomerByPhone(phone);
-  if (existing) {
-    // Backfill details the record is missing, never overwrite what is there.
-    const patch: Record<string, any> = {};
-    if (!existing.gender && input.gender) patch.gender = input.gender;
-    if (!existing.dateOfBirth && input.dateOfBirth) patch.dateOfBirth = input.dateOfBirth;
-    if (!existing.email && input.email) patch.email = input.email;
-    if (!existing.address && input.address) patch.address = input.address;
-    const age = ageYears(input.age);
-    if (!existing.dateOfBirth && existing.ageYears == null && age != null) {
-      patch.ageYears = age;
-      patch.ageRecordedAt = new Date().toISOString();
-    }
-    const customer = Object.keys(patch).length ? await SanityStore.update(existing.id, patch) : existing;
-    return { customer, created: false as const };
+/** Details the existing record is missing, taken from the form; nothing already there is overwritten. */
+export function backfillPatch(existing: any, input: InlineCustomerInput): Record<string, any> {
+  const patch: Record<string, any> = {};
+  if (!existing.gender && input.gender) patch.gender = input.gender;
+  if (!existing.dateOfBirth && input.dateOfBirth) patch.dateOfBirth = input.dateOfBirth;
+  if (!existing.email && input.email) patch.email = input.email;
+  if (!existing.address && input.address) patch.address = input.address;
+  const age = ageYears(input.age);
+  if (!existing.dateOfBirth && existing.ageYears == null && age != null) {
+    patch.ageYears = age;
+    patch.ageRecordedAt = new Date().toISOString();
   }
+  return patch;
+}
 
-  const customer = await SanityStore.create('customer', {
+/**
+ * A new customer's fields, without the customer code (the caller allocates one, so a sale can
+ * create the customer inside its own transaction). `messageWelcome` is the caller's to send.
+ */
+export function customerDraft(input: InlineCustomerInput, createdBy?: string, isDnd = false): Record<string, any> {
+  const { fullName, phone } = walkInNameAndPhone(input);
+  return {
     name: fullName,
     fullName,
     phone,
@@ -110,15 +133,12 @@ export async function findOrCreateCustomer(input: InlineCustomerInput, createdBy
     ageRecordedAt: input.dateOfBirth || ageYears(input.age) == null ? undefined : new Date().toISOString(),
     address: input.address || undefined,
     notes: input.notes || undefined,
-    customerCode: await nextDocumentNumber('customer', 'CUST', 1000),
     balance: 0,
     totalPurchases: 0,
     loyaltyPoints: 0,
     labels: [],
-    isDnd: await isDndNumber(phone),
+    isDnd,
     isActive: true,
     createdBy,
-  });
-  messageWelcome(customer);
-  return { customer, created: true as const };
+  };
 }
